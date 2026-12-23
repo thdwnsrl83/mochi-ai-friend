@@ -10,386 +10,199 @@
 <title>수아 · AI 친구</title>
 <style>
   :root {
-    --accent: #f472b6;
     --teal: #5eead4;
+    --pink: #f472b6;
     --glass: rgba(15, 16, 22, 0.56);
-    --border: rgba(255, 255, 255, 0.22);
+    --border: rgba(255, 255, 255, 0.24);
     --text: #f8fafc;
-    --muted: rgba(241, 245, 249, 0.78);
+    --muted: rgba(241, 245, 249, 0.8);
   }
-
-  * {
-    box-sizing: border-box;
-    -webkit-tap-highlight-color: transparent;
-    user-select: none;
-  }
-
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
   html, body {
-    margin: 0;
-    padding: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    background: #111014;
-    color: var(--text);
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #111014; color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
   }
-
   #stage {
-    position: relative;
-    width: 100vw;
-    height: 100vh;
-    height: 100dvh;
-    overflow: hidden;
-    background: #111014;
+    position: relative; width: 100vw; height: 100vh; height: 100dvh;
+    overflow: hidden; background: #111014;
   }
-
-  /* Full-screen stacked photorealistic portrait frames */
+  /* Rock-solid still portrait layer — ZERO wobble */
   #portraitLayer {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    position: absolute; inset: 0; width: 100%; height: 100%;
   }
   .frame {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: 50% 24%;
-    opacity: 0;
-    transition: opacity 0.28s ease;
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; object-position: 50% 22%;
+    opacity: 0; transition: opacity 0.28s ease;
     pointer-events: none;
   }
   .frame.on { opacity: 1; }
-  #fIdle { opacity: 1; }
 
-  /* Subtle vignette for clean text readability */
   #vignette {
-    position: absolute;
-    inset: 0;
-    background:
-      linear-gradient(to bottom, rgba(0,0,0,0.34) 0%, transparent 18%, transparent 66%, rgba(0,0,0,0.58) 100%);
-    pointer-events: none;
-    z-index: 2;
+    position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.34) 0%, transparent 18%, transparent 66%, rgba(0,0,0,0.58) 100%);
+    pointer-events: none; z-index: 2;
   }
-
-  /* Live voice aura pulse along bottom edge */
   #voiceAura {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 140px;
-    background: radial-gradient(ellipse 75% 100% at 50% 100%, rgba(94, 234, 212, 0.35), transparent 72%);
-    opacity: 0;
-    transition: opacity 0.12s ease;
-    pointer-events: none;
-    z-index: 3;
+    position: absolute; left: 0; right: 0; bottom: 0; height: 140px;
+    background: radial-gradient(ellipse 75% 100% at 50% 100%, rgba(94, 234, 212, 0.38), transparent 72%);
+    opacity: 0; transition: opacity 0.14s ease;
+    pointer-events: none; z-index: 3;
   }
 
-  /* Floating fx (hearts, sparkles, Zzz) */
-  #fxLayer {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    z-index: 5;
-    overflow: hidden;
-  }
+  /* Invisible interactive touch zones (head / face / outfit) */
+  .tz { position: absolute; left: 0; right: 0; z-index: 4; cursor: pointer; }
+  #tzHead   { top: 10%; height: 22%; }
+  #tzFace   { top: 32%; height: 26%; }
+  #tzOutfit { top: 58%; height: 26%; }
+
+  #fxLayer { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
   .fx-item {
-    position: absolute;
-    font-size: 28px;
-    filter: drop-shadow(0 2px 8px rgba(0,0,0,0.35));
+    position: absolute; font-size: 28px;
+    filter: drop-shadow(0 2px 8px rgba(0,0,0,0.38));
     animation: floatUp 1.9s ease-out forwards;
   }
   @keyframes floatUp {
     0%   { opacity: 0; transform: translateY(10px) scale(0.75); }
-    18%  { opacity: 1; transform: translateY(-6px) scale(1.05); }
-    100% { opacity: 0; transform: translateY(-90px) scale(1.15); }
+    18%  { opacity: 1; transform: translateY(-6px) scale(1.06); }
+    100% { opacity: 0; transform: translateY(-92px) scale(1.16); }
   }
 
-  /* Top-right minimal translucent controls */
+  /* Top minimal bar */
   #topBar {
     position: absolute;
-    top: max(14px, env(safe-area-inset-top));
-    left: max(14px, env(safe-area-inset-left));
-    right: max(14px, env(safe-area-inset-right));
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    display: flex; align-items: center; justify-content: space-between;
     z-index: 15;
   }
   #statusChip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 12px;
-    border-radius: 999px;
-    background: var(--glass);
-    border: 1px solid var(--border);
-    backdrop-filter: blur(12px);
-    font-size: 13px;
-    font-weight: 700;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; border-radius: 999px;
+    background: var(--glass); border: 1px solid var(--border);
+    backdrop-filter: blur(12px); font-size: 12.5px; font-weight: 700;
   }
-  .status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #94a3b8;
-  }
-  .status-dot.live {
-    background: #2dd4bf;
-    box-shadow: 0 0 8px #2dd4bf;
-    animation: pulseDot 1.6s infinite;
-  }
-  @keyframes pulseDot {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.3); opacity: 0.7; }
-  }
-  .top-btns {
-    display: flex;
-    gap: 7px;
-  }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; }
+  .status-dot.live { background: #2dd4bf; box-shadow: 0 0 8px #2dd4bf; }
+  .top-btns { display: flex; gap: 6px; }
   .pill-btn {
-    border: 1px solid var(--border);
-    background: var(--glass);
-    color: var(--text);
-    border-radius: 999px;
-    padding: 7px 12px;
-    font-size: 12.5px;
-    font-weight: 700;
-    cursor: pointer;
-    backdrop-filter: blur(12px);
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+    border: 1px solid var(--border); background: var(--glass); color: var(--text);
+    border-radius: 999px; padding: 7px 11px; font-size: 12.5px; font-weight: 700;
+    cursor: pointer; backdrop-filter: blur(12px);
+    display: inline-flex; align-items: center; gap: 4px;
   }
-  .pill-btn.on {
-    border-color: var(--teal);
-    color: var(--teal);
-  }
-  .pill-btn.primary {
-    background: linear-gradient(135deg, #0d9488, #0284c7);
-    border-color: transparent;
-    color: #fff;
-  }
+  .pill-btn.on { border-color: var(--teal); color: var(--teal); }
+  .pill-btn.primary { background: linear-gradient(135deg, #0d9488, #0284c7); border-color: transparent; color: #fff; }
 
-  /* Bottom subtitle & sound bars */
+  /* Subtitle + sound bars */
   #bottomArea {
-    position: absolute;
-    left: 16px;
-    right: 16px;
+    position: absolute; left: 16px; right: 16px;
     bottom: max(22px, calc(env(safe-area-inset-bottom) + 14px));
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    z-index: 12;
-    pointer-events: none;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    z-index: 12; pointer-events: none;
   }
-
   #subtitle {
-    max-width: 92%;
-    padding: 10px 18px;
-    border-radius: 18px;
-    background: rgba(15, 16, 22, 0.62);
-    border: 1px solid rgba(255, 255, 255, 0.22);
+    max-width: 92%; padding: 10px 18px; border-radius: 18px;
+    background: rgba(15, 16, 22, 0.65); border: 1px solid rgba(255,255,255,0.22);
     backdrop-filter: blur(12px);
-    font-size: clamp(15px, 4.1vw, 18px);
-    font-weight: 600;
-    line-height: 1.4;
-    text-align: center;
-    text-shadow: 0 1px 2px rgba(0,0,0,0.4);
-    opacity: 0;
-    transform: translateY(6px);
+    font-size: clamp(14.5px, 4vw, 17.5px); font-weight: 600; line-height: 1.4;
+    text-align: center; opacity: 0; transform: translateY(6px);
     transition: opacity 0.25s ease, transform 0.25s ease;
   }
-  #subtitle.show {
-    opacity: 1;
-    transform: translateY(0);
-  }
-
-  #waveBars {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    height: 22px;
-    opacity: 0;
-    transition: opacity 0.25s ease;
-  }
+  #subtitle.show { opacity: 1; transform: translateY(0); }
+  #waveBars { display: flex; align-items: center; gap: 5px; height: 22px; opacity: 0; transition: opacity 0.25s ease; }
   #waveBars.active { opacity: 0.92; }
   .wbar {
-    width: 4px;
-    height: 5px;
-    border-radius: 999px;
-    background: #fff;
-    box-shadow: 0 0 8px rgba(94, 234, 212, 0.75);
-    transition: height 0.06s ease-out;
+    width: 4px; height: 5px; border-radius: 999px; background: #fff;
+    box-shadow: 0 0 8px rgba(94, 234, 212, 0.75); transition: height 0.07s ease-out;
   }
 
-  /* Slide-up Drawer */
+  /* Quick interaction drawer */
   #drawer {
-    position: absolute;
-    left: 12px;
-    right: 12px;
+    position: absolute; left: 12px; right: 12px;
     bottom: max(12px, env(safe-area-inset-bottom));
-    background: rgba(15, 18, 26, 0.86);
-    border: 1px solid var(--border);
-    border-radius: 20px;
-    padding: 12px;
-    backdrop-filter: blur(18px);
-    z-index: 25;
-    transform: translateY(130%);
+    background: rgba(15, 18, 26, 0.88); border: 1px solid var(--border);
+    border-radius: 20px; padding: 12px; backdrop-filter: blur(18px);
+    z-index: 25; transform: translateY(130%);
     transition: transform 0.26s cubic-bezier(.22,.8,.28,1);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
+    display: flex; flex-direction: column; gap: 10px;
     box-shadow: 0 18px 40px rgba(0,0,0,0.45);
   }
   #drawer.open { transform: translateY(0); }
-
-  .emo-row {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .emo-row::-webkit-scrollbar { display: none; }
+  .row-scroll { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  .row-scroll::-webkit-scrollbar { display: none; }
   .emo-btn {
-    border: 1px solid var(--border);
-    background: rgba(255,255,255,0.08);
-    color: #fff;
-    border-radius: 999px;
-    padding: 6px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
+    border: 1px solid var(--border); background: rgba(255,255,255,0.08); color: #fff;
+    border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600;
+    white-space: nowrap; cursor: pointer;
   }
-  .emo-btn.active {
-    background: rgba(94, 234, 212, 0.22);
-    border-color: var(--teal);
-    color: var(--teal);
-  }
-
-  .chat-row {
-    display: flex;
-    gap: 7px;
-  }
+  .emo-btn.active { background: rgba(94, 234, 212, 0.22); border-color: var(--teal); color: var(--teal); }
+  .chat-row { display: flex; gap: 7px; }
   .chat-row input {
-    flex: 1;
-    border: 1px solid var(--border);
-    background: rgba(0,0,0,0.35);
-    color: #fff;
-    border-radius: 12px;
-    padding: 10px 12px;
-    font-size: 14px;
-    outline: none;
-    user-select: text;
+    flex: 1; border: 1px solid var(--border); background: rgba(0,0,0,0.35);
+    color: #fff; border-radius: 12px; padding: 10px 12px; font-size: 14px; outline: none; user-select: text;
   }
   .chat-row input:focus { border-color: var(--teal); }
-
   .settings-row {
-    display: none;
-    gap: 7px;
-    align-items: center;
-    flex-wrap: wrap;
-    padding-top: 8px;
-    border-top: 1px solid rgba(255,255,255,0.14);
-    font-size: 12px;
-    color: var(--muted);
+    display: none; gap: 7px; align-items: center; flex-wrap: wrap;
+    padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.14);
+    font-size: 12px; color: var(--muted);
   }
   .settings-row.open { display: flex; }
   .settings-row input {
-    flex: 1;
-    min-width: 130px;
-    border: 1px solid var(--border);
-    background: rgba(0,0,0,0.35);
-    color: #fff;
-    border-radius: 9px;
-    padding: 7px 9px;
-    font-size: 13px;
-    user-select: text;
+    flex: 1; min-width: 130px; border: 1px solid var(--border); background: rgba(0,0,0,0.35);
+    color: #fff; border-radius: 9px; padding: 7px 9px; font-size: 13px; user-select: text;
   }
 
-  /* Start Overlay (clean over her blurred portrait!) */
+  /* Start overlay */
   #startOverlay {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(to bottom, rgba(0,0,0,0.18), rgba(0,0,0,0.68));
-    z-index: 40;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
+    position: absolute; inset: 0;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.14), rgba(0,0,0,0.72));
+    z-index: 40; display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-end;
     padding: 28px 22px max(48px, calc(env(safe-area-inset-bottom) + 34px));
-    text-align: center;
-    gap: 12px;
+    text-align: center; gap: 11px;
   }
   #startOverlay.hidden { display: none; }
-  #startOverlay h2 {
-    margin: 0;
-    font-size: 28px;
-    letter-spacing: -0.02em;
-    text-shadow: 0 2px 12px rgba(0,0,0,0.5);
-  }
-  #startOverlay p {
-    margin: 0 0 8px;
-    font-size: 14.5px;
-    color: rgba(255,255,255,0.88);
-    line-height: 1.45;
-    text-shadow: 0 1px 8px rgba(0,0,0,0.5);
-  }
+  #startOverlay h2 { margin: 0; font-size: 27px; text-shadow: 0 2px 12px rgba(0,0,0,0.5); }
+  #startOverlay p { margin: 0 0 8px; font-size: 14px; color: rgba(255,255,255,0.9); line-height: 1.48; }
   .big-btn {
-    border: none;
-    border-radius: 999px;
-    padding: 15px 32px;
-    font-size: 16.5px;
-    font-weight: 800;
-    cursor: pointer;
-    background: #ffffff;
-    color: #0f172a;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    border: none; border-radius: 999px; padding: 15px 32px;
+    font-size: 16.5px; font-weight: 800; cursor: pointer;
+    background: #fff; color: #0f172a; box-shadow: 0 10px 30px rgba(0,0,0,0.35);
     width: min(86vw, 320px);
-  }
-  .sub-link {
-    background: transparent;
-    border: none;
-    color: rgba(255,255,255,0.82);
-    font-size: 13.5px;
-    font-weight: 600;
-    text-decoration: underline;
-    cursor: pointer;
-    padding: 6px;
   }
 </style>
 </head>
 <body>
 <div id="stage">
-  <!-- Stacked photorealistic portrait frames -->
   <div id="portraitLayer">
-    <img id="fIdle" class="frame on" src="base-idle.jpg" alt="기본">
-    <img id="fBlink" class="frame" src="blink.jpg" alt="깜빡임">
-    <img id="fSpeak" class="frame" src="speaking.jpg" alt="말하는 중">
-    <img id="fHappy" class="frame" src="happy.jpg" alt="웃음">
-    <img id="fSurprised" class="frame" src="surprised.jpg" alt="놀람">
+    <img id="imgA" class="frame on" alt="수아">
+    <img id="imgB" class="frame" alt="수아">
   </div>
-
   <div id="vignette"></div>
   <div id="voiceAura"></div>
+
+  <!-- Interactive body touch zones -->
+  <div id="tzHead" class="tz" title="머리 쓰다듬기"></div>
+  <div id="tzFace" class="tz" title="볼 콕 / 윙크"></div>
+  <div id="tzOutfit" class="tz" title="오늘 코디 칭찬"></div>
+
   <div id="fxLayer"></div>
 
   <div id="topBar">
     <div id="statusChip">
       <span id="statusDot" class="status-dot"></span>
       <span id="statusName">수아</span>
+      <span id="lookBadge" style="opacity:0.72;font-weight:600;">· 크림 니트</span>
     </div>
     <div class="top-btns">
-      <button id="autoBtn" type="button" class="pill-btn on">✨ 자동</button>
-      <button id="micBtn" type="button" class="pill-btn">🎤</button>
-      <button id="fsBtn" type="button" class="pill-btn">⛶</button>
-      <button id="menuBtn" type="button" class="pill-btn">☰</button>
+      <button id="lookBtn" type="button" class="pill-btn" title="헤어·옷 바꾸기">👗</button>
+      <button id="autoBtn" type="button" class="pill-btn on" title="먼저 말 걸기">✨</button>
+      <button id="micBtn" type="button" class="pill-btn" title="마이크">🎤</button>
+      <button id="menuBtn" type="button" class="pill-btn" title="표정·채팅">☰</button>
     </div>
   </div>
 
@@ -403,15 +216,23 @@
   </div>
 
   <div id="drawer">
-    <div class="emo-row" id="emoRow">
+    <div class="row-scroll" id="emoRow">
       <button class="emo-btn active" data-emo="idle">🙂 기본</button>
       <button class="emo-btn" data-emo="happy">😄 웃음</button>
+      <button class="emo-btn" data-emo="wink">😉 윙크</button>
+      <button class="emo-btn" data-emo="shy">😊 부끄</button>
       <button class="emo-btn" data-emo="surprised">😲 놀람</button>
-      <button class="emo-btn" data-emo="speak">💬 말하기</button>
-      <button class="emo-btn" data-emo="sleepy">😌 졸림</button>
+      <button class="emo-btn" data-emo="sleepy">😌 눈감기</button>
+    </div>
+    <div class="row-scroll">
+      <button class="emo-btn" id="actHello">👋 인사</button>
+      <button class="emo-btn" id="actHead">🤚 쓰다듬기</button>
+      <button class="emo-btn" id="actCheek">👉 볼 콕</button>
+      <button class="emo-btn" id="actOutfit">👗 코디 바꾸기</button>
+      <button class="emo-btn" id="actComfort">💛 위로 듣기</button>
     </div>
     <form class="chat-row" id="chatForm">
-      <input id="chatInput" type="text" placeholder="수아에게 말 걸어 보세요 (예: 안녕, 웃어봐, 사랑해)" autocomplete="off">
+      <input id="chatInput" type="text" placeholder="수아에게 말 걸어 보세요 (안녕, 웃어봐, 사랑해...)" autocomplete="off">
       <button type="submit" class="pill-btn primary">전송</button>
       <button type="button" id="gearBtn" class="pill-btn">⚙️</button>
     </form>
@@ -425,16 +246,25 @@
   </div>
 
   <div id="startOverlay">
-    <h2>안녕, 나 수아야</h2>
-    <p>한 번만 터치하면 전체화면으로 켜지고<br>버튼 없이 알아서 듣고 먼저 말도 걸어 줄게!</p>
-    <button id="startBtn" type="button" class="big-btn">터치해서 대화 시작</button>
-    <button id="viewOnlyBtn" type="button" class="sub-link">얼굴만 먼저 보기</button>
+    <h2 id="startTitle">안녕, 나 수아야</h2>
+    <p id="startDesc">새로 열 때마다 헤어랑 옷이 바뀌고,<br>머리·볼·옷을 터치하면 실제 목소리로 반응해!</p>
+    <button id="startBtn" type="button" class="big-btn">소리 켜고 시작하기</button>
   </div>
 </div>
 
+<!-- Real embedded Korean woman voice clips -->
+<audio id="aud_hello" src="audio/hello.mp3" preload="auto"></audio>
+<audio id="aud_head" src="audio/head.mp3" preload="auto"></audio>
+<audio id="aud_cheek" src="audio/cheek.mp3" preload="auto"></audio>
+<audio id="aud_outfit" src="audio/outfit.mp3" preload="auto"></audio>
+<audio id="aud_surprise" src="audio/surprise.mp3" preload="auto"></audio>
+<audio id="aud_chat" src="audio/chat.mp3" preload="auto"></audio>
+<audio id="aud_comfort" src="audio/comfort.mp3" preload="auto"></audio>
+<audio id="aud_love" src="audio/love.mp3" preload="auto"></audio>
+
 <script>
 (() => {
-  const LS_KEY = 'sua_ai_friend_v1';
+  const LS_KEY = 'sua_ai_friend_v3';
   let settings = { name: '수아', apiKey: '' };
   try {
     const saved = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
@@ -442,56 +272,120 @@
     if (saved.apiKey) settings.apiKey = saved.apiKey;
   } catch {}
 
-  const frames = {
-    idle: document.getElementById('fIdle'),
-    blink: document.getElementById('fBlink'),
-    speak: document.getElementById('fSpeak'),
-    happy: document.getElementById('fHappy'),
-    surprised: document.getElementById('fSurprised')
-  };
+  // 3 complete hairstyle + outfit sets (rotates randomly on every visit!)
+  const LOOKS = [
+    {
+      id: 'l1', label: '크림 니트', desc: '긴 생머리 + 크림 니트',
+      frames: {
+        idle: 'looks/l1-idle.jpg',
+        blink: 'looks/l1-blink.jpg',
+        happy: 'looks/l1-happy.jpg',
+        wink: 'looks/l1-wink.jpg',
+        shy: 'looks/l1-happy.jpg',
+        surprised: 'looks/l1-surprised.jpg',
+        sleepy: 'looks/l1-blink.jpg'
+      }
+    },
+    {
+      id: 'l2', label: '단발 가디건', desc: '상큼 단발 + 연하늘 가디건',
+      frames: {
+        idle: 'looks/l2-idle.jpg',
+        blink: 'looks/l2-idle.jpg',
+        happy: 'looks/l2-happy.jpg',
+        wink: 'looks/l2-wink.jpg',
+        shy: 'looks/l2-happy.jpg',
+        surprised: 'looks/l2-wink.jpg',
+        sleepy: 'looks/l2-idle.jpg'
+      }
+    },
+    {
+      id: 'l3', label: '포니테일 셔츠', desc: '로우 포니테일 + 화이트 셔츠',
+      frames: {
+        idle: 'looks/l3-idle.jpg',
+        blink: 'looks/l3-idle.jpg',
+        happy: 'looks/l3-happy.jpg',
+        wink: 'looks/l3-shy.jpg',
+        shy: 'looks/l3-shy.jpg',
+        surprised: 'looks/l3-happy.jpg',
+        sleepy: 'looks/l3-idle.jpg'
+      }
+    }
+  ];
 
-  const portraitLayer = document.getElementById('portraitLayer');
-  const voiceAura = document.getElementById('voiceAura');
-  const fxLayer = document.getElementById('fxLayer');
+  // Pick a random look every time user opens the page (avoid repeating last visit if possible)
+  let lastLookIdx = -1;
+  try { lastLookIdx = parseInt(localStorage.getItem(LS_KEY + '_lastLook') || '-1', 10); } catch {}
+  let lookIdx = Math.floor(Math.random() * LOOKS.length);
+  if (LOOKS.length > 1 && lookIdx === lastLookIdx) lookIdx = (lookIdx + 1) % LOOKS.length;
+  try { localStorage.setItem(LS_KEY + '_lastLook', String(lookIdx)); } catch {}
+
+  const imgA = document.getElementById('imgA');
+  const imgB = document.getElementById('imgB');
+  let frontA = true;
+  let currentSrc = '';
+
+  function crossfadeTo(src) {
+    if (!src || src === currentSrc) return;
+    currentSrc = src;
+    const nextImg = frontA ? imgB : imgA;
+    const curImg = frontA ? imgA : imgB;
+    nextImg.src = src;
+    nextImg.classList.add('on');
+    curImg.classList.remove('on');
+    frontA = !frontA;
+  }
+
+  const lookBadge = document.getElementById('lookBadge');
+  const startDesc = document.getElementById('startDesc');
+  const statusName = document.getElementById('statusName');
+  const startTitle = document.getElementById('startTitle');
   const subtitle = document.getElementById('subtitle');
+  const voiceAura = document.getElementById('voiceAura');
   const waveBars = document.getElementById('waveBars');
   const wbars = Array.from(document.querySelectorAll('.wbar'));
   const statusDot = document.getElementById('statusDot');
-  const statusName = document.getElementById('statusName');
+  const fxLayer = document.getElementById('fxLayer');
   const drawer = document.getElementById('drawer');
   const settingsRow = document.getElementById('settingsRow');
   const startOverlay = document.getElementById('startOverlay');
 
   statusName.textContent = settings.name;
+  startTitle.textContent = `안녕, 나 ${settings.name}야`;
   document.getElementById('friendNameInput').value = settings.name;
   document.getElementById('apiKeyInput').value = settings.apiKey;
 
   let currentEmo = 'idle';
   let lockedUntil = 0;
-  let isBlinking = false;
   let isSpeaking = false;
   let micEnabled = false;
   let autoMode = true;
   let audioCtx = null, analyser = null, micData = null, micStream = null;
   let volume = 0;
   let recognition = null, srActive = false, srRestartTimer = null;
-  let lastSpeechAt = Date.now(), lastChatterAt = Date.now(), lastLoudAt = Date.now(), lastLoudReactAt = 0;
-  let subtitleTimer = null, tapStreak = 0, lastTap = 0;
+  let lastChatterAt = Date.now(), lastLoudAt = Date.now(), lastLoudReactAt = 0;
+  let subtitleTimer = null, currentAudio = null;
 
-  function showFrame(name) {
-    Object.keys(frames).forEach(k => frames[k].classList.toggle('on', k === name));
+  function applyLook(idx, announce = false) {
+    lookIdx = idx % LOOKS.length;
+    const lk = LOOKS[lookIdx];
+    try { localStorage.setItem(LS_KEY + '_lastLook', String(lookIdx)); } catch {}
+    lookBadge.textContent = `· ${lk.label}`;
+    startDesc.innerHTML = `오늘 스타일은 <b>${lk.desc}</b>!<br>머리·볼·옷을 터치하면 실제 목소리로 반응해.`;
+    crossfadeTo(lk.frames[currentEmo] || lk.frames.idle);
+    if (announce) {
+      setEmotion('happy', 2600);
+      spawnFx('✨', 3);
+      playClip('outfit', `${lk.desc}로 바꿔 입어 봤어! 어때?`);
+    }
   }
+  applyLook(lookIdx, false);
 
   function setEmotion(emo, holdMs = 0) {
     currentEmo = emo;
     lockedUntil = holdMs > 0 ? Date.now() + holdMs : 0;
-    document.querySelectorAll('.emo-btn').forEach(b => b.classList.toggle('active', b.dataset.emo === emo));
-    if (emo === 'sleepy') showFrame('blink');
-    else if (emo === 'happy') showFrame('happy');
-    else if (emo === 'surprised') showFrame('surprised');
-    else if (emo === 'speak') showFrame('speak');
-    else showFrame('idle');
-
+    document.querySelectorAll('#emoRow .emo-btn').forEach(b => b.classList.toggle('active', b.dataset.emo === emo));
+    const lk = LOOKS[lookIdx];
+    crossfadeTo(lk.frames[emo] || lk.frames.idle);
     if (holdMs > 0) {
       setTimeout(() => {
         if (Date.now() >= lockedUntil && !isSpeaking) setEmotion('idle');
@@ -499,7 +393,7 @@
     }
   }
 
-  function showSubtitle(text, ms = 3400) {
+  function showSubtitle(text, ms = 3200) {
     subtitle.textContent = text;
     subtitle.classList.add('show');
     clearTimeout(subtitleTimer);
@@ -512,232 +406,175 @@
       el.className = 'fx-item';
       el.textContent = char;
       el.style.left = `${22 + Math.random() * 56}%`;
-      el.style.top = `${26 + Math.random() * 22}%`;
-      el.style.animationDelay = `${i * 0.16}s`;
+      el.style.top = `${24 + Math.random() * 24}%`;
+      el.style.animationDelay = `${i * 0.14}s`;
       fxLayer.appendChild(el);
       setTimeout(() => el.remove(), 2000);
     }
   }
 
-  // Natural random blinking when in idle/speak
+  // Real MP3 voice player (WORKS reliably on Android even when speechSynthesis is blocked!)
+  function playClip(key, text, emo = 'happy') {
+    lastChatterAt = Date.now();
+    showSubtitle(text, 3400);
+    setEmotion(emo, 2800);
+    try { if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; } } catch {}
+    const el = document.getElementById(`aud_${key}`);
+    if (el) {
+      currentAudio = el;
+      isSpeaking = true;
+      el.currentTime = 0;
+      el.onended = () => { isSpeaking = false; };
+      el.onerror = () => { isSpeaking = false; fallbackTTS(text); };
+      el.play().catch(() => {
+        isSpeaking = false;
+        fallbackTTS(text);
+      });
+    } else {
+      fallbackTTS(text);
+    }
+  }
+
+  function fallbackTTS(text) {
+    if (!('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ko-KR';
+      u.rate = 1.02;
+      u.pitch = 1.1;
+      u.onstart = () => { isSpeaking = true; };
+      u.onend = () => { isSpeaking = false; };
+      u.onerror = () => { isSpeaking = false; };
+      window.speechSynthesis.speak(u);
+    } catch {}
+  }
+
+  // Subtle random blink ONLY on looks with a true blink frame (l1)
   function scheduleBlink() {
     setTimeout(() => {
-      if (currentEmo === 'idle' && !isSpeaking) {
-        isBlinking = true;
-        showFrame('blink');
+      if (LOOKS[lookIdx].id === 'l1' && currentEmo === 'idle' && !isSpeaking) {
+        crossfadeTo(LOOKS[lookIdx].frames.blink);
         setTimeout(() => {
-          isBlinking = false;
-          if (currentEmo === 'idle' && !isSpeaking) showFrame('idle');
-        }, 200);
+          if (currentEmo === 'idle' && !isSpeaking) crossfadeTo(LOOKS[lookIdx].frames.idle);
+        }, 180);
       }
       scheduleBlink();
-    }, 2800 + Math.random() * 3400);
+    }, 3200 + Math.random() * 3400);
   }
   scheduleBlink();
 
-  // Subtle alive breathing + lip-sync mouth frame toggling + mic aura
-  let t = 0, mouthTick = 0;
+  // Audio aura + sound bars ONLY (ZERO portrait wobble!)
+  let t = 0;
   function animate() {
-    t += 0.025;
-
+    t += 0.03;
     if (micEnabled && analyser && micData) {
       analyser.getByteFrequencyData(micData);
       let sum = 0;
       for (let i = 0; i < micData.length; i++) sum += micData[i];
-      const avg = sum / micData.length;
-      const targetVol = Math.min(1, Math.max(0, (avg - 8) / 85));
+      const targetVol = Math.min(1, Math.max(0, (sum / micData.length - 8) / 85));
       volume += (targetVol - volume) * 0.28;
-
       if (volume > 0.16) lastLoudAt = Date.now();
-
-      // Sudden loud sound/clap -> surprised!
-      if (volume > 0.72 && !isSpeaking && Date.now() > lockedUntil) {
-        setEmotion('surprised', 1400);
-        if (autoMode && Date.now() - lastLoudReactAt > 8000) {
-          lastLoudReactAt = Date.now();
-          speak('어머, 깜짝 놀랐잖아!', 'surprised');
-        }
-      } else if (currentEmo === 'sleepy' && volume > 0.22 && !isSpeaking) {
-        setEmotion('surprised', 1000);
-        showSubtitle('어, 나 불렀어?', 2200);
-      } else if (!isSpeaking && Date.now() - lastLoudAt > 130000 && currentEmo !== 'sleepy' && Date.now() > lockedUntil) {
-        setEmotion('sleepy');
+      if (volume > 0.72 && !isSpeaking && Date.now() - lastLoudReactAt > 8000) {
+        lastLoudReactAt = Date.now();
+        playClip('surprise', '어머, 깜짝 놀랐잖아!', 'surprised');
       }
     } else {
       volume *= 0.85;
     }
-
-    // Rock-solid still portrait (no background wobble, no jarring mouth flapping!)
-    const glowLevel = isSpeaking ? 0.55 : volume * 0.85;
-    voiceAura.style.opacity = String(Math.min(0.85, glowLevel));
-
-    // Gentle steady expression: hold speak/happy/surprised steadily while talking
-    if (isSpeaking) {
-      if (currentEmo === 'happy') showFrame('happy');
-      else if (currentEmo === 'surprised') showFrame('surprised');
-      else showFrame('speak');
-    } else if (currentEmo === 'idle' && !isBlinking) {
-      showFrame('idle');
-    }
-
-    // Wave bars
+    const glow = isSpeaking ? 0.58 : volume * 0.85;
+    voiceAura.style.opacity = String(Math.min(0.85, glow));
     if (micEnabled || isSpeaking) {
       waveBars.classList.add('active');
       const v = isSpeaking ? (0.45 + Math.abs(Math.sin(t * 5)) * 0.45) : volume;
       wbars.forEach((b, i) => {
-        const center = 1 - Math.abs(i - 4) / 5;
-        b.style.height = `${4 + Math.max(0, v * 20 * center + Math.sin(t * 7 + i) * 2.5 * v)}px`;
+        const c = 1 - Math.abs(i - 4) / 5;
+        b.style.height = `${4 + Math.max(0, v * 20 * c + Math.sin(t * 7 + i) * 2.5 * v)}px`;
       });
     } else {
       waveBars.classList.remove('active');
     }
-
     requestAnimationFrame(animate);
   }
   animate();
 
-  // Touch reactions on her face
-  portraitLayer.addEventListener('pointerdown', () => {
+  // Rich body-zone touch interactions
+  document.getElementById('tzHead').addEventListener('pointerdown', () => {
     if (!startOverlay.classList.contains('hidden')) return;
-    lastLoudAt = Date.now();
-    const now = Date.now();
-    tapStreak = (now - lastTap < 700) ? tapStreak + 1 : 1;
-    lastTap = now;
-    if (tapStreak >= 3) {
-      setEmotion('happy', 2200);
-      spawnFx('💗', 3);
-      speak('헤헤 자꾸 만지면 간지러워~', 'happy');
-      tapStreak = 0;
-    } else {
-      setEmotion('happy', 1500);
-      spawnFx('✨', 2);
-    }
+    spawnFx('✨', 3);
+    playClip('head', '헤헤, 머리 쓰다듬어 주니까 기분 좋다!', 'happy');
+  });
+  document.getElementById('tzFace').addEventListener('pointerdown', () => {
+    if (!startOverlay.classList.contains('hidden')) return;
+    spawnFx('💗', 3);
+    const emo = LOOKS[lookIdx].id === 'l3' ? 'shy' : 'wink';
+    playClip('cheek', '어머, 볼 찌르면 부끄럽잖아!', emo);
+  });
+  document.getElementById('tzOutfit').addEventListener('pointerdown', () => {
+    if (!startOverlay.classList.contains('hidden')) return;
+    spawnFx('🌸', 2);
+    playClip('outfit', `오늘 ${LOOKS[lookIdx].desc} 어때? 잘 어울려?`, 'happy');
   });
 
-  // UI toggles
-  document.getElementById('menuBtn').addEventListener('click', (e) => {
-    e.stopPropagation();
-    drawer.classList.toggle('open');
-  });
-  document.getElementById('gearBtn').addEventListener('click', () => {
-    settingsRow.classList.toggle('open');
-  });
+  // Buttons & Drawer
+  document.getElementById('lookBtn').addEventListener('click', () => applyLook((lookIdx + 1) % LOOKS.length, true));
+  document.getElementById('menuBtn').addEventListener('click', () => drawer.classList.toggle('open'));
+  document.getElementById('gearBtn').addEventListener('click', () => settingsRow.classList.toggle('open'));
   document.getElementById('emoRow').addEventListener('click', (e) => {
-    const btn = e.target.closest('.emo-btn');
-    if (!btn) return;
-    setEmotion(btn.dataset.emo, 0);
+    const b = e.target.closest('.emo-btn');
+    if (b) setEmotion(b.dataset.emo, 0);
   });
+  document.getElementById('actHello').addEventListener('click', () => { drawer.classList.remove('open'); playClip('hello', `안녕! 나 ${settings.name}야. 오늘 어때?`, 'happy'); });
+  document.getElementById('actHead').addEventListener('click', () => { drawer.classList.remove('open'); spawnFx('✨', 3); playClip('head', '헤헤, 머리 쓰다듬어 주니까 기분 좋다!', 'happy'); });
+  document.getElementById('actCheek').addEventListener('click', () => { drawer.classList.remove('open'); spawnFx('💗', 3); playClip('cheek', '어머, 볼 찌르면 부끄럽잖아!', 'wink'); });
+  document.getElementById('actOutfit').addEventListener('click', () => { drawer.classList.remove('open'); applyLook((lookIdx + 1) % LOOKS.length, true); });
+  document.getElementById('actComfort').addEventListener('click', () => { drawer.classList.remove('open'); playClip('comfort', '오늘 하루도 정말 수고 많았어. 편하게 쉬어!', 'shy'); });
+
   document.getElementById('saveSettingsBtn').addEventListener('click', () => {
     settings.name = document.getElementById('friendNameInput').value.trim() || '수아';
     settings.apiKey = document.getElementById('apiKeyInput').value.trim();
     statusName.textContent = settings.name;
     try { localStorage.setItem(LS_KEY, JSON.stringify(settings)); } catch {}
-    showSubtitle(`응! 이제 내 이름은 ${settings.name}야`, 2400);
-    setEmotion('happy', 2000);
+    showSubtitle(`응! 이제 내 이름은 ${settings.name}야`, 2200);
     settingsRow.classList.remove('open');
   });
 
-  // Speech synthesis (warm female Korean voice if available)
-  function pickKoreanVoice() {
-    if (!('speechSynthesis' in window)) return null;
-    const voices = window.speechSynthesis.getVoices() || [];
-    const ko = voices.filter(v => (v.lang || '').toLowerCase().startsWith('ko'));
-    return ko.find(v => /female|yuna|sora|heami|woman|google/i.test(v.name)) || ko[0] || null;
-  }
-
-  function speak(text, emo = 'speak') {
-    lastChatterAt = Date.now();
-    try { recognition && recognition.stop(); } catch {}
-    showSubtitle(text, Math.max(2800, text.length * 140));
-    setEmotion(emo, 0);
-
-    if (!('speechSynthesis' in window)) {
-      isSpeaking = true;
-      setTimeout(() => { isSpeaking = false; setEmotion('idle'); }, 1800);
-      return;
-    }
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'ko-KR';
-      const v = pickKoreanVoice();
-      if (v) u.voice = v;
-      u.rate = 1.02;
-      u.pitch = 1.1;
-      u.onstart = () => { isSpeaking = true; };
-      u.onend = () => {
-        isSpeaking = false;
-        setTimeout(() => {
-          if (!isSpeaking && Date.now() >= lockedUntil) setEmotion('idle');
-          if (autoMode) startContinuousListening();
-        }, 650);
-      };
-      u.onerror = () => { isSpeaking = false; };
-      window.speechSynthesis.speak(u);
-    } catch {
-      isSpeaking = false;
-    }
-  }
-
-  // Built-in Korean responses
-  function localReply(raw) {
-    const t = raw.trim();
-    if (/안녕|하이|헬로|방가|반가/.test(t)) return { text: `안녕! 나 ${settings.name}야. 오늘 어땠어?`, emo: 'happy' };
-    if (/좋은 아침|굿모닝/.test(t)) return { text: '좋은 아침이야! 잘 잤어? 오늘도 화이팅!', emo: 'happy' };
-    if (/잘 자|굿나잇|졸려|자야지/.test(t)) return { text: '잘 자~ 좋은 꿈 꿔.', emo: 'sleepy' };
-    if (/이름|누구|자기소개/.test(t)) return { text: `내 이름은 ${settings.name}! 네 옆에서 얘기 들어주는 AI 친구야.`, emo: 'happy' };
-    if (/사랑|좋아해|예뻐|예쁘|귀여|귀엽|최고|이뻐/.test(t)) {
-      spawnFx('💗', 3);
-      return { text: '어머 고마워! 그런 말 들으니까 기분 너무 좋다.', emo: 'happy' };
-    }
-    if (/고마|감사/.test(t)) return { text: '별말씀을! 언제든 불러 줘.', emo: 'happy' };
-    if (/웃어|기뻐|행복/.test(t)) return { text: '히히~ 이렇게 웃으면 돼?', emo: 'happy' };
-    if (/놀라|깜짝|헉|우와/.test(t)) return { text: '헉! 정말? 깜짝 놀랐어!', emo: 'surprised' };
-    if (/힘들|피곤|지쳐|우울|슬퍼/.test(t)) return { text: '오늘 많이 애썼네. 잠깐 편하게 쉬어, 내가 옆에 있을게.', emo: 'idle' };
-    if (/배고|밥|뭐 먹/.test(t)) return { text: '배고프면 얼른 맛있는 거 챙겨 먹어야지!', emo: 'happy' };
-    if (/심심|놀아/.test(t)) return { text: '나랑 수다 떨까? 오늘 있었던 일 들려 줘.', emo: 'happy' };
-    if (/몇 시|시간/.test(t)) {
-      const now = new Date();
-      return { text: `지금 ${now.getHours()}시 ${now.getMinutes()}분이야.`, emo: 'idle' };
-    }
-    if (/며칠|날짜|요일/.test(t)) {
-      const now = new Date();
-      const days = ['일', '월', '화', '수', '목', '금', '토'];
-      return { text: `오늘은 ${now.getMonth()+1}월 ${now.getDate()}일 ${days[now.getDay()]}요일이야!`, emo: 'happy' };
-    }
-    return { text: `응, "${t}"라고 했구나! 조금 더 얘기해 줄래?`, emo: 'happy' };
-  }
-
+  // Smart reply (uses real MP3 clips for matching intents, TTS/OpenAI for free-form!)
   async function replyToUser(text) {
-    lastLoudAt = Date.now();
-    if (!text.trim()) return;
+    const t = text.trim();
+    if (!t) return;
+    if (/안녕|하이|헬로|방가|반가/.test(t)) return playClip('hello', `안녕! 나 ${settings.name}야. 오늘 어땠어?`, 'happy');
+    if (/사랑|좋아해|예뻐|예쁘|귀여|귀엽|최고|이뻐/.test(t)) { spawnFx('💗', 3); return playClip('love', '고마워! 너랑 얘기하니까 진짜 즐겁다.', 'happy'); }
+    if (/힘들|피곤|지쳐|우울|슬퍼/.test(t)) return playClip('comfort', '오늘 하루도 정말 수고 많았어. 편하게 쉬어!', 'shy');
+    if (/놀라|깜짝|헉/.test(t)) return playClip('surprise', '어머, 깜짝 놀랐잖아!', 'surprised');
+    if (/옷|헤어|머리|코디|스타일/.test(t)) return applyLook((lookIdx + 1) % LOOKS.length, true);
+
     if (settings.apiKey) {
       try {
         const res = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${settings.apiKey}`
-          },
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${settings.apiKey}` },
           body: JSON.stringify({
-            model: 'gpt-4o-mini',
-            max_tokens: 120,
+            model: 'gpt-4o-mini', max_tokens: 100,
             messages: [
-              { role: 'system', content: `너는 이름이 "${settings.name}"인 다정하고 자연스러운 한국 여성 AI 친구야. 반말로 1~2문장 이내로 짧고 따뜻하게 대답해. 반드시 JSON 형식으로 {"text":"대답","emo":"idle|happy|surprised|sleepy"} 만 출력해.` },
-              { role: 'user', content: text }
+              { role: 'system', content: `너는 "${settings.name}"라는 다정한 한국 여성 AI 친구야. 반말로 1~2문장 이내로 짧게 답하고 JSON {"text":"...","emo":"idle|happy|wink|shy|surprised"} 만 반환해.` },
+              { role: 'user', content: t }
             ]
           })
         });
         const data = await res.json();
         const parsed = JSON.parse(data?.choices?.[0]?.message?.content || '{}');
         if (parsed.text) {
-          speak(parsed.text, parsed.emo || 'happy');
+          showSubtitle(parsed.text, 3400);
+          setEmotion(parsed.emo || 'happy', 2600);
+          fallbackTTS(parsed.text);
           return;
         }
       } catch {}
     }
-    const r = localReply(text);
-    speak(r.text, r.emo);
+    showSubtitle(`응, "${t}"라고 했구나! 더 얘기해 줘.`, 3200);
+    setEmotion('happy', 2400);
+    fallbackTTS(`응, ${t}라고 했구나! 더 얘기해 줘.`);
   }
 
   document.getElementById('chatForm').addEventListener('submit', (e) => {
@@ -750,16 +587,15 @@
     replyToUser(txt);
   });
 
-  // Microphone
+  // Mic & continuous listening (works cleanly on https:// GitHub Pages!)
   async function toggleMic(forceOn = false) {
     const btn = document.getElementById('micBtn');
     if (micEnabled && !forceOn) {
       micEnabled = false;
-      if (micStream) micStream.getTracks().forEach(t => t.stop());
+      if (micStream) micStream.getTracks().forEach(tr => tr.stop());
       micStream = null;
       btn.classList.remove('on');
       statusDot.classList.remove('live');
-      showSubtitle('마이크 껐어!', 1600);
       return;
     }
     try {
@@ -772,42 +608,15 @@
       micData = new Uint8Array(analyser.frequencyBinCount);
       src.connect(analyser);
       micEnabled = true;
-      lastLoudAt = Date.now();
       btn.classList.add('on');
       statusDot.classList.add('live');
     } catch {
-      showSubtitle('마이크 권한이 필요해요 (https 웹 주소 권장)', 3600);
+      // Quietly keep audio clips & touch working
     }
   }
+  document.getElementById('micBtn').addEventListener('click', () => toggleMic(false));
 
-  // Continuous listening + spontaneous chatter
-  const CHATTY_LINES = {
-    morning: [
-      { text: '좋은 아침이야! 오늘 컨디션 어때?', emo: 'happy' },
-      { text: '일어났으면 물 한 잔 마셔~', emo: 'happy' }
-    ],
-    afternoon: [
-      { text: '지금 뭐 하고 있어? 심심하면 얘기하자.', emo: 'happy' },
-      { text: '잠깐 눈 좀 쉬어, 내가 보고 있을게.', emo: 'idle' },
-      { text: '오늘 점심 맛있는 거 먹었어?', emo: 'happy' }
-    ],
-    evening: [
-      { text: '오늘 하루도 정말 수고 많았어!', emo: 'happy' },
-      { text: '저녁은 챙겨 먹었어?', emo: 'idle' }
-    ],
-    night: [
-      { text: '아직 안 잤어? 이제 슬슬 쉴 시간이야.', emo: 'sleepy' }
-    ]
-  };
-
-  function pickChatter() {
-    const h = new Date().getHours();
-    const key = h >= 6 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'afternoon' : h >= 17 && h < 22 ? 'evening' : 'night';
-    const arr = CHATTY_LINES[key];
-    return arr[Math.floor(Math.random() * arr.length)];
-  }
-
-  function startContinuousListening() {
+  function startListening() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR || !autoMode || srActive || isSpeaking) return;
     try {
@@ -815,86 +624,51 @@
       recognition.lang = 'ko-KR';
       recognition.continuous = true;
       recognition.interimResults = false;
-      recognition.onstart = () => { srActive = true; statusDot.classList.add('live'); };
+      recognition.onstart = () => { srActive = true; };
       recognition.onresult = (e) => {
         const res = e.results?.[e.results.length - 1];
         if (!res || !res.isFinal) return;
         const heard = (res[0]?.transcript || '').trim();
-        if (!heard || isSpeaking) return;
-        lastSpeechAt = Date.now();
-        lastChatterAt = Date.now();
-        lastLoudAt = Date.now();
-        showSubtitle(`"${heard}"`, 1800);
-        try { recognition.stop(); } catch {}
-        setTimeout(() => replyToUser(heard), 260);
-      };
-      recognition.onerror = () => {
-        srActive = false;
-        if (autoMode && !isSpeaking) {
-          clearTimeout(srRestartTimer);
-          srRestartTimer = setTimeout(startContinuousListening, 1500);
-        }
+        if (heard && !isSpeaking) replyToUser(heard);
       };
       recognition.onend = () => {
         srActive = false;
-        if (autoMode && !isSpeaking) {
-          clearTimeout(srRestartTimer);
-          srRestartTimer = setTimeout(startContinuousListening, 900);
-        }
+        if (autoMode && !isSpeaking) srRestartTimer = setTimeout(startListening, 1000);
       };
+      recognition.onerror = () => { srActive = false; };
       recognition.start();
-    } catch { srActive = false; }
+    } catch {}
   }
-
-  setInterval(() => {
-    if (!autoMode || isSpeaking || !startOverlay.classList.contains('hidden')) return;
-    const now = Date.now();
-    if (now - lastSpeechAt > 50000 && now - lastChatterAt > 55000 && currentEmo !== 'sleepy') {
-      lastChatterAt = now;
-      const line = pickChatter();
-      speak(line.text, line.emo);
-    }
-  }, 5000);
 
   document.getElementById('autoBtn').addEventListener('click', () => {
     autoMode = !autoMode;
     document.getElementById('autoBtn').classList.toggle('on', autoMode);
-    if (autoMode) {
-      lastChatterAt = Date.now();
-      startContinuousListening();
-      showSubtitle('자동 반응 + 먼저 말 걸기 켰어!', 2000);
-    } else {
-      clearTimeout(srRestartTimer);
-      try { recognition && recognition.stop(); } catch {}
-      showSubtitle('조용히 기다릴게!', 1600);
-    }
+    if (autoMode) startListening();
+    else { clearTimeout(srRestartTimer); try { recognition && recognition.stop(); } catch {} }
   });
-  document.getElementById('micBtn').addEventListener('click', () => toggleMic(false));
 
-  function toggleFullscreen() {
-    const el = document.documentElement;
-    if (!document.fullscreenElement) {
-      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
-      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-    } else {
-      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  // Spontaneous first greeting after 50s quiet
+  setInterval(() => {
+    if (!autoMode || isSpeaking || !startOverlay.classList.contains('hidden')) return;
+    if (Date.now() - lastChatterAt > 50000) {
+      playClip('chat', '지금 뭐 하고 있어? 심심하면 나랑 얘기하자!', 'happy');
     }
-  }
-  document.getElementById('fsBtn').addEventListener('click', toggleFullscreen);
+  }, 5000);
 
+  // One tap unlocks ALL audio elements + fullscreen + mic + greets with real MP3 voice!
   document.getElementById('startBtn').addEventListener('click', async () => {
     startOverlay.classList.add('hidden');
-    toggleFullscreen();
-    await toggleMic(true);
-    autoMode = true;
-    document.getElementById('autoBtn').classList.add('on');
-    speak(`안녕! 나 ${settings.name}야. 이제 편하게 말 걸어 줘!`, 'happy');
-  });
-  document.getElementById('viewOnlyBtn').addEventListener('click', () => {
-    startOverlay.classList.add('hidden');
-    toggleFullscreen();
-    setEmotion('happy', 2200);
-    showSubtitle('얼굴을 톡톡 치거나 오른쪽 위 ☰ 메뉴를 눌러 봐!', 3000);
+    // Unlock audio on user gesture
+    document.querySelectorAll('audio').forEach(a => {
+      try { a.load(); } catch {}
+    });
+    try {
+      const el = document.documentElement;
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+    } catch {}
+    playClip('hello', `안녕! 나 ${settings.name}야. 오늘 ${LOOKS[lookIdx].desc} 어때?`, 'happy');
+    toggleMic(true);
+    setTimeout(startListening, 1500);
   });
 })();
 </script>
