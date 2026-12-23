@@ -1,9 +1,9 @@
 {
-  "name": "모찌 AI 친구",
-  "short_name": "모찌",
+  "name": "수아 · AI 친구",
+  "short_name": "수아",
+  "start_url": "./",
   "display": "fullscreen",
-  "orientation": "landscape",
-  "background_color": "#060911",
-  "theme_color": "#060911",
-  "start_url": "./"
+  "orientation": "portrait",
+  "background_color": "#111014",
+  "theme_color": "#111014"
 }

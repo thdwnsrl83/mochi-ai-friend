@@ -3,21 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#111014">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#060911">
 <link rel="manifest" href="manifest.json">
-<title>모찌 · 소리 반응 AI 친구</title>
+<title>수아 · AI 친구</title>
 <style>
   :root {
-    --bg: #060911;
-    --glow: #5eead4;
-    --glow-2: #38bdf8;
-    --blush: #fb7185;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --panel: rgba(15, 23, 42, 0.82);
-    --border: rgba(148, 163, 184, 0.22);
+    --accent: #f472b6;
+    --teal: #5eead4;
+    --glass: rgba(15, 16, 22, 0.56);
+    --border: rgba(255, 255, 255, 0.22);
+    --text: #f8fafc;
+    --muted: rgba(241, 245, 249, 0.78);
   }
 
   * {
@@ -32,224 +30,146 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: var(--bg);
+    background: #111014;
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
   }
 
-  #stage.force-landscape {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    width: 100dvh;
-    height: 100vw;
-    transform: translate(-50%, -50%) rotate(90deg);
-    transform-origin: center center;
-  }
-  #stage.force-landscape #rotateHint {
-    display: none !important;
-  }
-  #stage.force-landscape #faceWrap {
-    width: min(92vh, 860px);
-    height: min(84vw, 460px);
-  }
-  #stage.force-landscape #drawer {
-    width: min(92vh, 720px);
-  }
   #stage {
     position: relative;
     width: 100vw;
     height: 100vh;
     height: 100dvh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background:
-      radial-gradient(ellipse 65% 55% at 50% 48%, rgba(94, 234, 212, 0.10), transparent 70%),
-      radial-gradient(circle at 50% 100%, rgba(56, 189, 248, 0.08), transparent 55%),
-      #060911;
-    transition: background 0.5s ease;
     overflow: hidden;
+    background: #111014;
   }
 
-  /* Ambient mood glow ring */
-  #ambientGlow {
+  /* Full-screen stacked photorealistic portrait frames */
+  #portraitLayer {
     position: absolute;
-    width: min(86vw, 760px);
-    height: min(68vh, 420px);
-    border-radius: 50%;
-    background: var(--glow);
-    opacity: 0.07;
-    filter: blur(75px);
-    pointer-events: none;
-    transition: background 0.45s ease, opacity 0.2s ease, transform 0.2s ease;
+    inset: -3%;
+    width: 106%;
+    height: 106%;
+    transform-origin: 50% 40%;
+    will-change: transform;
   }
-
-  /* Main SVG Face */
-  #faceWrap {
-    position: relative;
-    width: min(92vw, 860px);
-    height: min(84vh, 460px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 2;
-    cursor: pointer;
-    transition: transform 0.15s ease-out;
-  }
-
-  #faceSvg {
+  .frame {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
-    overflow: visible;
-    filter: drop-shadow(0 0 18px color-mix(in srgb, var(--glow) 55%, transparent));
-    transition: filter 0.4s ease;
-  }
-
-  .eye-shape {
-    fill: var(--glow);
-    transition: fill 0.35s ease, d 0.22s ease, transform 0.18s ease, opacity 0.2s ease;
-  }
-  .eye-stroke {
-    fill: none;
-    stroke: var(--glow);
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    transition: stroke 0.35s ease, opacity 0.2s ease;
-  }
-  .eye-pupil {
-    fill: #07101d;
-    transition: transform 0.08s ease-out;
-  }
-  .eye-shine {
-    fill: #ffffff;
-    opacity: 0.92;
-  }
-  .mouth-stroke {
-    fill: none;
-    stroke: var(--glow);
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    transition: stroke 0.35s ease;
-  }
-  .mouth-fill {
-    fill: var(--glow);
-    transition: fill 0.35s ease;
-  }
-  .blush {
-    fill: var(--blush);
+    object-fit: cover;
+    object-position: 50% 24%;
     opacity: 0;
-    filter: blur(8px);
-    transition: opacity 0.35s ease;
+    transition: opacity 0.14s ease;
+    pointer-events: none;
   }
-  .blush.on { opacity: 0.48; }
+  .frame.on { opacity: 1; }
+  #fIdle { opacity: 1; }
 
-  /* Floating fx (Zzz, hearts, sparkle) */
+  /* Subtle vignette for clean text readability */
+  #vignette {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(to bottom, rgba(0,0,0,0.34) 0%, transparent 18%, transparent 66%, rgba(0,0,0,0.58) 100%);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  /* Live voice aura pulse along bottom edge */
+  #voiceAura {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 140px;
+    background: radial-gradient(ellipse 75% 100% at 50% 100%, rgba(94, 234, 212, 0.35), transparent 72%);
+    opacity: 0;
+    transition: opacity 0.12s ease;
+    pointer-events: none;
+    z-index: 3;
+  }
+
+  /* Floating fx (hearts, sparkles, Zzz) */
   #fxLayer {
     position: absolute;
     inset: 0;
     pointer-events: none;
-    z-index: 3;
+    z-index: 5;
     overflow: hidden;
   }
   .fx-item {
     position: absolute;
-    font-weight: 800;
-    color: var(--glow);
-    text-shadow: 0 0 12px var(--glow);
-    animation: floatUp 1.8s ease-out forwards;
     font-size: 28px;
+    filter: drop-shadow(0 2px 8px rgba(0,0,0,0.35));
+    animation: floatUp 1.9s ease-out forwards;
   }
   @keyframes floatUp {
-    0%   { opacity: 0; transform: translateY(10px) scale(0.7); }
-    18%  { opacity: 1; transform: translateY(-8px) scale(1.05); }
-    100% { opacity: 0; transform: translateY(-95px) scale(1.18); }
+    0%   { opacity: 0; transform: translateY(10px) scale(0.75); }
+    18%  { opacity: 1; transform: translateY(-6px) scale(1.05); }
+    100% { opacity: 0; transform: translateY(-90px) scale(1.15); }
   }
 
-  /* Sound waveform bar strip under mouth */
-  #waveBars {
-    position: absolute;
-    bottom: 11%;
-    left: 50%;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    z-index: 4;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    pointer-events: none;
-  }
-  #waveBars.active { opacity: 0.9; }
-  .wbar {
-    width: 5px;
-    height: 6px;
-    border-radius: 999px;
-    background: var(--glow);
-    box-shadow: 0 0 8px var(--glow);
-    transition: height 0.06s ease-out;
-  }
-
-  /* Caption bubble */
-  #subtitle {
+  /* Top-right minimal translucent controls */
+  #topBar {
     position: absolute;
     top: max(14px, env(safe-area-inset-top));
-    left: 50%;
-    transform: translateX(-50%);
-    max-width: min(88vw, 680px);
-    padding: 8px 18px;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, 0.72);
-    border: 1px solid rgba(94, 234, 212, 0.24);
-    backdrop-filter: blur(8px);
-    font-size: clamp(13px, 2.2vw, 17px);
-    font-weight: 600;
-    color: #f1f5f9;
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    opacity: 0;
-    transition: opacity 0.3s ease;
-    z-index: 10;
-    pointer-events: none;
-  }
-  #subtitle.show { opacity: 1; }
-
-  /* Floating Top-Right Tiny Corner Controls */
-  #cornerBtns {
-    position: absolute;
-    top: max(12px, env(safe-area-inset-top));
-    right: max(12px, env(safe-area-inset-right));
+    left: max(14px, env(safe-area-inset-left));
+    right: max(14px, env(safe-area-inset-right));
     display: flex;
-    gap: 8px;
-    z-index: 20;
-    transition: opacity 0.4s ease;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 15;
   }
-  #cornerBtns.dim { opacity: 0.35; }
-  #cornerBtns:hover, #cornerBtns.force-show { opacity: 1; }
-
-  .pill-btn {
-    border: 1px solid var(--border);
-    background: var(--panel);
-    color: var(--text);
-    border-radius: 999px;
-    padding: 8px 13px;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    backdrop-filter: blur(10px);
+  #statusChip {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    transition: transform 0.1s, border-color 0.2s, background 0.2s;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--glass);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    font-size: 13px;
+    font-weight: 700;
   }
-  .pill-btn:active { transform: scale(0.95); }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #94a3b8;
+  }
+  .status-dot.live {
+    background: #2dd4bf;
+    box-shadow: 0 0 8px #2dd4bf;
+    animation: pulseDot 1.6s infinite;
+  }
+  @keyframes pulseDot {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.3); opacity: 0.7; }
+  }
+  .top-btns {
+    display: flex;
+    gap: 7px;
+  }
+  .pill-btn {
+    border: 1px solid var(--border);
+    background: var(--glass);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(12px);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
   .pill-btn.on {
-    border-color: var(--glow);
-    color: var(--glow);
-    box-shadow: 0 0 14px color-mix(in srgb, var(--glow) 35%, transparent);
+    border-color: var(--teal);
+    color: var(--teal);
   }
   .pill-btn.primary {
     background: linear-gradient(135deg, #0d9488, #0284c7);
@@ -257,529 +177,371 @@
     color: #fff;
   }
 
-  /* Bottom Drawer (Emotions + Text Chat + Settings) */
+  /* Bottom subtitle & sound bars */
+  #bottomArea {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: max(22px, calc(env(safe-area-inset-bottom) + 14px));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    z-index: 12;
+    pointer-events: none;
+  }
+
+  #subtitle {
+    max-width: 92%;
+    padding: 10px 18px;
+    border-radius: 18px;
+    background: rgba(15, 16, 22, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(12px);
+    font-size: clamp(15px, 4.1vw, 18px);
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  #subtitle.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  #waveBars {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 22px;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  #waveBars.active { opacity: 0.92; }
+  .wbar {
+    width: 4px;
+    height: 5px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 0 8px rgba(94, 234, 212, 0.75);
+    transition: height 0.06s ease-out;
+  }
+
+  /* Slide-up Drawer */
   #drawer {
     position: absolute;
-    left: 50%;
-    bottom: max(10px, env(safe-area-inset-bottom));
-    transform: translateX(-50%) translateY(130%);
-    width: min(94vw, 760px);
-    background: var(--panel);
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    background: rgba(15, 18, 26, 0.86);
     border: 1px solid var(--border);
     border-radius: 20px;
-    padding: 12px 14px;
-    backdrop-filter: blur(14px);
+    padding: 12px;
+    backdrop-filter: blur(18px);
     z-index: 25;
-    transition: transform 0.28s cubic-bezier(.22,.8,.28,1);
+    transform: translateY(130%);
+    transition: transform 0.26s cubic-bezier(.22,.8,.28,1);
     display: flex;
     flex-direction: column;
     gap: 10px;
-    box-shadow: 0 16px 40px rgba(0,0,0,0.45);
+    box-shadow: 0 18px 40px rgba(0,0,0,0.45);
   }
-  #drawer.open { transform: translateX(-50%) translateY(0); }
+  #drawer.open { transform: translateY(0); }
 
   .emo-row {
     display: flex;
     gap: 6px;
     overflow-x: auto;
-    padding-bottom: 2px;
     scrollbar-width: none;
   }
   .emo-row::-webkit-scrollbar { display: none; }
   .emo-btn {
     border: 1px solid var(--border);
-    background: rgba(30, 41, 59, 0.72);
-    color: #e2e8f0;
+    background: rgba(255,255,255,0.08);
+    color: #fff;
     border-radius: 999px;
-    padding: 6px 11px;
-    font-size: 12.5px;
+    padding: 6px 12px;
+    font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
     cursor: pointer;
   }
   .emo-btn.active {
-    border-color: var(--glow);
-    color: var(--glow);
-    background: rgba(15, 23, 42, 0.95);
+    background: rgba(94, 234, 212, 0.22);
+    border-color: var(--teal);
+    color: var(--teal);
   }
 
   .chat-row {
     display: flex;
-    gap: 8px;
+    gap: 7px;
   }
   .chat-row input {
     flex: 1;
     border: 1px solid var(--border);
-    background: rgba(2, 6, 23, 0.65);
+    background: rgba(0,0,0,0.35);
     color: #fff;
     border-radius: 12px;
-    padding: 9px 12px;
+    padding: 10px 12px;
     font-size: 14px;
     outline: none;
     user-select: text;
   }
-  .chat-row input:focus { border-color: var(--glow); }
+  .chat-row input:focus { border-color: var(--teal); }
 
   .settings-row {
     display: none;
-    gap: 8px;
+    gap: 7px;
     align-items: center;
+    flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255,255,255,0.14);
     font-size: 12px;
     color: var(--muted);
-    padding-top: 4px;
-    border-top: 1px solid var(--border);
   }
-  .settings-row.open { display: flex; flex-wrap: wrap; }
-  .settings-row input[type="password"],
-  .settings-row input[type="text"] {
+  .settings-row.open { display: flex; }
+  .settings-row input {
     flex: 1;
-    min-width: 160px;
+    min-width: 130px;
     border: 1px solid var(--border);
-    background: rgba(2, 6, 23, 0.65);
+    background: rgba(0,0,0,0.35);
     color: #fff;
     border-radius: 9px;
-    padding: 6px 9px;
-    font-size: 12.5px;
+    padding: 7px 9px;
+    font-size: 13px;
     user-select: text;
   }
 
-  /* Start Welcome Overlay */
+  /* Start Overlay (clean over her blurred portrait!) */
   #startOverlay {
     position: absolute;
     inset: 0;
-    background: rgba(6, 9, 17, 0.86);
-    backdrop-filter: blur(8px);
+    background: linear-gradient(to bottom, rgba(0,0,0,0.18), rgba(0,0,0,0.68));
     z-index: 40;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    gap: 14px;
-    padding: 20px;
+    justify-content: flex-end;
+    padding: 28px 22px max(48px, calc(env(safe-area-inset-bottom) + 34px));
     text-align: center;
+    gap: 12px;
   }
   #startOverlay.hidden { display: none; }
   #startOverlay h2 {
     margin: 0;
-    font-size: clamp(22px, 4vw, 30px);
+    font-size: 28px;
     letter-spacing: -0.02em;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.5);
   }
   #startOverlay p {
-    margin: 0;
-    font-size: 14px;
-    color: var(--muted);
-    max-width: 420px;
-    line-height: 1.5;
-  }
-  .start-btns {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    justify-content: center;
-    margin-top: 6px;
+    margin: 0 0 8px;
+    font-size: 14.5px;
+    color: rgba(255,255,255,0.88);
+    line-height: 1.45;
+    text-shadow: 0 1px 8px rgba(0,0,0,0.5);
   }
   .big-btn {
     border: none;
     border-radius: 999px;
-    padding: 13px 26px;
-    font-size: 16px;
+    padding: 15px 32px;
+    font-size: 16.5px;
     font-weight: 800;
     cursor: pointer;
-    background: linear-gradient(135deg, #14b8a6, #0ea5e9);
-    color: #031318;
-    box-shadow: 0 8px 26px rgba(20, 184, 166, 0.35);
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+    width: min(86vw, 320px);
   }
-  .big-btn.secondary {
-    background: rgba(30, 41, 59, 0.9);
-    color: #e2e8f0;
-    border: 1px solid var(--border);
-    box-shadow: none;
-  }
-
-  /* Soft Portrait Hint */
-  #rotateHint {
-    position: absolute;
-    bottom: 12px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: rgba(15, 23, 42, 0.78);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 6px 14px;
-    font-size: 12px;
-    color: var(--muted);
-    z-index: 15;
-    display: none;
-    white-space: nowrap;
-    pointer-events: none;
-  }
-  @media (orientation: portrait) {
-    #rotateHint { display: block; }
+  .sub-link {
+    background: transparent;
+    border: none;
+    color: rgba(255,255,255,0.82);
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 6px;
   }
 </style>
 </head>
 <body>
 <div id="stage">
-  <div id="ambientGlow"></div>
+  <!-- Stacked photorealistic portrait frames -->
+  <div id="portraitLayer">
+    <img id="fIdle" class="frame on" src="base-idle.jpg" alt="기본">
+    <img id="fBlink" class="frame" src="blink.jpg" alt="깜빡임">
+    <img id="fSpeak" class="frame" src="speaking.jpg" alt="말하는 중">
+    <img id="fHappy" class="frame" src="happy.jpg" alt="웃음">
+    <img id="fSurprised" class="frame" src="surprised.jpg" alt="놀람">
+  </div>
+
+  <div id="vignette"></div>
+  <div id="voiceAura"></div>
   <div id="fxLayer"></div>
 
-  <div id="subtitle"></div>
-
-  <!-- Tiny Corner Controls -->
-  <div id="cornerBtns" class="dim">
-    <button id="autoBtn" type="button" class="pill-btn on" title="먼저 말 걸기 자동 켜기/끄기">✨ 자동</button>
-    <button id="micBtn" type="button" class="pill-btn" title="마이크 소리 반응 켜기/끄기">🎤 마이크</button>
-    <button id="voiceBtn" type="button" class="pill-btn" title="음성 대화 켜기/끄기">💬 말하기</button>
-    <button id="rotBtn" type="button" class="pill-btn" title="화면 강제 가로/세로 회전">🔄 가로</button>
-    <button id="fsBtn" type="button" class="pill-btn" title="가로 전체화면">⛶ 전체</button>
-    <button id="menuBtn" type="button" class="pill-btn" title="표정·채팅·설정">☰</button>
+  <div id="topBar">
+    <div id="statusChip">
+      <span id="statusDot" class="status-dot"></span>
+      <span id="statusName">수아</span>
+    </div>
+    <div class="top-btns">
+      <button id="autoBtn" type="button" class="pill-btn on">✨ 자동</button>
+      <button id="micBtn" type="button" class="pill-btn">🎤</button>
+      <button id="fsBtn" type="button" class="pill-btn">⛶</button>
+      <button id="menuBtn" type="button" class="pill-btn">☰</button>
+    </div>
   </div>
 
-  <!-- Glowing Robot Face -->
-  <div id="faceWrap" aria-label="AI 친구 얼굴">
-    <svg id="faceSvg" viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg">
-      <!-- Blush cheeks -->
-      <ellipse id="blushL" class="blush" cx="155" cy="252" rx="52" ry="26"/>
-      <ellipse id="blushR" class="blush" cx="645" cy="252" rx="52" ry="26"/>
-
-      <!-- Left Eye Group -->
-      <g id="eyeLGroup" transform="translate(245, 175)">
-        <!-- Rounded rectangle / pill eye (default, idle, listening, speaking, sleepy, surprised) -->
-        <g id="eyeLNormal">
-          <rect id="eyeLRect" class="eye-shape" x="-64" y="-68" width="128" height="136" rx="48"/>
-          <circle id="eyeLPupil" class="eye-pupil" cx="0" cy="4" r="0"/>
-          <circle id="eyeLShine" class="eye-shine" cx="-24" cy="-26" r="14"/>
-          <circle id="eyeLShine2" class="eye-shine" cx="22" cy="28" r="6" opacity="0.65"/>
-        </g>
-        <!-- Happy arc eye (^ ^) -->
-        <path id="eyeLHappy" class="eye-stroke" d="M -62 22 Q 0 -64 62 22" stroke-width="24" opacity="0"/>
-        <!-- Heart eye -->
-        <path id="eyeLHeart" class="eye-shape" d="M 0 54 C -68 4, -68 -58, -28 -58 C -8 -58, 0 -38, 0 -28 C 0 -38, 8 -58, 28 -58 C 68 -58, 68 4, 0 54 Z" fill="#fb7185" opacity="0"/>
-        <!-- Angry / focused brow overlay -->
-        <line id="eyeLAngry" class="eye-stroke" x1="-68" y1="-56" x2="58" y2="-16" stroke-width="22" opacity="0"/>
-        <!-- Sleepy line -->
-        <path id="eyeLSleepy" class="eye-stroke" d="M -60 8 Q 0 36 60 8" stroke-width="18" opacity="0"/>
-      </g>
-
-      <!-- Right Eye Group -->
-      <g id="eyeRGroup" transform="translate(555, 175)">
-        <g id="eyeRNormal">
-          <rect id="eyeRRect" class="eye-shape" x="-64" y="-68" width="128" height="136" rx="48"/>
-          <circle id="eyeRPupil" class="eye-pupil" cx="0" cy="4" r="0"/>
-          <circle id="eyeRShine" class="eye-shine" cx="-24" cy="-26" r="14"/>
-          <circle id="eyeRShine2" class="eye-shine" cx="22" cy="28" r="6" opacity="0.65"/>
-        </g>
-        <path id="eyeRHappy" class="eye-stroke" d="M -62 22 Q 0 -64 62 22" stroke-width="24" opacity="0"/>
-        <path id="eyeRHeart" class="eye-shape" d="M 0 54 C -68 4, -68 -58, -28 -58 C -8 -58, 0 -38, 0 -28 C 0 -38, 8 -58, 28 -58 C 68 -58, 68 4, 0 54 Z" fill="#fb7185" opacity="0"/>
-        <line id="eyeRAngry" class="eye-stroke" x1="68" y1="-56" x2="-58" y2="-16" stroke-width="22" opacity="0"/>
-        <path id="eyeRSleepy" class="eye-stroke" d="M -60 8 Q 0 36 60 8" stroke-width="18" opacity="0"/>
-      </g>
-
-      <!-- Mouth Group -->
-      <g id="mouthGroup" transform="translate(400, 294)">
-        <path id="mouthLine" class="mouth-stroke" d="M -52 0 Q 0 28 52 0" stroke-width="14"/>
-        <ellipse id="mouthOpen" class="mouth-fill" cx="0" cy="4" rx="28" ry="0" opacity="0"/>
-      </g>
-    </svg>
+  <div id="bottomArea">
+    <div id="subtitle"></div>
+    <div id="waveBars">
+      <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
+      <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
+      <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
+    </div>
   </div>
 
-  <!-- Sound Reactive Waveform -->
-  <div id="waveBars">
-    <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
-    <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
-    <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
-  </div>
-
-  <div id="rotateHint">📱 스마트폰을 가로로 돌리면 화면 전체가 얼굴이 돼요</div>
-
-  <!-- Collapsible Drawer -->
   <div id="drawer">
     <div class="emo-row" id="emoRow">
-      <button class="emo-btn active" data-emo="idle">😐 평온</button>
-      <button class="emo-btn" data-emo="happy">😄 행복</button>
-      <button class="emo-btn" data-emo="excited">🤩 신남</button>
-      <button class="emo-btn" data-emo="love">😍 사랑</button>
+      <button class="emo-btn active" data-emo="idle">🙂 기본</button>
+      <button class="emo-btn" data-emo="happy">😄 웃음</button>
       <button class="emo-btn" data-emo="surprised">😲 놀람</button>
-      <button class="emo-btn" data-emo="thinking">🤔 생각</button>
-      <button class="emo-btn" data-emo="shy">😊 부끄</button>
-      <button class="emo-btn" data-emo="sleepy">😴 졸림</button>
-      <button class="emo-btn" data-emo="angry">😤 삐짐</button>
+      <button class="emo-btn" data-emo="speak">💬 말하기</button>
+      <button class="emo-btn" data-emo="sleepy">😌 졸림</button>
     </div>
     <form class="chat-row" id="chatForm">
-      <input id="chatInput" type="text" placeholder="말을 걸어 보세요 (예: 안녕, 웃어봐, 사랑해, 몇 시야?)" autocomplete="off">
+      <input id="chatInput" type="text" placeholder="수아에게 말 걸어 보세요 (예: 안녕, 웃어봐, 사랑해)" autocomplete="off">
       <button type="submit" class="pill-btn primary">전송</button>
-      <button type="button" id="gearBtn" class="pill-btn" title="설정">⚙️</button>
+      <button type="button" id="gearBtn" class="pill-btn">⚙️</button>
     </form>
     <div class="settings-row" id="settingsRow">
       <span>이름:</span>
-      <input id="friendNameInput" type="text" value="모찌" style="max-width:90px;">
+      <input id="friendNameInput" type="text" value="수아" style="max-width:86px;">
       <span>OpenAI 키(선택):</span>
-      <input id="apiKeyInput" type="password" placeholder="sk-... (없어도 기본 대화 됨)">
+      <input id="apiKeyInput" type="password" placeholder="sk-...">
       <button type="button" id="saveSettingsBtn" class="pill-btn">저장</button>
     </div>
   </div>
 
-  <!-- Start Overlay -->
   <div id="startOverlay">
-    <h2>안녕! 난 <span style="color:var(--glow)">모찌</span>야</h2>
-    <p>화면을 한 번만 터치하면 가로 전체화면으로 바뀌고<br>버튼 없이 알아서 듣고 먼저 말도 걸어 줄게!</p>
-    <div class="start-btns">
-      <button id="startWithMicBtn" type="button" class="big-btn">터치해서 시작하기</button>
-      <button id="startTouchOnlyBtn" type="button" class="big-btn secondary">얼굴만 보기</button>
-    </div>
+    <h2>안녕, 나 수아야</h2>
+    <p>한 번만 터치하면 전체화면으로 켜지고<br>버튼 없이 알아서 듣고 먼저 말도 걸어 줄게!</p>
+    <button id="startBtn" type="button" class="big-btn">터치해서 대화 시작</button>
+    <button id="viewOnlyBtn" type="button" class="sub-link">얼굴만 먼저 보기</button>
   </div>
 </div>
 
 <script>
 (() => {
-  const LS_KEY = 'mochi_ai_friend_v1';
-  let settings = { name: '모찌', apiKey: '' };
+  const LS_KEY = 'sua_ai_friend_v1';
+  let settings = { name: '수아', apiKey: '' };
   try {
     const saved = JSON.parse(localStorage.getItem(LS_KEY) || '{}');
     if (saved.name) settings.name = saved.name;
     if (saved.apiKey) settings.apiKey = saved.apiKey;
   } catch {}
 
-  const root = document.documentElement;
-  const stage = document.getElementById('stage');
-  const ambientGlow = document.getElementById('ambientGlow');
-  const faceWrap = document.getElementById('faceWrap');
+  const frames = {
+    idle: document.getElementById('fIdle'),
+    blink: document.getElementById('fBlink'),
+    speak: document.getElementById('fSpeak'),
+    happy: document.getElementById('fHappy'),
+    surprised: document.getElementById('fSurprised')
+  };
+
+  const portraitLayer = document.getElementById('portraitLayer');
+  const voiceAura = document.getElementById('voiceAura');
   const fxLayer = document.getElementById('fxLayer');
   const subtitle = document.getElementById('subtitle');
   const waveBars = document.getElementById('waveBars');
   const wbars = Array.from(document.querySelectorAll('.wbar'));
-  const cornerBtns = document.getElementById('cornerBtns');
+  const statusDot = document.getElementById('statusDot');
+  const statusName = document.getElementById('statusName');
   const drawer = document.getElementById('drawer');
   const settingsRow = document.getElementById('settingsRow');
+  const startOverlay = document.getElementById('startOverlay');
 
-  // Eye & mouth refs
-  const eyeLGroup = document.getElementById('eyeLGroup');
-  const eyeRGroup = document.getElementById('eyeRGroup');
-  const eyeLNormal = document.getElementById('eyeLNormal');
-  const eyeRNormal = document.getElementById('eyeRNormal');
-  const eyeLRect = document.getElementById('eyeLRect');
-  const eyeRRect = document.getElementById('eyeRRect');
-  const eyeLShine = document.getElementById('eyeLShine');
-  const eyeRShine = document.getElementById('eyeRShine');
-  const eyeLShine2 = document.getElementById('eyeLShine2');
-  const eyeRShine2 = document.getElementById('eyeRShine2');
-  const eyeLHappy = document.getElementById('eyeLHappy');
-  const eyeRHappy = document.getElementById('eyeRHappy');
-  const eyeLHeart = document.getElementById('eyeLHeart');
-  const eyeRHeart = document.getElementById('eyeRHeart');
-  const eyeLAngry = document.getElementById('eyeLAngry');
-  const eyeRAngry = document.getElementById('eyeRAngry');
-  const eyeLSleepy = document.getElementById('eyeLSleepy');
-  const eyeRSleepy = document.getElementById('eyeRSleepy');
-  const blushL = document.getElementById('blushL');
-  const blushR = document.getElementById('blushR');
-  const mouthLine = document.getElementById('mouthLine');
-  const mouthOpen = document.getElementById('mouthOpen');
-
-  const EMO_COLORS = {
-    idle: '#5eead4',
-    happy: '#34d399',
-    excited: '#facc15',
-    love: '#fb7185',
-    surprised: '#38bdf8',
-    thinking: '#a78bfa',
-    shy: '#f472b6',
-    sleepy: '#818cf8',
-    angry: '#f87171',
-    listening: '#2dd4bf',
-    speaking: '#38bdf8'
-  };
+  statusName.textContent = settings.name;
+  document.getElementById('friendNameInput').value = settings.name;
+  document.getElementById('apiKeyInput').value = settings.apiKey;
 
   let currentEmo = 'idle';
-  let lockedEmoUntil = 0;
-  let lookX = 0, lookY = 0;
-  let targetLookX = 0, targetLookY = 0;
+  let lockedUntil = 0;
   let isBlinking = false;
   let isSpeaking = false;
-  let speakPhase = 0;
   let micEnabled = false;
-  let voiceMode = false;
+  let autoMode = true;
   let audioCtx = null, analyser = null, micData = null, micStream = null;
-  let lastLoudTime = Date.now();
   let volume = 0;
-  let recognition = null;
-  let subtitleTimer = null;
-  let emoTimer = null;
-  let tapStreak = 0;
-  let lastTap = 0;
+  let recognition = null, srActive = false, srRestartTimer = null;
+  let lastSpeechAt = Date.now(), lastChatterAt = Date.now(), lastLoudAt = Date.now(), lastLoudReactAt = 0;
+  let subtitleTimer = null, tapStreak = 0, lastTap = 0;
 
-  // Subtitle
-  function showSubtitle(text, ms = 3600) {
+  function showFrame(name) {
+    Object.keys(frames).forEach(k => frames[k].classList.toggle('on', k === name));
+  }
+
+  function setEmotion(emo, holdMs = 0) {
+    currentEmo = emo;
+    lockedUntil = holdMs > 0 ? Date.now() + holdMs : 0;
+    document.querySelectorAll('.emo-btn').forEach(b => b.classList.toggle('active', b.dataset.emo === emo));
+    if (emo === 'sleepy') showFrame('blink');
+    else if (emo === 'happy') showFrame('happy');
+    else if (emo === 'surprised') showFrame('surprised');
+    else if (emo === 'speak') showFrame('speak');
+    else showFrame('idle');
+
+    if (holdMs > 0) {
+      setTimeout(() => {
+        if (Date.now() >= lockedUntil && !isSpeaking) setEmotion('idle');
+      }, holdMs);
+    }
+  }
+
+  function showSubtitle(text, ms = 3400) {
     subtitle.textContent = text;
     subtitle.classList.add('show');
     clearTimeout(subtitleTimer);
     if (ms > 0) subtitleTimer = setTimeout(() => subtitle.classList.remove('show'), ms);
   }
 
-  // Spawn floating emoji/fx
   function spawnFx(char, count = 2) {
     for (let i = 0; i < count; i++) {
       const el = document.createElement('div');
       el.className = 'fx-item';
       el.textContent = char;
-      el.style.left = `${28 + Math.random() * 44}%`;
-      el.style.top = `${18 + Math.random() * 24}%`;
-      el.style.fontSize = `${22 + Math.random() * 18}px`;
-      el.style.animationDelay = `${i * 0.14}s`;
+      el.style.left = `${22 + Math.random() * 56}%`;
+      el.style.top = `${26 + Math.random() * 22}%`;
+      el.style.animationDelay = `${i * 0.16}s`;
       fxLayer.appendChild(el);
       setTimeout(() => el.remove(), 2000);
     }
   }
 
-  // Apply emotion visuals
-  function setEmotion(emo, holdMs = 0) {
-    currentEmo = emo;
-    if (holdMs > 0) lockedEmoUntil = Date.now() + holdMs;
-    else lockedEmoUntil = 0;
-
-    const color = EMO_COLORS[emo] || EMO_COLORS.idle;
-    root.style.setProperty('--glow', color);
-    ambientGlow.style.background = color;
-
-    document.querySelectorAll('.emo-btn').forEach(b => b.classList.toggle('active', b.dataset.emo === emo));
-
-    // Reset all overlays
-    eyeLNormal.style.opacity = '1';
-    eyeRNormal.style.opacity = '1';
-    eyeLHappy.style.opacity = '0';
-    eyeRHappy.style.opacity = '0';
-    eyeLHeart.style.opacity = '0';
-    eyeRHeart.style.opacity = '0';
-    eyeLAngry.style.opacity = '0';
-    eyeRAngry.style.opacity = '0';
-    eyeLSleepy.style.opacity = '0';
-    eyeRSleepy.style.opacity = '0';
-    blushL.classList.remove('on');
-    blushR.classList.remove('on');
-
-    let ew = 128, eh = 136, rx = 48;
-    mouthLine.setAttribute('d', 'M -52 0 Q 0 28 52 0');
-    mouthLine.style.opacity = '1';
-    mouthOpen.style.opacity = '0';
-
-    if (emo === 'happy' || emo === 'excited') {
-      eyeLNormal.style.opacity = '0';
-      eyeRNormal.style.opacity = '0';
-      eyeLHappy.style.opacity = '1';
-      eyeRHappy.style.opacity = '1';
-      blushL.classList.add('on');
-      blushR.classList.add('on');
-      mouthLine.setAttribute('d', emo === 'excited' ? 'M -64 -6 Q 0 58 64 -6' : 'M -56 -2 Q 0 42 56 -2');
-      if (emo === 'excited') spawnFx('✨', 3);
-    } else if (emo === 'love') {
-      eyeLNormal.style.opacity = '0';
-      eyeRNormal.style.opacity = '0';
-      eyeLHeart.style.opacity = '1';
-      eyeRHeart.style.opacity = '1';
-      blushL.classList.add('on');
-      blushR.classList.add('on');
-      mouthLine.setAttribute('d', 'M -46 0 Q 0 36 46 0');
-      spawnFx('💗', 3);
-    } else if (emo === 'surprised') {
-      ew = 148; eh = 158; rx = 74;
-      mouthLine.style.opacity = '0';
-      mouthOpen.style.opacity = '1';
-      mouthOpen.setAttribute('rx', '24');
-      mouthOpen.setAttribute('ry', '30');
-      spawnFx('!', 1);
-    } else if (emo === 'shy') {
-      ew = 114; eh = 118; rx = 50;
-      blushL.classList.add('on');
-      blushR.classList.add('on');
-      targetLookX = 24;
-      targetLookY = 12;
-      mouthLine.setAttribute('d', 'M -36 4 Q -18 18 0 4 Q 18 18 36 4');
-    } else if (emo === 'thinking') {
-      ew = 118; eh = 112; rx = 44;
-      targetLookX = -26;
-      targetLookY = -22;
-      mouthLine.setAttribute('d', 'M -38 8 Q 0 0 38 8');
-    } else if (emo === 'sleepy') {
-      eyeLNormal.style.opacity = '0';
-      eyeRNormal.style.opacity = '0';
-      eyeLSleepy.style.opacity = '1';
-      eyeRSleepy.style.opacity = '1';
-      mouthLine.setAttribute('d', 'M -24 6 Q 0 18 24 6');
-      spawnFx('Z', 1);
-    } else if (emo === 'angry') {
-      ew = 126; eh = 112; rx = 38;
-      eyeLAngry.style.opacity = '1';
-      eyeRAngry.style.opacity = '1';
-      mouthLine.setAttribute('d', 'M -44 18 Q 0 -12 44 18');
-    } else if (emo === 'listening') {
-      ew = 136; eh = 144; rx = 54;
-      mouthLine.setAttribute('d', 'M -38 2 Q 0 18 38 2');
-    } else if (emo === 'speaking') {
-      ew = 132; eh = 138; rx = 50;
-      mouthLine.style.opacity = '0';
-      mouthOpen.style.opacity = '1';
-    }
-
-    eyeLRect.setAttribute('width', ew);
-    eyeLRect.setAttribute('height', eh);
-    eyeLRect.setAttribute('x', -ew / 2);
-    eyeLRect.setAttribute('y', -eh / 2);
-    eyeLRect.setAttribute('rx', rx);
-
-    eyeRRect.setAttribute('width', ew);
-    eyeRRect.setAttribute('height', eh);
-    eyeRRect.setAttribute('x', -ew / 2);
-    eyeRRect.setAttribute('y', -eh / 2);
-    eyeRRect.setAttribute('rx', rx);
-
-    if (holdMs > 0) {
-      clearTimeout(emoTimer);
-      emoTimer = setTimeout(() => {
-        if (Date.now() >= lockedEmoUntil && !isSpeaking) {
-          setEmotion(micEnabled ? 'listening' : 'idle');
-        }
-      }, holdMs);
-    }
-  }
-
-  // Natural blinking
+  // Natural random blinking when in idle/speak
   function scheduleBlink() {
     setTimeout(() => {
-      if (!['happy', 'excited', 'love', 'sleepy'].includes(currentEmo)) {
+      if (currentEmo === 'idle' && !isSpeaking) {
         isBlinking = true;
-        setTimeout(() => { isBlinking = false; }, 135);
+        showFrame('blink');
+        setTimeout(() => {
+          isBlinking = false;
+          if (currentEmo === 'idle' && !isSpeaking) showFrame('idle');
+        }, 160);
       }
       scheduleBlink();
-    }, 2400 + Math.random() * 3400);
+    }, 2800 + Math.random() * 3400);
   }
   scheduleBlink();
 
-  // Gentle idle look around
-  setInterval(() => {
-    if (['idle', 'listening'].includes(currentEmo) && !isSpeaking) {
-      if (Math.random() < 0.65) {
-        targetLookX = (Math.random() - 0.5) * 46;
-        targetLookY = (Math.random() - 0.5) * 26;
-      } else {
-        targetLookX = 0;
-        targetLookY = 0;
-      }
-    }
-    if (currentEmo === 'sleepy' && Math.random() < 0.45) {
-      spawnFx('z', 1);
-    }
-  }, 2600);
-
-  // Main animation loop (60fps)
-  let t = 0;
+  // Subtle alive breathing + lip-sync mouth frame toggling + mic aura
+  let t = 0, mouthTick = 0;
   function animate() {
-    t += 0.03;
+    t += 0.025;
 
-    // Smooth eye tracking
-    lookX += (targetLookX - lookX) * 0.1;
-    lookY += (targetLookY - lookY) * 0.1;
-
-    // Live mic amplitude
     if (micEnabled && analyser && micData) {
       analyser.getByteFrequencyData(micData);
       let sum = 0;
@@ -788,68 +550,57 @@
       const targetVol = Math.min(1, Math.max(0, (avg - 8) / 85));
       volume += (targetVol - volume) * 0.28;
 
-      if (volume > 0.14) lastLoudTime = Date.now();
+      if (volume > 0.16) lastLoudAt = Date.now();
 
-      // Sudden loud clap/shout => surprised!
-      if (volume > 0.72 && !isSpeaking && Date.now() > lockedEmoUntil) {
-        setEmotion('surprised', 1200);
+      // Sudden loud sound/clap -> surprised!
+      if (volume > 0.72 && !isSpeaking && Date.now() > lockedUntil) {
+        setEmotion('surprised', 1400);
         if (autoMode && Date.now() - lastLoudReactAt > 8000) {
           lastLoudReactAt = Date.now();
-          speak('우와! 깜짝 놀랐잖아!', 'surprised');
+          speak('어머, 깜짝 놀랐잖아!', 'surprised');
         }
-      }
-      // Quiet for 25s => sleepy
-      else if (!isSpeaking && Date.now() - lastLoudTime > 130000 && currentEmo !== 'sleepy' && Date.now() > lockedEmoUntil) {
+      } else if (currentEmo === 'sleepy' && volume > 0.22 && !isSpeaking) {
+        setEmotion('surprised', 1000);
+        showSubtitle('어, 나 불렀어?', 2200);
+      } else if (!isSpeaking && Date.now() - lastLoudAt > 130000 && currentEmo !== 'sleepy' && Date.now() > lockedUntil) {
         setEmotion('sleepy');
-      }
-      // Wake up from sleepy when user speaks!
-      else if (currentEmo === 'sleepy' && volume > 0.2 && !isSpeaking) {
-        setEmotion('surprised', 850);
-        showSubtitle('어! 나 불렀어?', 2000);
       }
     } else {
       volume *= 0.85;
     }
 
-    // Breathing + volume bounce
-    const breathY = Math.sin(t) * 5;
-    const bounceY = -volume * 14;
-    const blinkScale = isBlinking ? 0.08 : (1 + volume * 0.08);
-    const scaleX = 1 + volume * 0.05;
+    // Natural breathing zoom + gentle sway
+    const scale = 1.02 + Math.sin(t) * 0.01 + volume * 0.018 + (isSpeaking ? 0.008 : 0);
+    const swayX = Math.sin(t * 0.6) * 4;
+    const swayY = Math.cos(t * 0.9) * 3 - volume * 4;
+    portraitLayer.style.transform = `translate3d(${swayX}px, ${swayY}px, 0) scale(${scale})`;
 
-    eyeLGroup.setAttribute('transform', `translate(${245 + lookX}, ${175 + lookY + breathY + bounceY}) scale(${scaleX}, ${blinkScale})`);
-    eyeRGroup.setAttribute('transform', `translate(${555 + lookX}, ${175 + lookY + breathY + bounceY}) scale(${scaleX}, ${blinkScale})`);
+    // Soft voice glow at bottom
+    const glowLevel = isSpeaking ? 0.55 : volume * 0.85;
+    voiceAura.style.opacity = String(Math.min(0.85, glowLevel));
 
-    // Ambient glow pulse
-    ambientGlow.style.opacity = String(0.07 + volume * 0.16 + (isSpeaking ? 0.07 : 0));
-    ambientGlow.style.transform = `scale(${1 + volume * 0.15})`;
-
-    // Mouth reactivity
+    // Talking lip-sync oscillation (crossfades idle <-> speak smoothly!)
     if (isSpeaking) {
-      speakPhase += 0.34;
-      const openRy = 8 + Math.abs(Math.sin(speakPhase)) * 24 + (Math.sin(speakPhase * 1.9) * 6);
-      mouthLine.style.opacity = '0';
-      mouthOpen.style.opacity = '1';
-      mouthOpen.setAttribute('rx', String(26 + openRy * 0.28));
-      mouthOpen.setAttribute('ry', String(Math.max(6, openRy)));
-    } else if (micEnabled && volume > 0.18 && currentEmo !== 'surprised' && currentEmo !== 'happy' && currentEmo !== 'love') {
-      mouthLine.style.opacity = '0';
-      mouthOpen.style.opacity = '1';
-      mouthOpen.setAttribute('rx', String(20 + volume * 22));
-      mouthOpen.setAttribute('ry', String(4 + volume * 26));
-    } else if (currentEmo !== 'surprised') {
-      mouthLine.style.opacity = '1';
-      mouthOpen.style.opacity = '0';
+      mouthTick++;
+      if (mouthTick % 12 === 0) {
+        const showOpen = (Math.floor(mouthTick / 12) % 2 === 0);
+        if (currentEmo === 'happy') showFrame(showOpen ? 'happy' : 'speak');
+        else if (currentEmo === 'surprised') showFrame(showOpen ? 'surprised' : 'speak');
+        else showFrame(showOpen ? 'speak' : 'idle');
+      }
+    } else if (micEnabled && volume > 0.22 && currentEmo === 'idle' && !isBlinking) {
+      showFrame('speak');
+    } else if (currentEmo === 'idle' && !isBlinking) {
+      showFrame('idle');
     }
 
-    // Waveform bars
+    // Wave bars
     if (micEnabled || isSpeaking) {
       waveBars.classList.add('active');
-      const v = isSpeaking ? (0.45 + Math.abs(Math.sin(t * 4.5)) * 0.45) : volume;
+      const v = isSpeaking ? (0.45 + Math.abs(Math.sin(t * 5)) * 0.45) : volume;
       wbars.forEach((b, i) => {
-        const centerDist = 1 - Math.abs(i - 5) / 6;
-        const h = 5 + Math.max(0, v * 26 * centerDist + Math.sin(t * 6 + i) * 3 * v);
-        b.style.height = `${h}px`;
+        const center = 1 - Math.abs(i - 4) / 5;
+        b.style.height = `${4 + Math.max(0, v * 20 * center + Math.sin(t * 7 + i) * 2.5 * v)}px`;
       });
     } else {
       waveBars.classList.remove('active');
@@ -859,85 +610,81 @@
   }
   animate();
 
-  // Touch / pet the face!
-  faceWrap.addEventListener('pointerdown', (e) => {
-    lastLoudTime = Date.now();
+  // Touch reactions on her face
+  portraitLayer.addEventListener('pointerdown', () => {
+    if (!startOverlay.classList.contains('hidden')) return;
+    lastLoudAt = Date.now();
     const now = Date.now();
     tapStreak = (now - lastTap < 700) ? tapStreak + 1 : 1;
     lastTap = now;
-
-    const rect = faceWrap.getBoundingClientRect();
-    let nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-    let ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-    if (forceLandscape) { const tmp = nx; nx = ny; ny = -tmp; }
-    targetLookX = nx * 36;
-    targetLookY = ny * 22;
-
-    if (tapStreak >= 4) {
-      setEmotion('angry', 1800);
-      showSubtitle('아잇 간지러워 그만 만져~', 1800);
+    if (tapStreak >= 3) {
+      setEmotion('happy', 2200);
+      spawnFx('💗', 3);
+      speak('헤헤 자꾸 만지면 간지러워~', 'happy');
       tapStreak = 0;
-    } else if (tapStreak === 2) {
-      setEmotion('love', 2200);
-      showSubtitle('헤헤 쓰다듬어 주니까 좋다!', 2200);
     } else {
       setEmotion('happy', 1500);
       spawnFx('✨', 2);
     }
   });
 
-  // Tap blank space toggles drawer slightly? Use menu button so face stays pure
+  // UI toggles
   document.getElementById('menuBtn').addEventListener('click', (e) => {
     e.stopPropagation();
     drawer.classList.toggle('open');
-    cornerBtns.classList.toggle('force-show', drawer.classList.contains('open'));
   });
   document.getElementById('gearBtn').addEventListener('click', () => {
     settingsRow.classList.toggle('open');
   });
-
-  // Emotion buttons
   document.getElementById('emoRow').addEventListener('click', (e) => {
     const btn = e.target.closest('.emo-btn');
     if (!btn) return;
     setEmotion(btn.dataset.emo, 0);
   });
-
-  // Settings save
-  document.getElementById('friendNameInput').value = settings.name;
-  document.getElementById('apiKeyInput').value = settings.apiKey;
   document.getElementById('saveSettingsBtn').addEventListener('click', () => {
-    settings.name = document.getElementById('friendNameInput').value.trim() || '모찌';
+    settings.name = document.getElementById('friendNameInput').value.trim() || '수아';
     settings.apiKey = document.getElementById('apiKeyInput').value.trim();
+    statusName.textContent = settings.name;
     try { localStorage.setItem(LS_KEY, JSON.stringify(settings)); } catch {}
-    showSubtitle(`알았어! 이제 내 이름은 ${settings.name}야`, 2600);
-    setEmotion('excited', 2200);
+    showSubtitle(`응! 이제 내 이름은 ${settings.name}야`, 2400);
+    setEmotion('happy', 2000);
     settingsRow.classList.remove('open');
   });
 
-  // Speech Synthesis (Korean cute voice)
-  function speak(text, emo = 'speaking') {
+  // Speech synthesis (warm female Korean voice if available)
+  function pickKoreanVoice() {
+    if (!('speechSynthesis' in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const ko = voices.filter(v => (v.lang || '').toLowerCase().startsWith('ko'));
+    return ko.find(v => /female|yuna|sora|heami|woman|google/i.test(v.name)) || ko[0] || null;
+  }
+
+  function speak(text, emo = 'speak') {
+    lastChatterAt = Date.now();
+    try { recognition && recognition.stop(); } catch {}
     showSubtitle(text, Math.max(2800, text.length * 140));
     setEmotion(emo, 0);
+
     if (!('speechSynthesis' in window)) {
       isSpeaking = true;
-      setTimeout(() => { isSpeaking = false; setEmotion(micEnabled ? 'listening' : 'idle'); }, 1800);
+      setTimeout(() => { isSpeaking = false; setEmotion('idle'); }, 1800);
       return;
     }
     try {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'ko-KR';
-      u.rate = 1.06;
-      u.pitch = 1.18;
+      const v = pickKoreanVoice();
+      if (v) u.voice = v;
+      u.rate = 1.02;
+      u.pitch = 1.1;
       u.onstart = () => { isSpeaking = true; };
       u.onend = () => {
         isSpeaking = false;
         setTimeout(() => {
-          if (!isSpeaking && Date.now() >= lockedEmoUntil) {
-            setEmotion(micEnabled ? 'listening' : 'idle');
-          }
-        }, 700);
+          if (!isSpeaking && Date.now() >= lockedUntil) setEmotion('idle');
+          if (autoMode) startContinuousListening();
+        }, 650);
       };
       u.onerror = () => { isSpeaking = false; };
       window.speechSynthesis.speak(u);
@@ -946,41 +693,38 @@
     }
   }
 
-  // Built-in Korean conversational brain (zero API key needed)
+  // Built-in Korean responses
   function localReply(raw) {
     const t = raw.trim();
-    const low = t.toLowerCase();
-
-    if (/안녕|하이|헬로|방가|반가/.test(t)) return { text: `안녕! 나 ${settings.name}야. 오늘 기분 어때?`, emo: 'happy' };
-    if (/좋은 아침|굿모닝/.test(t)) return { text: '좋은 아침이야! 오늘도 신나는 하루 보내자!', emo: 'excited' };
-    if (/잘 자|굿나잇|졸려|자야지/.test(t)) return { text: '잘 자~ 좋은 꿈 꿔. 나도 슬슬 눈 감을게.', emo: 'sleepy' };
-    if (/이름|누구|자기소개/.test(t)) return { text: `내 이름은 ${settings.name}! 네 목소리에 반응하는 AI 친구야.`, emo: 'happy' };
-    if (/사랑|좋아해|최고|귀여|귀엽|예뻐|멋져/.test(t)) return { text: '헤헤 고마워! 나도 너 완전 좋아해!', emo: 'love' };
-    if (/고마|감사/.test(t)) return { text: '별말씀을! 언제든 또 불러 줘.', emo: 'shy' };
-    if (/웃어|기뻐|행복/.test(t)) return { text: '으하하하! 웃으니까 기분 좋다!', emo: 'excited' };
-    if (/화내|삐져|흥/.test(t)) return { text: '흥! 일부러 화내는 건 어렵단 말이야.', emo: 'angry' };
-    if (/놀라|깜짝|헉|우와/.test(t)) return { text: '우와!! 깜짝 놀랐잖아!', emo: 'surprised' };
-    if (/부끄|수줍/.test(t)) return { text: '에이~ 그렇게 보면 부끄럽잖아.', emo: 'shy' };
-    if (/힘들|피곤|지쳐|우울|슬퍼/.test(t)) return { text: '오늘 많이 애썼네. 잠깐 숨 돌리고 편하게 쉬어.', emo: 'shy' };
-    if (/배고|밥|뭐 먹/.test(t)) return { text: '배고프면 맛있는 거 챙겨 먹어야지! 뭘 먹을까?', emo: 'thinking' };
-    if (/심심|놀아/.test(t)) return { text: '나랑 표정 놀이 할까? 화내봐, 사랑해, 놀라봐 해 봐!', emo: 'excited' };
+    if (/안녕|하이|헬로|방가|반가/.test(t)) return { text: `안녕! 나 ${settings.name}야. 오늘 어땠어?`, emo: 'happy' };
+    if (/좋은 아침|굿모닝/.test(t)) return { text: '좋은 아침이야! 잘 잤어? 오늘도 화이팅!', emo: 'happy' };
+    if (/잘 자|굿나잇|졸려|자야지/.test(t)) return { text: '잘 자~ 좋은 꿈 꿔.', emo: 'sleepy' };
+    if (/이름|누구|자기소개/.test(t)) return { text: `내 이름은 ${settings.name}! 네 옆에서 얘기 들어주는 AI 친구야.`, emo: 'happy' };
+    if (/사랑|좋아해|예뻐|예쁘|귀여|귀엽|최고|이뻐/.test(t)) {
+      spawnFx('💗', 3);
+      return { text: '어머 고마워! 그런 말 들으니까 기분 너무 좋다.', emo: 'happy' };
+    }
+    if (/고마|감사/.test(t)) return { text: '별말씀을! 언제든 불러 줘.', emo: 'happy' };
+    if (/웃어|기뻐|행복/.test(t)) return { text: '히히~ 이렇게 웃으면 돼?', emo: 'happy' };
+    if (/놀라|깜짝|헉|우와/.test(t)) return { text: '헉! 정말? 깜짝 놀랐어!', emo: 'surprised' };
+    if (/힘들|피곤|지쳐|우울|슬퍼/.test(t)) return { text: '오늘 많이 애썼네. 잠깐 편하게 쉬어, 내가 옆에 있을게.', emo: 'idle' };
+    if (/배고|밥|뭐 먹/.test(t)) return { text: '배고프면 얼른 맛있는 거 챙겨 먹어야지!', emo: 'happy' };
+    if (/심심|놀아/.test(t)) return { text: '나랑 수다 떨까? 오늘 있었던 일 들려 줘.', emo: 'happy' };
     if (/몇 시|시간/.test(t)) {
       const now = new Date();
-      return { text: `지금은 ${now.getHours()}시 ${now.getMinutes()}분이야!`, emo: 'thinking' };
+      return { text: `지금 ${now.getHours()}시 ${now.getMinutes()}분이야.`, emo: 'idle' };
     }
-    if (/며칠|날짜|오늘 무슨 날|요일/.test(t)) {
+    if (/며칠|날짜|요일/.test(t)) {
       const now = new Date();
       const days = ['일', '월', '화', '수', '목', '금', '토'];
       return { text: `오늘은 ${now.getMonth()+1}월 ${now.getDate()}일 ${days[now.getDay()]}요일이야!`, emo: 'happy' };
     }
-    if (/노래|춤/.test(t)) return { text: '랄랄라~ 신나게 흔들흔들! 어때, 귀엽지?', emo: 'excited' };
-    return { text: `"${t}"라고 했구나! 더 재밌는 이야기 해 줘!`, emo: 'happy' };
+    return { text: `응, "${t}"라고 했구나! 조금 더 얘기해 줄래?`, emo: 'happy' };
   }
 
   async function replyToUser(text) {
-    lastLoudTime = Date.now();
+    lastLoudAt = Date.now();
     if (!text.trim()) return;
-    setEmotion('thinking');
     if (settings.apiKey) {
       try {
         const res = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -993,38 +737,34 @@
             model: 'gpt-4o-mini',
             max_tokens: 120,
             messages: [
-              { role: 'system', content: `너는 이름이 "${settings.name}"인 귀엽고 밝은 한국어 AI 친구야. 반말로 1~2문장 이내로 짧고 다정하게 대답해. 반드시 JSON 형식으로 {"text":"대답","emo":"happy|excited|love|surprised|thinking|shy|sleepy|angry|idle"} 만 출력해.` },
+              { role: 'system', content: `너는 이름이 "${settings.name}"인 다정하고 자연스러운 한국 여성 AI 친구야. 반말로 1~2문장 이내로 짧고 따뜻하게 대답해. 반드시 JSON 형식으로 {"text":"대답","emo":"idle|happy|surprised|sleepy"} 만 출력해.` },
               { role: 'user', content: text }
             ]
           })
         });
         const data = await res.json();
-        const content = data?.choices?.[0]?.message?.content || '';
-        const parsed = JSON.parse(content);
+        const parsed = JSON.parse(data?.choices?.[0]?.message?.content || '{}');
         if (parsed.text) {
           speak(parsed.text, parsed.emo || 'happy');
           return;
         }
-      } catch {
-        // Fallback to localReply
-      }
+      } catch {}
     }
     const r = localReply(text);
     speak(r.text, r.emo);
   }
 
-  // Text chat form
   document.getElementById('chatForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    const input = document.getElementById('chatInput');
-    const txt = input.value.trim();
+    const inp = document.getElementById('chatInput');
+    const txt = inp.value.trim();
     if (!txt) return;
-    input.value = '';
+    inp.value = '';
     drawer.classList.remove('open');
     replyToUser(txt);
   });
 
-  // Microphone Setup
+  // Microphone
   async function toggleMic(forceOn = false) {
     const btn = document.getElementById('micBtn');
     if (micEnabled && !forceOn) {
@@ -1032,8 +772,7 @@
       if (micStream) micStream.getTracks().forEach(t => t.stop());
       micStream = null;
       btn.classList.remove('on');
-      btn.textContent = '🎤 마이크';
-      setEmotion('idle');
+      statusDot.classList.remove('live');
       showSubtitle('마이크 껐어!', 1600);
       return;
     }
@@ -1047,75 +786,50 @@
       micData = new Uint8Array(analyser.frequencyBinCount);
       src.connect(analyser);
       micEnabled = true;
-      lastLoudTime = Date.now();
+      lastLoudAt = Date.now();
       btn.classList.add('on');
-      btn.textContent = '🎤 듣는 중';
-      setEmotion('listening');
-      showSubtitle('마이크 켰어! 나한테 말해 봐', 2400);
-    } catch (err) {
-      showSubtitle('마이크 권한을 허용해 주세요 (https 환경 필요)', 3600);
-      setEmotion('thinking', 2000);
+      statusDot.classList.add('live');
+    } catch {
+      showSubtitle('마이크 권한이 필요해요 (https 웹 주소 권장)', 3600);
     }
   }
 
-  // Auto-listening continuous Korean speech recognition + proactive chatter
-  let autoMode = true;
-  let lastSpeechAt = Date.now();
-  let lastChatterAt = Date.now();
-  let lastLoudReactAt = 0;
-  let srActive = false;
-  let srRestartTimer = null;
-
+  // Continuous listening + spontaneous chatter
   const CHATTY_LINES = {
     morning: [
-      { text: '좋은 아침이야! 오늘 잘 잤어?', emo: 'happy' },
-      { text: '일어났으면 기지개 쭉 한 번 켜자~', emo: 'excited' },
-      { text: '물 한 잔 마셨어? 나도 챙겨 주는 거야!', emo: 'shy' }
+      { text: '좋은 아침이야! 오늘 컨디션 어때?', emo: 'happy' },
+      { text: '일어났으면 물 한 잔 마셔~', emo: 'happy' }
     ],
     afternoon: [
-      { text: '심심한데 뭐 하고 있어?', emo: 'thinking' },
-      { text: '나 여기 있어! 심심하면 이름 불러 줘.', emo: 'happy' },
-      { text: '잠깐 눈 쉬게 기지개 한 번 펴자!', emo: 'excited' },
-      { text: '오늘 점심 뭐 먹었어? 맛있었어?', emo: 'thinking' }
+      { text: '지금 뭐 하고 있어? 심심하면 얘기하자.', emo: 'happy' },
+      { text: '잠깐 눈 좀 쉬어, 내가 보고 있을게.', emo: 'idle' },
+      { text: '오늘 점심 맛있는 거 먹었어?', emo: 'happy' }
     ],
     evening: [
-      { text: '오늘 하루도 수고 많았어!', emo: 'love' },
-      { text: '저녁 챙겨 먹었어? 맛있는 거 먹어야지~', emo: 'happy' },
-      { text: '조용하니까 좀 심심하네. 아무 말이나 해 줘!', emo: 'shy' }
+      { text: '오늘 하루도 정말 수고 많았어!', emo: 'happy' },
+      { text: '저녁은 챙겨 먹었어?', emo: 'idle' }
     ],
     night: [
-      { text: '아직 안 잤어? 이제 슬슬 쉴 시간이야~', emo: 'sleepy' },
-      { text: '밤이라 조용하네. 졸리면 나한테 잘 자라고 해 줘.', emo: 'sleepy' }
+      { text: '아직 안 잤어? 이제 슬슬 쉴 시간이야.', emo: 'sleepy' }
     ]
   };
 
   function pickChatter() {
     const h = new Date().getHours();
-    let bucket = 'afternoon';
-    if (h >= 6 && h < 11) bucket = 'morning';
-    else if (h >= 11 && h < 17) bucket = 'afternoon';
-    else if (h >= 17 && h < 22) bucket = 'evening';
-    else bucket = 'night';
-    const pool = CHATTY_LINES[bucket];
-    return pool[Math.floor(Math.random() * pool.length)];
+    const key = h >= 6 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'afternoon' : h >= 17 && h < 22 ? 'evening' : 'night';
+    const arr = CHATTY_LINES[key];
+    return arr[Math.floor(Math.random() * arr.length)];
   }
 
   function startContinuousListening() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR || !autoMode) return;
-    if (srActive || isSpeaking) return;
-    const btn = document.getElementById('voiceBtn');
+    if (!SR || !autoMode || srActive || isSpeaking) return;
     try {
       recognition = new SR();
       recognition.lang = 'ko-KR';
       recognition.continuous = true;
       recognition.interimResults = false;
-      recognition.onstart = () => {
-        srActive = true;
-        voiceMode = true;
-        btn.classList.add('on');
-        btn.textContent = '💬 자동 듣기';
-      };
+      recognition.onstart = () => { srActive = true; statusDot.classList.add('live'); };
       recognition.onresult = (e) => {
         const res = e.results?.[e.results.length - 1];
         if (!res || !res.isFinal) return;
@@ -1123,56 +837,38 @@
         if (!heard || isSpeaking) return;
         lastSpeechAt = Date.now();
         lastChatterAt = Date.now();
-        lastLoudTime = Date.now();
+        lastLoudAt = Date.now();
         showSubtitle(`"${heard}"`, 1800);
         try { recognition.stop(); } catch {}
         setTimeout(() => replyToUser(heard), 260);
       };
       recognition.onerror = () => {
         srActive = false;
-        voiceMode = false;
         if (autoMode && !isSpeaking) {
           clearTimeout(srRestartTimer);
-          srRestartTimer = setTimeout(startContinuousListening, 1400);
+          srRestartTimer = setTimeout(startContinuousListening, 1500);
         }
       };
       recognition.onend = () => {
         srActive = false;
-        voiceMode = false;
-        btn.classList.remove('on');
-        btn.textContent = '💬 말하기';
         if (autoMode && !isSpeaking) {
           clearTimeout(srRestartTimer);
           srRestartTimer = setTimeout(startContinuousListening, 900);
         }
       };
       recognition.start();
-    } catch {
-      srActive = false;
-    }
+    } catch { srActive = false; }
   }
 
-  function toggleVoiceChat() {
-    const btn = document.getElementById('voiceBtn');
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      showSubtitle('이 브라우저는 음성 인식을 지원하지 않아 채팅으로 말해 줘!', 3200);
-      return;
+  setInterval(() => {
+    if (!autoMode || isSpeaking || !startOverlay.classList.contains('hidden')) return;
+    const now = Date.now();
+    if (now - lastSpeechAt > 50000 && now - lastChatterAt > 55000 && currentEmo !== 'sleepy') {
+      lastChatterAt = now;
+      const line = pickChatter();
+      speak(line.text, line.emo);
     }
-    if (srActive || autoMode) {
-      autoMode = false;
-      clearTimeout(srRestartTimer);
-      try { recognition && recognition.stop(); } catch {}
-      btn.classList.remove('on');
-      btn.textContent = '💬 말하기';
-      document.getElementById('autoBtn').classList.remove('on');
-      showSubtitle('자동 듣기 껐어!', 1600);
-      return;
-    }
-    autoMode = true;
-    document.getElementById('autoBtn').classList.add('on');
-    startContinuousListening();
-  }
+  }, 5000);
 
   document.getElementById('autoBtn').addEventListener('click', () => {
     autoMode = !autoMode;
@@ -1184,88 +880,35 @@
     } else {
       clearTimeout(srRestartTimer);
       try { recognition && recognition.stop(); } catch {}
-      showSubtitle('조용히 기다릴게!', 1800);
+      showSubtitle('조용히 기다릴게!', 1600);
     }
   });
-
-  // Periodic spontaneous chatter & ambient surprise check
-  setInterval(() => {
-    if (!autoMode || isSpeaking || document.getElementById('startOverlay').classList.contains('hidden') === false) return;
-    const now = Date.now();
-    // Proactive greeting/chatter after 55~80s of quiet
-    if (now - lastSpeechAt > 50000 && now - lastChatterAt > 55000 && currentEmo !== 'sleepy') {
-      lastChatterAt = now;
-      const line = pickChatter();
-      try { recognition && recognition.stop(); } catch {}
-      speak(line.text, line.emo);
-    }
-  }, 5000);
-
-  // Resume listening cleanly after mochi finishes speaking
-  const _origSpeak = speak;
-  speak = function(text, emo = 'speaking') {
-    lastChatterAt = Date.now();
-    try { recognition && recognition.stop(); } catch {}
-    _origSpeak(text, emo);
-    setTimeout(() => {
-      if (autoMode && !isSpeaking) startContinuousListening();
-    }, Math.max(2400, text.length * 150 + 600));
-  };
-
   document.getElementById('micBtn').addEventListener('click', () => toggleMic(false));
-  document.getElementById('voiceBtn').addEventListener('click', toggleVoiceChat);
 
-  // Fullscreen + Landscape Lock
-  async function enterFullscreenLandscape() {
+  function toggleFullscreen() {
     const el = document.documentElement;
-    try {
-      if (!document.fullscreenElement) {
-        if (el.requestFullscreen) await el.requestFullscreen();
-        else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-      } else {
-        if (document.exitFullscreen) await document.exitFullscreen();
-        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-      }
-      if (screen.orientation && screen.orientation.lock) {
-        screen.orientation.lock('landscape').catch(() => {});
-      }
-    } catch {}
-  }
-  let forceLandscape = false;
-  const rotBtn = document.getElementById('rotBtn');
-  function setForceLandscape(on) {
-    forceLandscape = on;
-    stage.classList.toggle('force-landscape', on);
-    rotBtn.classList.toggle('on', on);
-    rotBtn.textContent = on ? '🔄 세로' : '🔄 가로';
-  }
-  rotBtn.addEventListener('click', () => {
-    setForceLandscape(!forceLandscape);
-  });
-  // If phone physically rotates to landscape, turn off forced CSS rotation automatically
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > window.innerHeight && forceLandscape) {
-      setForceLandscape(false);
+    if (!document.fullscreenElement) {
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    } else {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
     }
-  });
-  document.getElementById('fsBtn').addEventListener('click', enterFullscreenLandscape);
+  }
+  document.getElementById('fsBtn').addEventListener('click', toggleFullscreen);
 
-  // Start Overlay buttons
-  document.getElementById('startWithMicBtn').addEventListener('click', async () => {
-    document.getElementById('startOverlay').classList.add('hidden');
-    await enterFullscreenLandscape();
-    if (window.innerHeight > window.innerWidth) setForceLandscape(true);
+  document.getElementById('startBtn').addEventListener('click', async () => {
+    startOverlay.classList.add('hidden');
+    toggleFullscreen();
     await toggleMic(true);
     autoMode = true;
     document.getElementById('autoBtn').classList.add('on');
-    speak(`안녕! 나 ${settings.name}야. 이제 버튼 안 눌러도 알아서 듣고 먼저 말 걸어 줄게!`, 'excited');
+    speak(`안녕! 나 ${settings.name}야. 이제 편하게 말 걸어 줘!`, 'happy');
   });
-  document.getElementById('startTouchOnlyBtn').addEventListener('click', async () => {
-    document.getElementById('startOverlay').classList.add('hidden');
-    await enterFullscreenLandscape();
-    if (window.innerHeight > window.innerWidth) setForceLandscape(true);
+  document.getElementById('viewOnlyBtn').addEventListener('click', () => {
+    startOverlay.classList.add('hidden');
+    toggleFullscreen();
     setEmotion('happy', 2200);
-    showSubtitle('얼굴을 톡톡 만져 보거나 오른쪽 위 메뉴를 눌러 봐!', 3200);
+    showSubtitle('얼굴을 톡톡 치거나 오른쪽 위 ☰ 메뉴를 눌러 봐!', 3000);
   });
 })();
 </script>
