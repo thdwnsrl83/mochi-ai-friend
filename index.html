@@ -482,11 +482,11 @@
     } else {
       volume *= 0.85;
     }
-    const glow = isSpeaking ? 0.58 : volume * 0.85;
+    const glow = isSpeaking ? 0.6 : (srActive ? 0.25 + Math.abs(Math.sin(t * 2.5)) * 0.14 : 0);
     voiceAura.style.opacity = String(Math.min(0.85, glow));
-    if (micEnabled || isSpeaking) {
+    if (srActive || isSpeaking) {
       waveBars.classList.add('active');
-      const v = isSpeaking ? (0.45 + Math.abs(Math.sin(t * 5)) * 0.45) : volume;
+      const v = isSpeaking ? (0.5 + Math.abs(Math.sin(t * 5)) * 0.45) : (0.18 + Math.abs(Math.sin(t * 3.2)) * 0.16);
       wbars.forEach((b, i) => {
         const c = 1 - Math.abs(i - 4) / 5;
         b.style.height = `${4 + Math.max(0, v * 20 * c + Math.sin(t * 7 + i) * 2.5 * v)}px`;
@@ -587,64 +587,145 @@
     replyToUser(txt);
   });
 
-  // Mic & continuous listening (works cleanly on https:// GitHub Pages!)
-  async function toggleMic(forceOn = false) {
-    const btn = document.getElementById('micBtn');
-    if (micEnabled && !forceOn) {
-      micEnabled = false;
-      if (micStream) micStream.getTracks().forEach(tr => tr.stop());
+  // Conflict-free Android Chrome voice recognition (never holds getUserMedia open at the same time!)
+  let listenShouldRun = false;
+
+  function setStatusLive(on, label) {
+    statusDot.classList.toggle('live', on);
+    document.getElementById('micBtn').classList.toggle('on', on);
+    if (label) lookBadge.textContent = label;
+  }
+
+  function stopMicStream() {
+    if (micStream) {
+      try { micStream.getTracks().forEach(tr => tr.stop()); } catch {}
       micStream = null;
-      btn.classList.remove('on');
-      statusDot.classList.remove('live');
+    }
+    micEnabled = false;
+  }
+
+  async function toggleMic(forceOn = false) {
+    if ((micEnabled || listenShouldRun || srActive) && !forceOn) {
+      listenShouldRun = false;
+      clearTimeout(srRestartTimer);
+      try { recognition && recognition.stop(); } catch {}
+      stopMicStream();
+      setStatusLive(false, `· ${LOOKS[lookIdx].label}`);
+      showSubtitle('듣기 잠시 멈췄어!', 1600);
       return;
     }
-    try {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') await audioCtx.resume();
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const src = audioCtx.createMediaStreamSource(micStream);
-      analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 64;
-      micData = new Uint8Array(analyser.frequencyBinCount);
-      src.connect(analyser);
-      micEnabled = true;
-      btn.classList.add('on');
-      statusDot.classList.add('live');
-    } catch {
-      // Quietly keep audio clips & touch working
-    }
+    stopMicStream();
+    listenShouldRun = true;
+    autoMode = true;
+    document.getElementById('autoBtn').classList.add('on');
+    startListening();
   }
   document.getElementById('micBtn').addEventListener('click', () => toggleMic(false));
 
   function startListening() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR || !autoMode || srActive || isSpeaking) return;
+    if (!SR) {
+      showSubtitle('이 브라우저는 음성 인식을 지원하지 않아 ☰ 채팅으로 말해 줘!', 3600);
+      return;
+    }
+    if (!listenShouldRun || srActive || isSpeaking) return;
+    stopMicStream();
     try {
       recognition = new SR();
       recognition.lang = 'ko-KR';
       recognition.continuous = true;
-      recognition.interimResults = false;
-      recognition.onstart = () => { srActive = true; };
-      recognition.onresult = (e) => {
-        const res = e.results?.[e.results.length - 1];
-        if (!res || !res.isFinal) return;
-        const heard = (res[0]?.transcript || '').trim();
-        if (heard && !isSpeaking) replyToUser(heard);
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+
+      recognition.onstart = () => {
+        srActive = true;
+        micEnabled = true;
+        setStatusLive(true, '· 듣는 중');
       };
+
+      recognition.onresult = (e) => {
+        if (isSpeaking) return;
+        let interim = '';
+        let finalTxt = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const chunk = (e.results[i][0]?.transcript || '').trim();
+          if (e.results[i].isFinal) finalTxt += chunk;
+          else interim += chunk;
+        }
+        if (interim) {
+          showSubtitle(`나: "${interim}"`, 2200);
+        }
+        if (finalTxt) {
+          lastChatterAt = Date.now();
+          lastLoudAt = Date.now();
+          showSubtitle(`나: "${finalTxt}"`, 1800);
+          try { recognition.stop(); } catch {}
+          setTimeout(() => replyToUser(finalTxt), 220);
+        }
+      };
+
+      recognition.onerror = (ev) => {
+        srActive = false;
+        const err = ev?.error || '';
+        if (err === 'not-allowed' || err === 'service-not-allowed') {
+          listenShouldRun = false;
+          setStatusLive(false, '· 마이크 차단됨');
+          showSubtitle('크롬 주소창 자물쇠 → 마이크 권한을 허용해 줘!', 4500);
+          return;
+        }
+        if (listenShouldRun && !isSpeaking) {
+          clearTimeout(srRestartTimer);
+          srRestartTimer = setTimeout(startListening, 700);
+        }
+      };
+
       recognition.onend = () => {
         srActive = false;
-        if (autoMode && !isSpeaking) srRestartTimer = setTimeout(startListening, 1000);
+        micEnabled = false;
+        if (listenShouldRun && !isSpeaking) {
+          clearTimeout(srRestartTimer);
+          srRestartTimer = setTimeout(startListening, 450);
+        } else if (!isSpeaking) {
+          setStatusLive(false, `· ${LOOKS[lookIdx].label}`);
+        }
       };
-      recognition.onerror = () => { srActive = false; };
+
       recognition.start();
-    } catch {}
+    } catch {
+      srActive = false;
+      if (listenShouldRun && !isSpeaking) {
+        clearTimeout(srRestartTimer);
+        srRestartTimer = setTimeout(startListening, 1000);
+      }
+    }
   }
+
+  // Resume listening cleanly when audio clip finishes
+  const _origPlayClip = playClip;
+  playClip = function(key, text, emo = 'happy') {
+    clearTimeout(srRestartTimer);
+    try { recognition && recognition.stop(); } catch {}
+    _origPlayClip(key, text, emo);
+    setTimeout(() => {
+      if (listenShouldRun && !isSpeaking) startListening();
+    }, 3400);
+  };
 
   document.getElementById('autoBtn').addEventListener('click', () => {
     autoMode = !autoMode;
     document.getElementById('autoBtn').classList.toggle('on', autoMode);
-    if (autoMode) startListening();
-    else { clearTimeout(srRestartTimer); try { recognition && recognition.stop(); } catch {} }
+    if (autoMode) {
+      listenShouldRun = true;
+      lastChatterAt = Date.now();
+      startListening();
+      showSubtitle('자동 듣기 + 먼저 말 걸기 켰어!', 2000);
+    } else {
+      listenShouldRun = false;
+      clearTimeout(srRestartTimer);
+      try { recognition && recognition.stop(); } catch {}
+      setStatusLive(false, `· ${LOOKS[lookIdx].label}`);
+      showSubtitle('조용히 기다릴게!', 1600);
+    }
   });
 
   // Spontaneous first greeting after 50s quiet
@@ -666,9 +747,10 @@
       const el = document.documentElement;
       if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
     } catch {}
+    listenShouldRun = true;
     playClip('hello', `안녕! 나 ${settings.name}야. 오늘 ${LOOKS[lookIdx].desc} 어때?`, 'happy');
-    toggleMic(true);
-    setTimeout(startListening, 1500);
+    // Start SpeechRecognition cleanly right after greeting finishes
+    setTimeout(() => { if (listenShouldRun) startListening(); }, 5200);
   });
 })();
 </script>
