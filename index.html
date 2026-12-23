@@ -47,11 +47,9 @@
   /* Full-screen stacked photorealistic portrait frames */
   #portraitLayer {
     position: absolute;
-    inset: -3%;
-    width: 106%;
-    height: 106%;
-    transform-origin: 50% 40%;
-    will-change: transform;
+    inset: 0;
+    width: 100%;
+    height: 100%;
   }
   .frame {
     position: absolute;
@@ -61,7 +59,7 @@
     object-fit: cover;
     object-position: 50% 24%;
     opacity: 0;
-    transition: opacity 0.14s ease;
+    transition: opacity 0.28s ease;
     pointer-events: none;
   }
   .frame.on { opacity: 1; }
@@ -530,7 +528,7 @@
         setTimeout(() => {
           isBlinking = false;
           if (currentEmo === 'idle' && !isSpeaking) showFrame('idle');
-        }, 160);
+        }, 200);
       }
       scheduleBlink();
     }, 2800 + Math.random() * 3400);
@@ -569,27 +567,15 @@
       volume *= 0.85;
     }
 
-    // Natural breathing zoom + gentle sway
-    const scale = 1.02 + Math.sin(t) * 0.01 + volume * 0.018 + (isSpeaking ? 0.008 : 0);
-    const swayX = Math.sin(t * 0.6) * 4;
-    const swayY = Math.cos(t * 0.9) * 3 - volume * 4;
-    portraitLayer.style.transform = `translate3d(${swayX}px, ${swayY}px, 0) scale(${scale})`;
-
-    // Soft voice glow at bottom
+    // Rock-solid still portrait (no background wobble, no jarring mouth flapping!)
     const glowLevel = isSpeaking ? 0.55 : volume * 0.85;
     voiceAura.style.opacity = String(Math.min(0.85, glowLevel));
 
-    // Talking lip-sync oscillation (crossfades idle <-> speak smoothly!)
+    // Gentle steady expression: hold speak/happy/surprised steadily while talking
     if (isSpeaking) {
-      mouthTick++;
-      if (mouthTick % 12 === 0) {
-        const showOpen = (Math.floor(mouthTick / 12) % 2 === 0);
-        if (currentEmo === 'happy') showFrame(showOpen ? 'happy' : 'speak');
-        else if (currentEmo === 'surprised') showFrame(showOpen ? 'surprised' : 'speak');
-        else showFrame(showOpen ? 'speak' : 'idle');
-      }
-    } else if (micEnabled && volume > 0.22 && currentEmo === 'idle' && !isBlinking) {
-      showFrame('speak');
+      if (currentEmo === 'happy') showFrame('happy');
+      else if (currentEmo === 'surprised') showFrame('surprised');
+      else showFrame('speak');
     } else if (currentEmo === 'idle' && !isBlinking) {
       showFrame('idle');
     }
