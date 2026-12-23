@@ -1,0 +1,9 @@
+{
+  "name": "모찌 AI 친구",
+  "short_name": "모찌",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#060911",
+  "theme_color": "#060911",
+  "start_url": "./"
+}
