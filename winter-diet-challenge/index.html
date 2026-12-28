@@ -987,7 +987,68 @@ body {
   color: var(--quiet);
 }
 .week-note { font-size: 11px; color: var(--quiet); line-height: 1.45; }
-.week-apply-btn { height: 44px; font-size: 14px; }
+.week-apply-btn { font-size: 14px; }
+.week-preview-actions {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.week-preview-actions .week-apply-btn {
+  flex: 1;
+  min-width: 0;
+  height: auto;
+  min-height: 44px;
+  padding: 6px 10px;
+  line-height: 1.25;
+}
+.week-edit-btn {
+  flex-shrink: 0;
+  height: auto;
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 14px;
+  background: var(--card);
+  white-space: nowrap;
+}
+.week-edit-btn[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--key); }
+
+/* ── 아빠 전용: 주간 식단 편집 ── */
+.week-editor {
+  background: var(--fill);
+  border-radius: 16px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.week-editor[hidden] { display: none; }
+.week-editor .slot-picker,
+.week-editor .preset-chip,
+.week-editor .text-input,
+.week-editor .item-row { background: var(--card); }
+.we-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.we-title { font-size: 13px; font-weight: 700; }
+.we-hint { font-size: 11px; color: var(--quiet); line-height: 1.45; }
+.we-close-btn { width: 100%; }
+.we-reset {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--quiet);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  min-height: 44px;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.we-reset.is-armed { color: var(--bad); }
 </style>
 </head>
 <body>
@@ -1172,10 +1233,10 @@ body {
         <span class="badge ok" id="meal-total-badge">0 kcal</span>
       </div>
       <div class="week-head">
-        <span class="week-title">월~일 추천 식단</span>
+        <span class="week-title" id="week-title">아빠가 짠 주간 식단</span>
         <span class="caption">요일을 누르면 하루 구성이 보여요</span>
       </div>
-      <div class="week-bar" id="week-bar" role="group" aria-label="요일별 추천 식단">
+      <div class="week-bar" id="week-bar" role="group" aria-label="아빠가 짠 주간 식단">
         <button type="button" class="week-chip" data-wday="1" aria-pressed="false">월</button>
         <button type="button" class="week-chip" data-wday="2" aria-pressed="false">화</button>
         <button type="button" class="week-chip" data-wday="3" aria-pressed="false">수</button>
@@ -1184,7 +1245,8 @@ body {
         <button type="button" class="week-chip" data-wday="6" aria-pressed="false">토</button>
         <button type="button" class="week-chip" data-wday="0" aria-pressed="false">일</button>
       </div>
-      <div class="week-preview" id="week-preview" hidden></div>
+      <div class="week-preview" id="week-preview"></div>
+      <div class="week-editor" id="week-editor" hidden></div>
       <div class="slot-picker" id="meal-slot-picker" role="group" aria-label="직접 추가할 끼니">
         <button type="button" class="slot-chip" data-slot="breakfast" aria-pressed="true">아침</button>
         <button type="button" class="slot-chip" data-slot="lunch" aria-pressed="false">점심</button>
@@ -1355,6 +1417,28 @@ body {
   </div>
 </div>
 
+<template id="week-editor-tpl">
+  <div class="we-head">
+    <span class="we-title" data-we-title></span>
+    <span class="badge ok" data-we-badge>0 kcal</span>
+  </div>
+  <div class="slot-picker" role="group" aria-label="편집할 끼니">
+    <button type="button" class="slot-chip" data-we-slot="breakfast" aria-pressed="true">아침</button>
+    <button type="button" class="slot-chip" data-we-slot="lunch" aria-pressed="false">점심</button>
+    <button type="button" class="slot-chip" data-we-slot="dinner" aria-pressed="false">저녁</button>
+  </div>
+  <div class="chip-wrap" data-we-presets></div>
+  <div class="item-list" data-we-list></div>
+  <div class="add-row">
+    <input class="text-input" data-we-name type="text" maxlength="40" placeholder="메뉴명" aria-label="메뉴명">
+    <input class="text-input" data-we-kcal type="number" inputmode="numeric" placeholder="kcal" aria-label="칼로리">
+    <button type="button" class="add-btn" data-we-add>추가</button>
+  </div>
+  <span class="we-hint">위 프리셋을 누르거나 직접 입력해 추가하면 바로 저장돼요. 항목의 × 를 누르면 삭제돼요.</span>
+  <button type="button" class="sec-btn we-close-btn" data-we-close>편집 닫기</button>
+  <button type="button" class="we-reset" data-we-reset>기본 식단으로 되돌리기</button>
+</template>
+
 <datalist id="ex-name-list">
   <option value="걷기"></option>
   <option value="조깅"></option>
@@ -1434,6 +1518,96 @@ body {
       { slot: 'dinner', name: '두부구이 반 모+생선 1토막+채소', kcal: 430 }
     ] }
   ];
+
+  // ── 아빠가 짠 주간 식단 (profiles.weekPlan, key: "weekPlan") ──
+  // 저장 구조: { mon: { breakfast: [{name, kcal}], lunch: [...], dinner: [...] }, … sun, updatedAt }
+  // 요일 키는 JS getDay() 인덱스(일=0 … 토=6)와 1:1 (WEEK_DAY_KEYS[getDay()])
+  const WEEK_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const WEEK_FULL = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+  const WEEK_PLAN_KEY = 'wd_week_plan';
+
+  // 아빠 편집용 음식 프리셋 = 기존 끼니별 프리셋 + 조합표 음식 (이름+칼로리 중복 제거)
+  const WEEK_FOOD_PRESETS = (() => {
+    const seen = new Set();
+    const out = [];
+    const add = (name, kcal) => {
+      const k = `${name}|${kcal}`;
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push([name, kcal]);
+    };
+    MEAL_SLOTS.forEach(s => s.presets.forEach(([name, kcal]) => add(name, kcal)));
+    [
+      ['잡곡밥 반', 150], ['고구마', 130], ['통밀식빵', 100], ['계란 1개', 75], ['닭가슴살', 120],
+      ['두부 반 모', 120], ['연어/고등어', 200], ['우유', 130], ['사과 반', 55], ['바나나', 95],
+      ['요거트', 85], ['아몬드 10알', 70]
+    ].forEach(([name, kcal]) => add(name, kcal));
+    return out;
+  })();
+
+  // 기본 월~일 추천 식단(WEEK_PLAN)을 weekPlan 구조로 변환 (매번 새 객체)
+  function defaultWeekPlan() {
+    const out = {};
+    WEEK_DAY_KEYS.forEach(key => { out[key] = { breakfast: [], lunch: [], dinner: [] }; });
+    WEEK_PLAN.forEach(p => {
+      const key = WEEK_DAY_KEYS[p.day];
+      if (!out[key]) return;
+      p.meals.forEach(m => {
+        if (MEAL_SLOT_IDS.includes(m.slot)) out[key][m.slot].push({ name: m.name, kcal: m.kcal });
+      });
+    });
+    return out;
+  }
+
+  // 저장·시트에서 온 weekPlan 정규화 (mon..sun 또는 getDay 숫자 0..6 키 모두 허용)
+  function normalizeWeekPlan(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    const out = {};
+    WEEK_DAY_KEYS.forEach((key, wday) => {
+      const src = obj[key] || obj[String(wday)];
+      const day = { breakfast: [], lunch: [], dinner: [] };
+      if (src && typeof src === 'object') {
+        MEAL_SLOT_IDS.forEach(slot => {
+          const arr = Array.isArray(src[slot]) ? src[slot] : [];
+          day[slot] = arr.map(x => ({
+            name: String((x && x.name) != null ? x.name : '').trim(),
+            kcal: Math.max(0, Math.round(Number(x && x.kcal) || 0))
+          })).filter(x => x.name);
+        });
+      }
+      out[key] = day;
+    });
+    out.updatedAt = typeof obj.updatedAt === 'string' ? obj.updatedAt : '';
+    return out;
+  }
+
+  // 저장한 적이 없으면 null(→ 기본 식단 표시). 한 번 저장했으면 빈 값·삭제 상태도 그대로 유지합니다.
+  function readWeekPlan() {
+    try {
+      const raw = localStorage.getItem(WEEK_PLAN_KEY);
+      if (!raw) return null;
+      return normalizeWeekPlan(JSON.parse(raw));
+    } catch (_) { return null; }
+  }
+
+  function getWeekDayPlan(wday) {
+    const plan = readWeekPlan() || normalizeWeekPlan(defaultWeekPlan());
+    return plan[WEEK_DAY_KEYS[wday]] || { breakfast: [], lunch: [], dinner: [] };
+  }
+
+  function editableWeekPlan() {
+    return normalizeWeekPlan(readWeekPlan() || defaultWeekPlan());
+  }
+
+  // 저장 즉시 localStorage + 구글 시트 profiles 시트의 key: "weekPlan" 으로 POST 동기화
+  function saveWeekPlan(plan) {
+    plan.updatedAt = new Date().toISOString();
+    const clean = normalizeWeekPlan(plan);
+    localStorage.setItem(WEEK_PLAN_KEY, JSON.stringify(clean));
+    queuePost({ type: 'profile', key: 'weekPlan', value: clean });
+    return clean;
+  }
+
   // 운동 종류별 MET (30분 1세트 = MET × 체중kg × 0.5시간)
   const EX_PRESETS = [
     ['걷기', 3.5], ['조깅', 7.0], ['줄넘기', 10.0], ['댄스·홈트', 6.0],
@@ -2113,6 +2287,7 @@ body {
     updateMetrics();
     renderChart();
     renderHistory();
+    renderWeekSection();
   }
 
   function saveToday(silent = false) {
@@ -2190,26 +2365,38 @@ body {
     if (view === 'trend') renderChart();
   }
 
-  // ── 월~일 추천 식단: 요일 칩 → 미리보기 → 오늘(선택 날짜) 식단에 적용 ──
-  let weekSelected = null;
+  // ── 아빠가 짠 주간 식단: 요일 칩 → 미리보기(딸·아빠 공통) → 오늘(선택 날짜) 식단에 적용 ──
+  //    아빠(dad)만 '식단 수정'으로 그 요일의 아침·점심·저녁을 편집해 profiles.weekPlan(key: "weekPlan")으로 저장합니다.
+  let weekSelected = null;      // 0=일 … 6=토 (기본값: 현재 보고 있는 날짜의 요일)
+  let weekSyncedDate = null;    // currentDate가 바뀌면 weekSelected를 그 날짜의 요일로 맞춤
+  let weekEditing = false;      // 아빠 전용 편집 영역 열림 상태 (딸 모드에서는 항상 false)
+  let weekEditorSlot = 'breakfast';
+  let weekResetTimer = null;
 
-  function applyWeekPlan(plan, btn) {
+  const slotLabelOf = id => (MEAL_SLOTS.find(s => s.id === id) || {}).label || id;
+
+  function applyWeekPlan(wday, btn) {
+    const day = getWeekDayPlan(wday);
+    const meals = [];
+    MEAL_SLOTS.forEach(slot => {
+      (day[slot.id] || []).forEach(it => meals.push({ name: it.name, kcal: it.kcal, slot: slot.id }));
+    });
+    if (!meals.length) { toast('이 요일은 아직 식단이 비어 있어요'); return; }
     const cur = getOrBlank(currentRole, currentDate);
     if (cur.meals.length > 0 && (!btn || btn.dataset.confirm !== '1')) {
       // 기존 식단이 있으면 버튼을 한 번 더 누르게 해서 실수로 바뀌지 않게 합니다. (미니앱·크롬 모두 동작)
       if (btn) {
         btn.dataset.confirm = '1';
-        btn.textContent = `한 번 더 누르면 ${plan.label}요일 식단으로 바뀌어요`;
+        btn.textContent = '한 번 더 누르면 바뀌어요';
       }
-      toast('한 번 더 누르면 기존 식단이 추천 식단으로 바뀌어요');
+      toast('한 번 더 누르면 기존 식단이 이 요일 식단으로 바뀌어요');
       return;
     }
-    cur.meals = plan.meals.map(m => ({ name: m.name, kcal: m.kcal, slot: m.slot }));
+    cur.meals = meals;
     writeEntry(currentRole, currentDate, cur);
     buzz(14);
-    toast(`${plan.label}요일 추천 식단을 채웠어요`);
-    weekSelected = null;
-    renderWeekPreview();
+    const roleLabel = currentRole === 'daughter' ? '딸' : '아빠';
+    toast(`${WEEK_FULL[wday]} 식단을 ${roleLabel} ${fmtShort(currentDate)} 식단에 채웠어요`);
     loadAll();
   }
 
@@ -2220,62 +2407,289 @@ body {
       b.setAttribute('aria-pressed', String(weekSelected !== null && Number(b.dataset.wday) === weekSelected));
     });
     box.textContent = '';
-    const plan = weekSelected === null ? null : WEEK_PLAN.find(p => p.day === weekSelected);
-    if (!plan) { box.hidden = true; return; }
+    if (weekSelected === null) { box.hidden = true; return; }
     box.hidden = false;
+
+    const day = getWeekDayPlan(weekSelected);
+    const total = MEAL_SLOTS.reduce((s, slot) => s + sumKcal(day[slot.id] || []), 0);
 
     const head = document.createElement('div');
     head.className = 'week-preview-head';
     const title = document.createElement('span');
     title.className = 'week-preview-title';
-    title.textContent = `${plan.label}요일 추천 식단`;
-    const total = plan.meals.reduce((s, m) => s + m.kcal, 0);
+    title.textContent = `${WEEK_FULL[weekSelected]} · 아빠가 짠 식단`;
     const totEl = document.createElement('span');
     totEl.className = 'caption';
     totEl.textContent = `하루 ${total.toLocaleString()} kcal`;
     head.append(title, totEl);
     box.append(head);
 
-    plan.meals.forEach(m => {
+    MEAL_SLOTS.forEach(slot => {
+      const items = day[slot.id] || [];
       const row = document.createElement('div');
       row.className = 'week-row';
       const lab = document.createElement('span');
       lab.className = 'week-row-label';
-      lab.textContent = (MEAL_SLOTS.find(s => s.id === m.slot) || {}).label || m.slot;
+      lab.textContent = slot.label;
       const nm = document.createElement('span');
       nm.className = 'week-row-name';
-      nm.textContent = m.name;
+      if (items.length) {
+        nm.textContent = items.map(it => it.name).join(' + ');
+      } else {
+        nm.textContent = '아직 비어 있어요';
+        nm.style.color = 'var(--quiet)';
+      }
       const kc = document.createElement('span');
       kc.className = 'week-row-kcal';
-      kc.textContent = `${m.kcal} kcal`;
+      kc.textContent = `${sumKcal(items).toLocaleString()} kcal`;
       row.append(lab, nm, kc);
       box.append(row);
     });
 
     const note = document.createElement('span');
     note.className = 'week-note';
-    note.textContent = '적용하면 이 날짜의 아침·점심·저녁이 이 구성으로 바뀌어요. 간식은 고백방에서 원할 때 추가하세요.';
+    const roleLabel = currentRole === 'daughter' ? '딸' : '아빠';
+    note.textContent = `적용하면 ${roleLabel}의 ${fmtShort(currentDate)} 식단(아침·점심·저녁)이 이 구성으로 바뀌어요. 간식은 고백방에서 원할 때 추가하세요.`;
     box.append(note);
 
+    const actions = document.createElement('div');
+    actions.className = 'week-preview-actions';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'week-apply';
     btn.className = 'primary-btn week-apply-btn';
     btn.textContent = '오늘 식단에 적용';
-    btn.addEventListener('click', () => applyWeekPlan(plan, btn));
-    box.append(btn);
+    btn.addEventListener('click', () => applyWeekPlan(weekSelected, btn));
+    actions.append(btn);
+
+    // '식단 수정' 토글은 아빠에게만 생성 (딸 모드 DOM에는 편집 버튼이 존재하지 않음)
+    if (currentRole === 'dad') {
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.id = 'week-edit-toggle';
+      editBtn.className = 'sec-btn week-edit-btn';
+      editBtn.setAttribute('aria-pressed', String(weekEditing));
+      editBtn.textContent = '식단 수정';
+      editBtn.addEventListener('click', () => {
+        weekEditing = !weekEditing;
+        buzz(8);
+        renderWeekSection();
+        if (weekEditing) {
+          const ed = document.getElementById('week-editor');
+          if (ed && ed.scrollIntoView) ed.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      });
+      actions.append(editBtn);
+    }
+    box.append(actions);
+  }
+
+  function buildWeekPresets(box) {
+    const el = box.querySelector('[data-we-presets]');
+    if (!el) return;
+    el.textContent = '';
+    WEEK_FOOD_PRESETS.forEach(([name, kcal]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset-chip';
+      b.append(document.createTextNode(name));
+      const sp = document.createElement('span');
+      sp.textContent = `${kcal}`;
+      b.append(sp);
+      b.addEventListener('click', () => addWeekFood(name, kcal));
+      el.append(b);
+    });
+  }
+
+  function addWeekFood(name, kcal) {
+    if (currentRole !== 'dad' || weekSelected === null) return;
+    const plan = editableWeekPlan();
+    const day = plan[WEEK_DAY_KEYS[weekSelected]];
+    if (!day) return;
+    day[weekEditorSlot].push({ name, kcal: Number(kcal) || 0 });
+    saveWeekPlan(plan);
+    buzz(14);
+    toast(`${WEEK_FULL[weekSelected]} ${slotLabelOf(weekEditorSlot)}에 추가했어요`);
+    renderWeekSection();
+  }
+
+  function deleteWeekFood(slot, idx) {
+    if (currentRole !== 'dad' || weekSelected === null) return;
+    const plan = editableWeekPlan();
+    const day = plan[WEEK_DAY_KEYS[weekSelected]];
+    const arr = day && day[slot];
+    if (!arr || idx < 0 || idx >= arr.length) return;
+    const removed = arr.splice(idx, 1)[0];
+    saveWeekPlan(plan);
+    buzz(8);
+    toast(`${removed.name} 삭제했어요`);
+    renderWeekSection();
+  }
+
+  function handleWeekAdd() {
+    if (currentRole !== 'dad' || weekSelected === null) return;
+    const box = document.getElementById('week-editor');
+    if (!box) return;
+    const nameEl = box.querySelector('[data-we-name]');
+    const kcalEl = box.querySelector('[data-we-kcal]');
+    if (!nameEl || !kcalEl) return;
+    const nm = nameEl.value.trim();
+    const kc = parseInt(kcalEl.value, 10);
+    if (!nm || !kc || kc <= 0) { toast('메뉴와 칼로리를 입력해 주세요'); return; }
+    const plan = editableWeekPlan();
+    const day = plan[WEEK_DAY_KEYS[weekSelected]];
+    if (!day) return;
+    day[weekEditorSlot].push({ name: nm, kcal: kc });
+    saveWeekPlan(plan);
+    nameEl.value = '';
+    kcalEl.value = '';
+    buzz(14);
+    toast(`${WEEK_FULL[weekSelected]} ${slotLabelOf(weekEditorSlot)}에 추가했어요`);
+    renderWeekSection();
+  }
+
+  function disarmWeekReset(box) {
+    clearTimeout(weekResetTimer);
+    weekResetTimer = null;
+    const b = box && box.querySelector('[data-we-reset]');
+    if (!b) return;
+    delete b.dataset.confirm;
+    b.classList.remove('is-armed');
+    b.textContent = '기본 식단으로 되돌리기';
+  }
+
+  function handleWeekReset(btn) {
+    if (currentRole !== 'dad' || weekSelected === null) return;
+    if (btn.dataset.confirm !== '1') {
+      btn.dataset.confirm = '1';
+      btn.classList.add('is-armed');
+      btn.textContent = '한 번 더 누르면 이번 주가 기본 식단으로 돌아가요';
+      clearTimeout(weekResetTimer);
+      weekResetTimer = setTimeout(() => {
+        const box = document.getElementById('week-editor');
+        if (box) disarmWeekReset(box);
+      }, 4000);
+      return;
+    }
+    saveWeekPlan(normalizeWeekPlan(defaultWeekPlan()));
+    buzz(14);
+    toast('기본 식단으로 되돌렸어요');
+    renderWeekSection();
+  }
+
+  function renderWeekEditor() {
+    const box = document.getElementById('week-editor');
+    if (!box) return;
+    if (currentRole !== 'dad' || !weekEditing || weekSelected === null) {
+      box.hidden = true;
+      if (box.firstChild) box.textContent = '';
+      delete box.dataset.day;
+      return;
+    }
+
+    if (box.dataset.day !== String(weekSelected) || !box.firstElementChild) {
+      box.textContent = '';
+      const tpl = document.getElementById('week-editor-tpl');
+      if (!tpl) return;
+      box.append(tpl.content.cloneNode(true));
+      box.dataset.day = String(weekSelected);
+      buildWeekPresets(box);
+      box.querySelectorAll('[data-we-slot]').forEach(b => {
+        b.addEventListener('click', () => {
+          if (!MEAL_SLOT_IDS.includes(b.dataset.weSlot)) return;
+          weekEditorSlot = b.dataset.weSlot;
+          buzz(8);
+          renderWeekEditor();
+        });
+      });
+      const addBtn = box.querySelector('[data-we-add]');
+      if (addBtn) addBtn.addEventListener('click', handleWeekAdd);
+      box.querySelectorAll('[data-we-name], [data-we-kcal]').forEach(inp => {
+        inp.addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); handleWeekAdd(); }
+        });
+      });
+      const closeBtn = box.querySelector('[data-we-close]');
+      if (closeBtn) closeBtn.addEventListener('click', () => {
+        weekEditing = false;
+        buzz(8);
+        renderWeekSection();
+      });
+      const resetBtn = box.querySelector('[data-we-reset]');
+      if (resetBtn) resetBtn.addEventListener('click', () => handleWeekReset(resetBtn));
+    }
+    box.hidden = false;
+
+    const plan = editableWeekPlan();
+    const day = plan[WEEK_DAY_KEYS[weekSelected]] || { breakfast: [], lunch: [], dinner: [] };
+    const items = day[weekEditorSlot] || [];
+
+    const tEl = box.querySelector('[data-we-title]');
+    if (tEl) tEl.textContent = `${WEEK_FULL[weekSelected]} 식단 편집`;
+    box.querySelectorAll('[data-we-slot]').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.weSlot === weekEditorSlot));
+    });
+    const badge = box.querySelector('[data-we-badge]');
+    if (badge) badge.textContent = `${sumKcal(items).toLocaleString()} kcal`;
+
+    const list = box.querySelector('[data-we-list]');
+    if (list) {
+      list.textContent = '';
+      if (!items.length) {
+        const p = document.createElement('div');
+        p.className = 'caption';
+        p.style.padding = '2px';
+        p.textContent = '아직 비어 있어요. 아래 프리셋을 누르거나 직접 추가해 보세요.';
+        list.append(p);
+      } else {
+        items.forEach((it, idx) => {
+          const row = document.createElement('div');
+          row.className = 'item-row';
+          const info = document.createElement('div');
+          info.className = 'item-info';
+          const nm = document.createElement('span');
+          nm.className = 'item-name';
+          nm.textContent = it.name;
+          info.append(nm);
+          const right = document.createElement('div');
+          right.className = 'item-right';
+          const kc = document.createElement('span');
+          kc.className = 'item-kcal';
+          kc.textContent = `${Number(it.kcal || 0).toLocaleString()} kcal`;
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'del-btn';
+          del.textContent = '×';
+          del.setAttribute('aria-label', '삭제');
+          del.addEventListener('click', () => deleteWeekFood(weekEditorSlot, idx));
+          right.append(kc, del);
+          row.append(info, right);
+          list.append(row);
+        });
+      }
+    }
+    disarmWeekReset(box);
+  }
+
+  function renderWeekSection() {
+    if (weekSyncedDate !== currentDate) {
+      weekSyncedDate = currentDate;
+      weekSelected = parseDate(currentDate).getDay();
+    }
+    if (currentRole !== 'dad') weekEditing = false;
+    renderWeekPreview();
+    renderWeekEditor();
   }
 
   document.querySelectorAll('#week-bar .week-chip').forEach(b => {
     const day = Number(b.dataset.wday);
     if (day === new Date().getDay()) b.classList.add('is-today');
     b.addEventListener('click', () => {
-      weekSelected = (weekSelected === day) ? null : day;
+      weekSelected = day;
       buzz(8);
-      renderWeekPreview();
+      renderWeekSection();
     });
   });
-  renderWeekPreview();
 
   // ── 식단: 끼니(아침/점심/저녁) 선택 칩 + 끼니별 프리셋 ──
   let mealSlot = sessionStorage.getItem('wd_meal_slot') || 'breakfast';
@@ -2550,6 +2964,18 @@ body {
         queuePost({ type: 'profile', key: role, value: local });
       }
     });
+
+    // 아빠가 짠 주간 식단(profiles.weekPlan): 저장한 적 없는 기기(딸)는 시트 값을 따르고, 로컬이 더 최신이면 올림
+    const remoteWeek = normalizeWeekPlan(serverProfiles.weekPlan);
+    const localWeek = readWeekPlan();
+    const rwAt = remoteWeek ? (remoteWeek.updatedAt || '') : '';
+    const lwAt = localWeek ? (localWeek.updatedAt || '') : '';
+    if (remoteWeek && (!localWeek || rwAt > lwAt)) {
+      if (!localWeek || JSON.stringify(localWeek) !== JSON.stringify(remoteWeek)) changed = true;
+      localStorage.setItem(WEEK_PLAN_KEY, JSON.stringify(remoteWeek));
+    } else if (localWeek && lwAt && lwAt > rwAt) {
+      queuePost({ type: 'profile', key: 'weekPlan', value: localWeek });
+    }
     return changed;
   }
 
