@@ -1268,6 +1268,9 @@ h1, h2, h3, p { margin: 0; }
 .price-prev.on { color: var(--ok); }
 .price-prev.warn { color: var(--bad); }
 .snack-msg.ok { color: var(--ok); }
+.modal input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.modal input[type="number"]::-webkit-outer-spin-button,
+.modal input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
 /* ── 바코드 스캔 · 우리집 간식 메뉴판 모달 ── */
 #scanModal, #menuModal { z-index: 55; }
