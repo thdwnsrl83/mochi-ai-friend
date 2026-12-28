@@ -516,8 +516,7 @@ body {
   text-decoration: line-through;
 }
 .check-row[aria-checked="false"] .chk-box svg,
-.meal-check[aria-checked="false"] .chk-box svg,
-.ex-card[aria-checked="false"] .chk-box svg {
+.meal-check[aria-checked="false"] .chk-box svg {
   opacity: 0;
 }
 
@@ -918,44 +917,46 @@ body {
   color: var(--card);
 }
 
-/* ── 운동 2종 체크 카드 ── */
+/* ── 운동 2종 시간 스텝퍼 카드 (30분 단위 − / 시간 / +) ── */
 .ex-cards {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 .ex-card {
-  appearance: none;
-  border: 0;
-  width: 100%;
   background: var(--fill);
   color: var(--text);
-  font: inherit;
-  text-align: left;
   border-radius: 16px;
-  padding: 16px 15px;
+  padding: 12px 12px 12px 15px;
   min-height: 76px;
   display: flex;
   align-items: center;
-  gap: 13px;
-  cursor: pointer;
-  transition: transform 120ms ease-out, background 140ms ease-out, box-shadow 140ms ease-out;
-}
-.ex-card:active { transform: scale(.98); }
-.ex-card .chk-box {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
+  gap: 8px;
+  transition: background 140ms ease-out, box-shadow 140ms ease-out;
 }
 .ex-card[aria-checked="true"] {
   background: var(--ok-bg);
   box-shadow: inset 0 0 0 2px var(--ok);
 }
-.ex-card[aria-checked="true"] .chk-box {
-  background: var(--ok);
-  border-color: var(--ok);
-  color: var(--card);
+.ex-card-main {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 4px 0;
+  min-height: 44px;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 10px;
+  transition: opacity 120ms ease-out;
 }
+.ex-card-main:active { opacity: .7; }
 .ex-card-info {
   display: flex;
   flex-direction: column;
@@ -976,6 +977,45 @@ body {
   color: var(--ok);
   font-weight: 700;
 }
+.ex-step {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.ex-step-btn {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  color: var(--text);
+  width: 44px;
+  height: 44px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background 120ms ease-out, opacity 120ms ease-out;
+}
+.ex-step-btn:active { transform: scale(.94); }
+.ex-step-btn:disabled { opacity: .32; cursor: default; }
+.ex-step-val {
+  min-width: 50px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--quiet);
+}
+.ex-card[aria-checked="true"] .ex-step-val { color: var(--ok); }
 
 /* ── 칼로리 수지 배너 ── */
 .balance-banner {
@@ -1072,26 +1112,36 @@ body {
   color: var(--quiet);
   font-weight: 700;
 }
-.cmp-tile-weight {
+.cmp-tile-head {
   display: flex;
-  align-items: baseline;
-  gap: 3px;
-  line-height: 1.1;
-  font-size: 12px;
-  color: var(--quiet);
-  font-weight: 600;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  min-width: 0;
 }
-.cmp-tile-weight strong {
+.cmp-bmi-val {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  line-height: 1.1;
+}
+.cmp-bmi-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--quiet);
+}
+.cmp-bmi-val strong {
   font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 .cmp-tile-change {
   font-size: 13px;
   font-weight: 700;
 }
-.cmp-bmi { margin-top: 2px; }
 .cmp-seg {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1334,7 +1384,7 @@ body {
     </section>
   </div>
 
-  <!-- TAB 3: 운동 (유산소 러닝 · 근력운동 2종 체크) -->
+  <!-- TAB 3: 운동 (유산소 러닝 · 근력운동 30분 단위 시간 스텝퍼) -->
   <div class="tab-panel" id="view-ex">
     <section class="card">
       <div class="section-head">
@@ -1342,20 +1392,32 @@ body {
         <span class="caption" id="ex-weight-hint">오늘 몸무게 기준이에요</span>
       </div>
       <div class="ex-cards">
-        <button type="button" class="ex-card" id="ex-card-running" role="checkbox" aria-checked="false">
-          <span class="chk-box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
-          <span class="ex-card-info">
-            <span class="ex-card-name">유산소 러닝 30분</span>
-            <span class="ex-card-meta" id="ex-meta-running">30분 · 210 kcal</span>
-          </span>
-        </button>
-        <button type="button" class="ex-card" id="ex-card-strength" role="checkbox" aria-checked="false">
-          <span class="chk-box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
-          <span class="ex-card-info">
-            <span class="ex-card-name">근력운동 30분</span>
-            <span class="ex-card-meta" id="ex-meta-strength">30분 · 135 kcal</span>
-          </span>
-        </button>
+        <div class="ex-card" id="ex-card-running" data-ex="running" aria-checked="false">
+          <button type="button" class="ex-card-main" id="ex-main-running" aria-label="유산소 러닝 30분 추가">
+            <span class="ex-card-info">
+              <span class="ex-card-name">유산소 러닝</span>
+              <span class="ex-card-meta" id="ex-meta-running">0 kcal</span>
+            </span>
+          </button>
+          <div class="ex-step" role="group" aria-label="유산소 러닝 시간">
+            <button type="button" class="ex-step-btn" id="ex-minus-running" aria-label="유산소 러닝 30분 줄이기">−</button>
+            <span class="ex-step-val" id="ex-val-running" aria-live="polite">0분</span>
+            <button type="button" class="ex-step-btn" id="ex-plus-running" aria-label="유산소 러닝 30분 추가">+</button>
+          </div>
+        </div>
+        <div class="ex-card" id="ex-card-strength" data-ex="strength" aria-checked="false">
+          <button type="button" class="ex-card-main" id="ex-main-strength" aria-label="근력운동 30분 추가">
+            <span class="ex-card-info">
+              <span class="ex-card-name">근력운동</span>
+              <span class="ex-card-meta" id="ex-meta-strength">0 kcal</span>
+            </span>
+          </button>
+          <div class="ex-step" role="group" aria-label="근력운동 시간">
+            <button type="button" class="ex-step-btn" id="ex-minus-strength" aria-label="근력운동 30분 줄이기">−</button>
+            <span class="ex-step-val" id="ex-val-strength" aria-live="polite">0분</span>
+            <button type="button" class="ex-step-btn" id="ex-plus-strength" aria-label="근력운동 30분 추가">+</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1419,26 +1481,30 @@ body {
   <div class="tab-panel" id="view-trend">
     <section class="card">
       <div class="section-head">
-        <h2 class="section-title" id="cmp-title">함께 비교 · 감량 변화 (kg)</h2>
+        <h2 class="section-title" id="cmp-title">함께 비교 · 감량량 (kg)</h2>
       </div>
       <div class="cmp-grid">
         <div class="cmp-tile" data-cmp-role="daughter">
           <span class="cmp-legend-item"><span class="cmp-dot" style="background:#E5484D"></span><span class="cmp-name">딸</span></span>
-          <div class="cmp-tile-weight"><strong id="cmp-daughter-weight">-</strong><span>kg</span></div>
+          <div class="cmp-tile-head">
+            <span class="cmp-bmi-val"><span class="cmp-bmi-lbl">BMI</span><strong id="cmp-daughter-bmi-num">-</strong></span>
+            <span class="badge none cmp-bmi" id="cmp-daughter-bmi">-</span>
+          </div>
           <div class="cmp-tile-change" id="cmp-daughter-change">기록 없음</div>
-          <span class="badge none cmp-bmi" id="cmp-daughter-bmi">BMI -</span>
         </div>
         <div class="cmp-tile" data-cmp-role="dad">
           <span class="cmp-legend-item"><span class="cmp-dot" style="background:#3B82F6"></span><span class="cmp-name">아빠</span></span>
-          <div class="cmp-tile-weight"><strong id="cmp-dad-weight">-</strong><span>kg</span></div>
+          <div class="cmp-tile-head">
+            <span class="cmp-bmi-val"><span class="cmp-bmi-lbl">BMI</span><strong id="cmp-dad-bmi-num">-</strong></span>
+            <span class="badge none cmp-bmi" id="cmp-dad-bmi">-</span>
+          </div>
           <div class="cmp-tile-change" id="cmp-dad-change">기록 없음</div>
-          <span class="badge none cmp-bmi" id="cmp-dad-bmi">BMI -</span>
         </div>
       </div>
       <div class="seg cmp-seg" role="group" aria-label="비교 기준" id="cmp-mode-seg">
         <button type="button" data-cmp="change" aria-pressed="true">감량량 (kg)</button>
         <button type="button" data-cmp="percent" aria-pressed="false">변화율 (%)</button>
-        <button type="button" data-cmp="weight" aria-pressed="false">체중 (kg)</button>
+        <button type="button" data-cmp="bmi" aria-pressed="false">비만도 (BMI)</button>
       </div>
       <div class="chart-wrap" id="cmp-wrap"></div>
     </section>
@@ -1576,12 +1642,13 @@ body {
     } }
   };
 
-  // 운동 2종: 30분 세트 kcal = MET × 체중kg × 0.5시간
-  // (시트에는 name: 'running' / 'strength', mins: 30, kcal 로 저장)
+  // 운동 2종: 30분 단위 스텝퍼. kcal = MET × 체중kg × (분/60)
+  // (시트에는 name: 'running' / 'strength', mins: 30·60·…, kcal 로 저장)
   const WORKOUT_TYPES = [
-    { key: 'running', label: '유산소 러닝 30분', met: 7.0 },
-    { key: 'strength', label: '근력운동 30분', met: 4.5 }
+    { key: 'running', label: '유산소 러닝', met: 7.0 },
+    { key: 'strength', label: '근력운동', met: 4.5 }
   ];
+  const WORKOUT_STEP = 30;
   const EX_DEFAULT_WEIGHT = 60;
   const SNACK_PRESETS = [
     ['과자 1봉지', 280], ['아이스크림', 180], ['초콜릿 1개', 150],
@@ -1828,8 +1895,12 @@ body {
     document.getElementById(`${prefix}-stat-bmr`).textContent = e.bmr ? e.bmr.toLocaleString() : '-';
     document.getElementById(`${prefix}-stat-age`).textContent = `만 ${e.age}세 추정`;
     document.getElementById(`${prefix}-stat-ex`).textContent = e.exBurn.toLocaleString();
-    const exNames = e.cur.workouts.map(w => w.name === 'running' ? '러닝' : w.name === 'strength' ? '근력' : w.name).filter(Boolean);
-    document.getElementById(`${prefix}-stat-ex-sub`).textContent = exNames.length ? exNames.join(' · ') : '체크 없음';
+    const exNames = e.cur.workouts.map(w => {
+      const nm = w.name === 'running' ? '러닝' : w.name === 'strength' ? '근력' : w.name;
+      const m = Number(w.mins) || 0;
+      return m > 0 ? `${nm} ${m}분` : nm;
+    }).filter(Boolean);
+    document.getElementById(`${prefix}-stat-ex-sub`).textContent = exNames.length ? exNames.join(' · ') : '운동 없음';
 
     if (e.bmr === null || e.net === null) {
       banner.dataset.dir = 'zero';
@@ -2021,7 +2092,7 @@ body {
     });
   }
 
-  // 운동 30분 세트 kcal 계산: MET × 현재 체중(입력값 → 최근 기록 → 60kg) × 0.5시간
+  // 운동 kcal 계산: MET × 현재 체중(입력값 → 최근 기록 → 60kg) × (분/60)
   function getCurrentWeightKg() {
     const typed = parseFloat(inW.value);
     if (Number.isFinite(typed) && typed > 0) return typed;
@@ -2030,28 +2101,40 @@ body {
     if (rec && Number.isFinite(Number(rec.weight)) && rec.weight > 0) return Number(rec.weight);
     return EX_DEFAULT_WEIGHT;
   }
-  function workoutKcal(kind) {
+  function workoutKcal(kind, mins) {
     const t = WORKOUT_TYPES.find(x => x.key === kind);
     if (!t) return 0;
-    return Math.max(1, Math.round(t.met * getCurrentWeightKg() * 0.5));
+    const m = Number(mins);
+    if (!Number.isFinite(m) || m <= 0) return 0;
+    return Math.max(1, Math.round(t.met * getCurrentWeightKg() * (m / 60)));
   }
 
-  function toggleWorkout(kind) {
+  function setWorkoutMins(kind, mins) {
     const t = WORKOUT_TYPES.find(x => x.key === kind);
     if (!t) return;
+    const next = Math.max(0, Math.round(Number(mins) / WORKOUT_STEP) * WORKOUT_STEP);
     const cur = getOrBlank(currentRole, currentDate);
-    const on = cur.workouts.some(wk => wk.name === t.key);
+    const prev = cur.workouts.find(wk => wk.name === t.key);
+    const prevMins = prev ? Math.max(0, Number(prev.mins) || 0) : 0;
+    if (next === prevMins) return;
     cur.workouts = cur.workouts.filter(wk => wk.name !== t.key);
     let kcal = 0;
-    if (!on) {
-      kcal = workoutKcal(t.key);
-      cur.workouts.push({ name: t.key, mins: 30, kcal });
+    if (next > 0) {
+      kcal = workoutKcal(t.key, next);
+      cur.workouts.push({ name: t.key, mins: next, kcal });
     }
     writeEntry(currentRole, currentDate, cur);
-    buzz(on ? 8 : 14);
-    if (on) toast(`${t.label} 해제했어요`);
-    else toast(`${t.label} 완료 (+${kcal.toLocaleString()} kcal)`);
+    buzz(next > prevMins ? 14 : 8);
+    if (next === 0) toast(`${t.label} 0분 (해제)`);
+    else if (next > prevMins) toast(`${t.label} ${next}분 (+${kcal.toLocaleString()} kcal)`);
+    else toast(`${t.label} ${next}분 (${kcal.toLocaleString()} kcal)`);
     loadAll();
+  }
+  function stepWorkout(kind, delta) {
+    const cur = getOrBlank(currentRole, currentDate);
+    const prev = cur.workouts.find(wk => wk.name === kind);
+    const prevMins = prev ? Math.max(0, Number(prev.mins) || 0) : 0;
+    setWorkoutMins(kind, prevMins + delta);
   }
 
   function renderExerciseCards() {
@@ -2061,9 +2144,17 @@ body {
     WORKOUT_TYPES.forEach(t => {
       const card = document.getElementById(`ex-card-${t.key}`);
       const meta = document.getElementById(`ex-meta-${t.key}`);
+      const val = document.getElementById(`ex-val-${t.key}`);
+      const minus = document.getElementById(`ex-minus-${t.key}`);
+      const main = document.getElementById(`ex-main-${t.key}`);
       const done = cur.workouts.find(wk => wk.name === t.key);
-      card.setAttribute('aria-checked', String(!!done));
-      meta.textContent = `30분 · ${Number(done ? done.kcal : workoutKcal(t.key)).toLocaleString()} kcal`;
+      const mins = done ? Math.max(0, Number(done.mins) || 0) : 0;
+      const kcal = mins > 0 ? workoutKcal(t.key, mins) : 0;
+      card.setAttribute('aria-checked', String(mins > 0));
+      val.textContent = `${mins}분`;
+      meta.textContent = `${kcal.toLocaleString()} kcal`;
+      minus.disabled = mins <= 0;
+      main.setAttribute('aria-label', `${t.label} 30분 추가`);
     });
   }
 
@@ -2128,7 +2219,8 @@ body {
     }
 
     const ns = 'http://www.w3.org/2000/svg';
-    const W = 340, H = 170, padL = 36, padR = 16, padT = 18, padB = 28;
+    // 하단 여유를 넉넉히(라벨 기준선 H-12, 아래 12) 둬서 맨 아래 날짜 라벨이 잘리지 않게
+    const W = 340, H = 184, padL = 36, padR = 16, padT = 18, padB = 38;
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('class', 'chart-svg');
@@ -2197,7 +2289,7 @@ body {
         vt.textContent = p.weight.toFixed(1);
         svg.append(vt);
         const dt = document.createElementNS(ns, 'text');
-        dt.setAttribute('x', cx); dt.setAttribute('y', H - 8);
+        dt.setAttribute('x', cx); dt.setAttribute('y', H - 12);
         dt.setAttribute('text-anchor', 'middle');
         dt.setAttribute('fill', 'var(--quiet)');
         dt.setAttribute('font-size', '10');
@@ -2208,14 +2300,17 @@ body {
     wrap.append(svg);
   }
 
-  // ── 변화 탭: 딸·아빠 함께 비교 그래프 (감량량 kg / 변화율 % / 체중 kg) ──
+  // ── 변화 탭: 딸·아빠 함께 비교 그래프 (감량량 kg / 변화율 % / 비만도 BMI) ──
+  // 감량량·변화율은 딸·아빠 모두 첫 기록을 같은 출발선(0.0 kg / 0.0%)으로 삼아 동시에 출발!
   let cmpMode = sessionStorage.getItem('wd_cmp_mode');
-  if (cmpMode !== 'percent' && cmpMode !== 'weight') cmpMode = 'change';
+  if (cmpMode !== 'percent' && cmpMode !== 'bmi') cmpMode = 'change';
   const CMP_ROLES = [
     { role: 'daughter', label: '딸', color: '#E5484D' },
     { role: 'dad', label: '아빠', color: '#3B82F6' }
   ];
-  const cmpTitleOf = mode => mode === 'weight' ? '함께 비교 · 체중 (kg)' : mode === 'percent' ? '함께 비교 · 변화율 (%)' : '함께 비교 · 감량 변화 (kg)';
+  const BMI_REF_LINES = [23, 25]; // 과체중(23) · 비만(25) 기준선
+  const cmpTitleOf = mode => mode === 'bmi' ? '함께 비교 · 비만도 (BMI)'
+    : mode === 'percent' ? '함께 비교 · 변화율 (%)' : '함께 비교 · 감량량 (kg)';
   const fmtSigned = (v, digits) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${Math.abs(v).toFixed(digits)}`;
 
   function renderCompareChart() {
@@ -2226,50 +2321,53 @@ body {
 
     const series = CMP_ROLES.map(r => {
       const entries = getAllEntries(r.role);
-      const pts = entries
-        .filter(x => typeof x.weight === 'number' && Number.isFinite(x.weight) && x.weight > 0)
-        .map(x => ({ date: x.date, weight: x.weight, height: x.height }));
-      const latest = pts.length ? pts[pts.length - 1] : null;
-      let latestH = null;
-      if (latest) {
-        if (Number.isFinite(latest.height) && latest.height > 0) latestH = latest.height;
-        else {
-          for (let i = entries.length - 1; i >= 0; i--) {
-            if (Number.isFinite(entries[i].height) && entries[i].height > 0) { latestH = entries[i].height; break; }
-          }
+      const validH = entries.filter(x => Number.isFinite(x.height) && x.height > 0).map(x => x.height);
+      const fallbackH = validH.length ? validH[validH.length - 1] : null;
+      let lastH = null;
+      const pts = [];
+      entries.forEach(x => {
+        if (Number.isFinite(x.height) && x.height > 0) lastH = x.height;
+        if (typeof x.weight === 'number' && Number.isFinite(x.weight) && x.weight > 0) {
+          // 키가 기록되지 않은 날은 같은 사람의 가장 가까운 이전(없으면 가장 최근) 키로 BMI 계산
+          const h = (Number.isFinite(x.height) && x.height > 0) ? x.height : (lastH || fallbackH);
+          pts.push({ date: x.date, weight: x.weight, height: h });
         }
-      }
-      return { ...r, pts, base: pts.length ? pts[0].weight : null, latest, latestH };
+      });
+      const latest = pts.length ? pts[pts.length - 1] : null;
+      return { ...r, pts, base: pts.length ? pts[0].weight : null, latest };
     });
-    const valOf = (s, p) => cmpMode === 'weight' ? p.weight
-      : cmpMode === 'percent' ? ((p.weight - s.base) / s.base) * 100
-      : p.weight - s.base;
+    const valOf = (s, p) => {
+      if (cmpMode === 'bmi') return p.height ? calcBmi(p.height, p.weight) : null;
+      if (cmpMode === 'percent') return ((p.weight - s.base) / s.base) * 100;
+      return p.weight - s.base;
+    };
 
-    // 그래프 바로 위 2칸 비교 카드: 현재 체중 · 변화(kg과 % 함께) · BMI 배지
+    // 그래프 바로 위 2칸 비교 카드: BMI(+상태 배지) · 첫 기록 대비 변화(kg과 % 함께) — 체중 숫자는 여기서 빼고 아래 '체중 변화' 카드에서만
     series.forEach(s => {
-      const wEl = document.getElementById(`cmp-${s.role}-weight`);
-      const chEl = document.getElementById(`cmp-${s.role}-change`);
+      const numEl = document.getElementById(`cmp-${s.role}-bmi-num`);
       const bmiEl = document.getElementById(`cmp-${s.role}-bmi`);
+      const chEl = document.getElementById(`cmp-${s.role}-change`);
       if (!s.latest) {
-        wEl.textContent = '-';
-        chEl.textContent = '기록 없음';
-        chEl.style.color = 'var(--faint)';
+        numEl.textContent = '-';
         bmiEl.textContent = 'BMI -';
         bmiEl.className = 'badge none cmp-bmi';
+        chEl.textContent = '기록 없음';
+        chEl.style.color = 'var(--faint)';
         return;
       }
-      wEl.textContent = s.latest.weight.toFixed(1);
       const dw = Math.round((s.latest.weight - s.base) * 10) / 10;
       const pct = Math.round(((s.latest.weight - s.base) / s.base) * 1000) / 10;
       chEl.textContent = `${fmtSigned(dw, 1)} kg (${fmtSigned(pct, 1)}%)`;
       chEl.style.color = dw < 0 ? 'var(--ok)' : dw > 0 ? 'var(--bad)' : 'var(--quiet)';
-      const bmi = s.latestH ? calcBmi(s.latestH, s.latest.weight) : null;
+      const bmi = s.latest.height ? calcBmi(s.latest.height, s.latest.weight) : null;
       if (bmi === null) {
+        numEl.textContent = '-';
         bmiEl.textContent = 'BMI -';
         bmiEl.className = 'badge none cmp-bmi';
       } else {
         const st = bmiStatus(bmi);
-        bmiEl.textContent = `BMI ${bmi.toFixed(1)} · ${st.label}`;
+        numEl.textContent = bmi.toFixed(1);
+        bmiEl.textContent = st.label;
         bmiEl.className = `badge ${st.cls} cmp-bmi`;
       }
     });
@@ -2288,20 +2386,25 @@ body {
     }
 
     const ns = 'http://www.w3.org/2000/svg';
-    const W = 340, H = 190, padL = 40, padR = 14, padT = 16, padB = 28;
+    const W = 340, H = 196, padL = 40, padR = 14, padT = 16, padB = 34;
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     svg.setAttribute('class', 'chart-svg');
     svg.setAttribute('role', 'img');
 
     const values = [];
-    series.forEach(s => s.pts.forEach(p => values.push(valOf(s, p))));
-    let lo = Math.min(...values), hi = Math.max(...values);
-    if (cmpMode !== 'weight') { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    series.forEach(s => s.pts.forEach(p => {
+      const v = valOf(s, p);
+      if (v !== null && Number.isFinite(v)) values.push(v);
+    }));
+    // 비만도 모드: 과체중 23 · 비만 25 기준선이 항상 보이도록 범위에 포함
+    let lo = cmpMode === 'bmi' ? Math.min(...BMI_REF_LINES) : 0;
+    let hi = cmpMode === 'bmi' ? Math.max(...BMI_REF_LINES) : 0;
+    values.forEach(v => { lo = Math.min(lo, v); hi = Math.max(hi, v); });
     let minV, maxV;
-    if (cmpMode === 'weight') {
-      minV = lo - 1.5; maxV = hi + 1.5;
-      if (maxV - minV < 3) { const add = (3 - (maxV - minV)) / 2; minV -= add; maxV += add; }
+    if (cmpMode === 'bmi') {
+      const pad = Math.max(0.5, (hi - lo) * 0.12);
+      minV = lo - pad; maxV = hi + pad;
     } else {
       const minSpan = cmpMode === 'percent' ? 1 : 2;
       const minPad = cmpMode === 'percent' ? 0.1 : 0.3;
@@ -2314,17 +2417,29 @@ body {
     const yOf = v => padT + (1 - (v - minV) / (maxV - minV)) * (H - padT - padB);
     const idxOf = d => dates.indexOf(d);
 
-    // 0 기준 점선 (감량량·변화율 모드)
-    if (cmpMode !== 'weight') {
-      const zy = yOf(0);
-      const zl = document.createElementNS(ns, 'line');
-      zl.setAttribute('x1', padL); zl.setAttribute('x2', W - padR);
-      zl.setAttribute('y1', zy); zl.setAttribute('y2', zy);
-      zl.setAttribute('stroke', 'var(--quiet)');
-      zl.setAttribute('stroke-dasharray', '4 4');
-      zl.setAttribute('stroke-opacity', '0.5');
-      svg.append(zl);
-    }
+    // 기준 점선: 0 (감량량·변화율 모드) / BMI 23·25 (비만도 모드)
+    (cmpMode === 'bmi' ? BMI_REF_LINES : [0]).forEach(rv => {
+      if (rv < minV || rv > maxV) return;
+      const ry = yOf(rv);
+      const rl = document.createElementNS(ns, 'line');
+      rl.setAttribute('x1', padL); rl.setAttribute('x2', W - padR);
+      rl.setAttribute('y1', ry); rl.setAttribute('y2', ry);
+      rl.setAttribute('stroke', 'var(--quiet)');
+      rl.setAttribute('stroke-dasharray', '4 4');
+      rl.setAttribute('stroke-opacity', cmpMode === 'bmi' ? '0.38' : '0.5');
+      svg.append(rl);
+      if (cmpMode === 'bmi') {
+        const rt = document.createElementNS(ns, 'text');
+        rt.setAttribute('x', W - padR);
+        rt.setAttribute('y', ry - 3);
+        rt.setAttribute('text-anchor', 'end');
+        rt.setAttribute('fill', 'var(--quiet)');
+        rt.setAttribute('fill-opacity', '0.7');
+        rt.setAttribute('font-size', '9');
+        rt.textContent = rv === 23 ? '과체중 23' : '비만 25';
+        svg.append(rt);
+      }
+    });
 
     // y축 위·아래 눈금
     [maxV, minV].forEach(v => {
@@ -2333,35 +2448,56 @@ body {
       t.setAttribute('text-anchor', 'end');
       t.setAttribute('fill', 'var(--faint)');
       t.setAttribute('font-size', '10');
-      t.textContent = cmpMode === 'change' ? fmtSigned(v, 1)
+      t.textContent = cmpMode === 'bmi' ? v.toFixed(1)
         : cmpMode === 'percent' ? `${fmtSigned(v, 1)}%`
-        : v.toFixed(0);
+        : fmtSigned(v, 1);
       svg.append(t);
     });
 
+    // 값이 있는 점만 모아 x·y 계산 (BMI를 낼 키가 없는 사람은 점을 건너뜀)
+    const drawPts = series.map(s => s.pts
+      .map(p => ({ p, v: valOf(s, p) }))
+      .filter(o => o.v !== null && Number.isFinite(o.v))
+      .map(o => ({ p: o.p, v: o.v, x: xOf(idxOf(o.p.date)), y: yOf(o.v) })));
+
     // 선
-    series.forEach(s => {
-      if (s.pts.length < 2) return;
+    drawPts.forEach((list, si) => {
+      if (list.length < 2) return;
       const poly = document.createElementNS(ns, 'polyline');
       poly.setAttribute('fill', 'none');
-      poly.setAttribute('stroke', s.color);
+      poly.setAttribute('stroke', series[si].color);
       poly.setAttribute('stroke-width', '2.5');
       poly.setAttribute('stroke-linecap', 'round');
       poly.setAttribute('stroke-linejoin', 'round');
-      poly.setAttribute('points', s.pts.map(p => `${xOf(idxOf(p.date))},${yOf(valOf(s, p))}`).join(' '));
+      poly.setAttribute('points', list.map(o => `${o.x},${o.y}`).join(' '));
       svg.append(poly);
     });
 
-    // 점 (한 사람이 1일치여도 점 하나로 표시)
-    series.forEach(s => {
-      s.pts.forEach(p => {
-        const c = document.createElementNS(ns, 'circle');
-        c.setAttribute('cx', xOf(idxOf(p.date)));
-        c.setAttribute('cy', yOf(valOf(s, p)));
-        c.setAttribute('r', '4.5');
-        c.setAttribute('fill', s.color);
-        svg.append(c);
-      });
+    // 점: 같은 날짜에 두 사람이 같은 값이면(예: 시작일 둘 다 0.0)
+    //      뒤쪽(파랑) 큰 점 r=7 위에 앞쪽(빨강) 점 r=4.5를 겹쳐, 두 사람이 같은 출발선에 함께 있는 게 눈으로 확 보이게
+    const byDate = new Map();
+    drawPts.forEach((list, si) => list.forEach(o => {
+      if (!byDate.has(o.p.date)) byDate.set(o.p.date, []);
+      byDate.get(o.p.date).push({ ...o, si });
+    }));
+    const addDot = (cx, cy, r, color, stroke) => {
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', cx); c.setAttribute('cy', cy);
+      c.setAttribute('r', String(r));
+      c.setAttribute('fill', color);
+      if (stroke) { c.setAttribute('stroke', stroke); c.setAttribute('stroke-width', '1'); }
+      svg.append(c);
+    };
+    byDate.forEach(list => {
+      const ys = list.map(o => o.y);
+      const overlap = list.length >= 2 && (Math.max(...ys) - Math.min(...ys)) < 0.75;
+      if (!overlap) {
+        list.forEach(o => addDot(o.x, o.y, 4.5, series[o.si].color));
+        return;
+      }
+      const top = list[0]; // CMP_ROLES 순서상 딸(빨강)이 맨 위
+      list.slice(1).forEach(o => addDot(o.x, o.y, 7, series[o.si].color));
+      addDot(top.x, top.y, 4.5, series[top.si].color, 'var(--card)');
     });
 
     // x축 날짜 라벨 (최대 6개)
@@ -2373,7 +2509,7 @@ body {
     }
     [...new Set(labelIdx)].forEach(i => {
       const t = document.createElementNS(ns, 'text');
-      t.setAttribute('x', xOf(i)); t.setAttribute('y', H - 8);
+      t.setAttribute('x', xOf(i)); t.setAttribute('y', H - 12);
       t.setAttribute('text-anchor', 'middle');
       t.setAttribute('fill', 'var(--quiet)');
       t.setAttribute('font-size', '10');
@@ -2382,12 +2518,15 @@ body {
     });
 
     svg.setAttribute('aria-label',
-      `딸·아빠 ${cmpMode === 'weight' ? '체중' : cmpMode === 'percent' ? '변화율' : '감량량'} 비교 그래프 — ` +
+      `딸·아빠 ${cmpMode === 'bmi' ? '비만도' : cmpMode === 'percent' ? '변화율' : '감량량'} 비교 그래프 — ` +
       series.map(s => {
         if (!s.latest) return `${s.label} 기록 없음`;
         const dw = Math.round((s.latest.weight - s.base) * 10) / 10;
         const pct = Math.round(((s.latest.weight - s.base) / s.base) * 1000) / 10;
-        if (cmpMode === 'weight') return `${s.label} ${s.latest.weight.toFixed(1)}kg`;
+        if (cmpMode === 'bmi') {
+          const bmi = s.latest.height ? calcBmi(s.latest.height, s.latest.weight) : null;
+          return bmi === null ? `${s.label} BMI 없음` : `${s.label} BMI ${bmi.toFixed(1)}`;
+        }
         if (cmpMode === 'percent') return `${s.label} ${fmtSigned(pct, 1)}%`;
         return `${s.label} ${fmtSigned(dw, 1)}kg`;
       }).join(', '));
@@ -2587,7 +2726,9 @@ body {
     document.getElementById(`food-${slot.id}-check`).addEventListener('click', () => toggleMealEaten(slot.id));
   });
   WORKOUT_TYPES.forEach(t => {
-    document.getElementById(`ex-card-${t.key}`).addEventListener('click', () => toggleWorkout(t.key));
+    document.getElementById(`ex-plus-${t.key}`).addEventListener('click', () => stepWorkout(t.key, WORKOUT_STEP));
+    document.getElementById(`ex-minus-${t.key}`).addEventListener('click', () => stepWorkout(t.key, -WORKOUT_STEP));
+    document.getElementById(`ex-main-${t.key}`).addEventListener('click', () => stepWorkout(t.key, WORKOUT_STEP));
   });
   buildSnackPresets();
 
@@ -2641,7 +2782,7 @@ body {
   });
   document.querySelectorAll('[data-cmp]').forEach(b => {
     b.addEventListener('click', () => {
-      cmpMode = (b.dataset.cmp === 'percent' || b.dataset.cmp === 'weight') ? b.dataset.cmp : 'change';
+      cmpMode = (b.dataset.cmp === 'percent' || b.dataset.cmp === 'bmi') ? b.dataset.cmp : 'change';
       sessionStorage.setItem('wd_cmp_mode', cmpMode);
       buzz(8);
       renderCompareChart();
