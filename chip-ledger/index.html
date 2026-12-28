@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>🪙 칩 장부</title>
+<title>🪙 송이네 키오스크</title>
 <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="칩 장부">
+<meta name="apple-mobile-web-app-title" content="송이네 키오스크">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='27' fill='%2316a34a' stroke='%23fff' stroke-width='6' stroke-dasharray='9 6'/%3E%3Ccircle cx='32' cy='32' r='27' fill='none' stroke='%2315803d' stroke-width='2'/%3E%3Ctext x='32' y='38' font-size='17' font-weight='800' text-anchor='middle' fill='%23fff' font-family='Arial'%3E500%3C/text%3E%3C/svg%3E">
 <style>
@@ -498,6 +498,116 @@ h1, h2, h3, p { margin: 0; }
 .chip-minus:active:not(:disabled) { transform: scale(.9); }
 .chip-minus:disabled { opacity: .28; }
 
+/* 거슬러받을 칩 */
+.change-box {
+  background: var(--fill);
+  border-radius: 16px;
+  padding: 10px 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border: 1.5px solid transparent;
+  transition: background .15s, border-color .15s;
+}
+.change-box.c-ok { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+.change-box.c-more { background: var(--low-bg); border-color: color-mix(in srgb, var(--low) 30%, transparent); }
+.change-box.c-over { background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
+.change-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.change-title { font-size: .88rem; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
+.change-acts { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+.mini-btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: .76rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: transform .08s, opacity .12s;
+}
+.mini-btn:active:not(:disabled) { transform: scale(.94); }
+.mini-btn:disabled { opacity: .35; }
+.mini-btn.accent { background: var(--key); color: var(--on-key); border-color: var(--key); }
+.change-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 2px; justify-items: center; padding-top: 3px; }
+.change-cell { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; width: 100%; }
+.cchip {
+  position: relative;
+  appearance: none;
+  width: 100%;
+  max-width: 52px;
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  border: 3px dashed var(--edge);
+  background:
+    radial-gradient(circle at 34% 28%, rgb(255 255 255 / .22), rgb(255 255 255 / 0) 46%),
+    var(--face);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  box-shadow: 0 0 0 2px var(--ring), 0 4px 9px rgb(15 23 42 / .2);
+  transition: transform .08s ease, box-shadow .12s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cchip:active { transform: scale(.9); }
+.cchip.has { box-shadow: 0 0 0 2px var(--ring), 0 0 0 5px color-mix(in srgb, var(--ring) 32%, transparent), 0 4px 9px rgb(15 23 42 / .2); }
+.cchip-val { position: relative; z-index: 1; font-size: .78rem; font-weight: 800; letter-spacing: -0.03em; }
+.cchip-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--key);
+  color: var(--on-key);
+  border: 2px solid var(--card);
+  font-size: .68rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 5px rgb(0 0 0 / .25);
+  z-index: 2;
+}
+.cchip-badge.pop { animation: bpop .22s ease; }
+.cchip-foot { display: flex; align-items: center; gap: 3px; }
+.cchip-name { font-size: .68rem; font-weight: 800; color: var(--quiet); white-space: nowrap; }
+.cchip-minus {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--quiet);
+  font-size: .95rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform .08s;
+}
+.cchip-minus:active:not(:disabled) { transform: scale(.88); }
+.cchip-minus:disabled { opacity: .28; }
+@media (prefers-color-scheme: dark) {
+  .chip-minus, .cchip-minus { border-color: rgb(255 255 255 / .26); background: rgb(255 255 255 / .07); color: #E8EAEE; }
+}
+.change-status { text-align: center; line-height: 1.25; }
+.change-msg { display: block; font-size: 1.04rem; font-weight: 800; letter-spacing: -0.01em; }
+.change-sub { display: block; font-size: .7rem; font-weight: 700; color: var(--quiet); margin-top: 1px; }
+.change-box.c-ok .change-msg { color: var(--ok); }
+.change-box.c-more .change-msg { color: var(--low); }
+.change-box.c-over .change-msg { color: var(--bad); }
+
 .compare {
   background: var(--fill);
   border-radius: 16px;
@@ -548,6 +658,7 @@ h1, h2, h3, p { margin: 0; }
 .cta.is-short { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--warn) 45%, transparent); }
 .cta:active:not(:disabled) { transform: scale(.98); }
 .cta:disabled { cursor: default; }
+.cta-hint { text-align: center; font-size: .78rem; font-weight: 700; color: var(--quiet); margin-top: -2px; }
 
 /* ── ledger (tab 2) ── */
 #paneLedger { display: flex; flex-direction: column; gap: 12px; }
@@ -615,6 +726,8 @@ h1, h2, h3, p { margin: 0; }
 }
 .tub-name { display: flex; flex-direction: column; font-size: 1rem; font-weight: 800; line-height: 1.15; }
 .tub-name small { font-size: .7rem; color: var(--quiet); font-weight: 700; }
+.tub-name small.tub-sub { font-size: .68rem; }
+.tub-amt.neg, .tub-count b.neg { color: var(--bad); }
 .tub-count { margin-left: auto; font-size: .9rem; color: var(--quiet); font-weight: 700; white-space: nowrap; }
 .tub-count b { font-size: 1.18rem; color: var(--text); font-weight: 800; margin-right: 2px; }
 .tub-amt { width: 96px; text-align: right; font-size: .95rem; font-weight: 800; white-space: nowrap; }
@@ -667,6 +780,9 @@ h1, h2, h3, p { margin: 0; }
   white-space: nowrap;
 }
 .pbadge.none { color: var(--faint); font-weight: 700; padding-left: 8px; }
+.pbadge.chg { background: var(--low-bg); border-color: transparent; color: var(--low); }
+.rec-lab { font-size: .74rem; font-weight: 800; color: var(--quiet); white-space: nowrap; }
+.rec-lab.chg { color: var(--low); }
 .mismatch { font-size: .76rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .mismatch.short { color: var(--bad); background: var(--bad-bg); }
 .mismatch.over { color: var(--low); background: var(--low-bg); }
@@ -816,7 +932,7 @@ h1, h2, h3, p { margin: 0; }
 <body>
 <div class="wrap">
   <header class="topbar">
-    <div class="brand"><span class="brand-ico" aria-hidden="true">🪙</span><h1>칩 장부</h1></div>
+    <div class="brand"><span class="brand-ico" aria-hidden="true">🪙</span><h1>송이네 키오스크</h1></div>
     <nav class="tabs" role="tablist" aria-label="화면">
       <button type="button" class="tab active" id="tabKiosk" role="tab" aria-selected="true" aria-controls="paneKiosk">🧾 키오스크 입력</button>
       <button type="button" class="tab" id="tabLedger" role="tab" aria-selected="false" aria-controls="paneLedger">📒 장부·정산</button>
@@ -868,6 +984,21 @@ h1, h2, h3, p { margin: 0; }
           <div class="cmp-track"><i id="cmpFill"></i></div>
           <div class="cmp-status" id="cmpStatus">살 것을 고르면 칩을 계산할게요</div>
         </div>
+        <div class="change-box" id="changeBox" hidden>
+          <div class="change-head">
+            <span class="change-title">거슬러받을 칩</span>
+            <div class="change-acts">
+              <button type="button" class="mini-btn" id="btnClearChange" disabled>비우기</button>
+              <button type="button" class="mini-btn accent" id="btnAutoChange">자동 추천</button>
+            </div>
+          </div>
+          <div class="change-chips" id="changeGrid"></div>
+          <div class="change-status" id="changeStatus" aria-live="polite">
+            <span class="change-msg" id="changeMsg"></span>
+            <small class="change-sub" id="changeSub"></small>
+          </div>
+        </div>
+        <div class="cta-hint" id="ctaHint" hidden></div>
         <button type="button" class="cta" id="btnRecord" disabled>장부에 기록하기</button>
       </section>
     </div>
@@ -927,8 +1058,8 @@ h1, h2, h3, p { margin: 0; }
 </div>
 
 <div class="modal-backdrop" id="confirmModal" hidden>
-  <div class="modal" role="dialog" aria-modal="true" aria-label="칩 부족 확인">
-    <h3>칩이 부족해요</h3>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="기록 확인">
+    <h3 id="confirmTitle">칩이 부족해요</h3>
     <p id="confirmText"></p>
     <div class="modal-actions">
       <button type="button" class="btn" id="btnCancelShort">취소</button>
@@ -983,7 +1114,7 @@ h1, h2, h3, p { margin: 0; }
     syncState: 'local',   // local | syncing | ok | err
     lastSyncAt: 0
   };
-  var draft = { who: '', minutes: [0, 0, 0, 0], snacks: [], chips: [0, 0, 0, 0, 0] };
+  var draft = { who: '', minutes: [0, 0, 0, 0], snacks: [], chips: [0, 0, 0, 0, 0], change: [0, 0, 0, 0, 0] };
 
   var el = {};
   var D = {};             // kiosk 안에서 동적으로 만든 버튼·표시 참조
@@ -1052,6 +1183,37 @@ h1, h2, h3, p { margin: 0; }
     for (var i = 0; i < CHIP_TYPES.length; i++) t += (Number(chips && chips[i]) || 0) * CHIP_TYPES[i].value;
     return t;
   }
+  function calcChangeSum(arr) { return calcPaid(arr); }
+  function normChangeArr(raw) {
+    var out = [0, 0, 0, 0, 0];
+    if (Array.isArray(raw)) {
+      for (var i = 0; i < 5; i++) out[i] = Math.max(0, Math.min(99, Math.floor(Number(raw[i]) || 0)));
+    } else if (raw && typeof raw === 'object') {
+      for (var k = 0; k < CHIP_TYPES.length; k++) {
+        out[k] = Math.max(0, Math.min(99, Math.floor(Number(raw[CHIP_TYPES[k].value]) || 0)));
+      }
+    }
+    return out;
+  }
+  function changeToMap(arr) {
+    var o = {};
+    for (var i = 0; i < CHIP_TYPES.length; i++) {
+      o[CHIP_TYPES[i].value] = Math.max(0, Math.min(99, Math.floor(Number(arr && arr[i]) || 0)));
+    }
+    return o;
+  }
+  function autoChangeChips(due) {
+    var out = [0, 0, 0, 0, 0];
+    var rem = Math.max(0, Math.round(Number(due) || 0));
+    for (var i = CHIP_TYPES.length - 1; i >= 0 && rem > 0; i--) {
+      var v = CHIP_TYPES[i].value;
+      var n = Math.floor(rem / v);
+      if (n > 99) n = 99;
+      out[i] = n;
+      rem -= n * v;
+    }
+    return out;
+  }
   function itemsSummary(r) {
     var parts = [];
     var ms = (r && r.minutes) || [];
@@ -1080,6 +1242,9 @@ h1, h2, h3, p { margin: 0; }
     var chips = [0, 0, 0, 0, 0];
     var srcC = Array.isArray(r.chips) ? r.chips : [];
     for (var k = 0; k < 5; k++) chips[k] = Math.max(0, Math.min(99, Math.floor(Number(srcC[k]) || 0)));
+    var changeArr = normChangeArr(r.change);
+    var changeMap = changeToMap(changeArr);
+    var changeTaken = calcChangeSum(changeArr);
     var ts = Number(r.ts) || Date.parse(r.updatedAt || '') || Date.now();
     var date = /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) ? String(r.date) : ymd(new Date(ts));
     var who = String(r.who == null ? '' : r.who).slice(0, 20);
@@ -1091,6 +1256,8 @@ h1, h2, h3, p { margin: 0; }
       minutes: minutes,
       snacks: snacks,
       chips: chips,
+      change: changeMap,
+      changeTaken: changeTaken,
       needed: calcNeeded(minutes, snacks),
       paid: calcPaid(chips),
       updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : new Date(ts).toISOString()
@@ -1260,6 +1427,21 @@ h1, h2, h3, p { margin: 0; }
     });
     el.chipGrid.innerHTML = ch;
 
+    var cg = '';
+    CHIP_TYPES.forEach(function (c, i) {
+      cg += '<div class="change-cell">' +
+        '<button type="button" class="cchip chip--' + c.key + '" data-change="' + i + '" aria-label="' + c.name + ' ' + c.value + '칩 거슬러받기 1개">' +
+          '<span class="cchip-val">' + c.value + '</span>' +
+          '<span class="cchip-badge" data-cbadge="' + i + '" hidden>0</span>' +
+        '</button>' +
+        '<div class="cchip-foot">' +
+          '<span class="cchip-name">' + c.name + '</span>' +
+          '<button type="button" class="cchip-minus" data-cminus="' + i + '" aria-label="' + c.name + ' ' + c.value + '칩 거슬러받기 1개 빼기" disabled>−</button>' +
+        '</div>' +
+      '</div>';
+    });
+    el.changeGrid.innerHTML = cg;
+
     D.whoBtns = [].slice.call(el.whoGrid.querySelectorAll('.who-btn'));
     D.rows = [].slice.call(el.itemsList.querySelectorAll('.item-row'));
     D.vals = D.rows.map(function (r) { return r.querySelector('.step-val'); });
@@ -1269,6 +1451,9 @@ h1, h2, h3, p { margin: 0; }
     D.chipBtns = [].slice.call(el.chipGrid.querySelectorAll('.chip'));
     D.badges = [].slice.call(el.chipGrid.querySelectorAll('.chip-badge'));
     D.chipMinus = [].slice.call(el.chipGrid.querySelectorAll('.chip-minus'));
+    D.cchipBtns = [].slice.call(el.changeGrid.querySelectorAll('.cchip'));
+    D.cbadges = [].slice.call(el.changeGrid.querySelectorAll('.cchip-badge'));
+    D.cminus = [].slice.call(el.changeGrid.querySelectorAll('.cchip-minus'));
   }
 
   /* ─────────── kiosk render ─────────── */
@@ -1287,8 +1472,13 @@ h1, h2, h3, p { margin: 0; }
       D.plusBtns[i].disabled = m >= MAX_STEPS * STEP_MIN;
     });
     renderSnacks();
+    renderPay();
+  }
+  function renderPay() {
+    reconcileChange();
     renderChips();
     renderCompare();
+    renderChange();
     renderRecordBtn();
   }
   function renderSnacks() {
@@ -1312,6 +1502,44 @@ h1, h2, h3, p { margin: 0; }
       D.chipBtns[i].setAttribute('aria-label', c.name + ' ' + c.value + '칩 1개 넣기 (지금 ' + n + '개)');
     });
     el.btnClearChips.disabled = total === 0;
+  }
+  // 낸 칩·필요한 칩이 바뀔 때 거슬러받을 칩을 통에 맞게 정리(남은 거스름돈이 없어지거나 줄면 선택을 덜어냄)
+  function reconcileChange() {
+    var needed = calcNeeded(draft.minutes, draft.snacks);
+    var paid = calcPaid(draft.chips);
+    var due = (needed > 0 && paid > needed) ? paid - needed : 0;
+    if (due <= 0) { draft.change = [0, 0, 0, 0, 0]; return; }
+    var sum = calcChangeSum(draft.change);
+    for (var i = 0; i < CHIP_TYPES.length && sum > due; i++) {
+      var v = CHIP_TYPES[i].value;
+      while (draft.change[i] > 0 && sum > due) { draft.change[i]--; sum -= v; }
+    }
+  }
+  function renderChange() {
+    var needed = calcNeeded(draft.minutes, draft.snacks);
+    var paid = calcPaid(draft.chips);
+    var due = (needed > 0 && paid > needed) ? paid - needed : 0;
+    var show = due > 0;
+    el.changeBox.hidden = !show;
+    if (!show) return;
+    var sum = calcChangeSum(draft.change);
+    CHIP_TYPES.forEach(function (c, i) {
+      var n = draft.change[i];
+      D.cchipBtns[i].classList.toggle('has', n > 0);
+      D.cbadges[i].hidden = n === 0;
+      D.cbadges[i].textContent = n;
+      D.cminus[i].disabled = n === 0;
+      D.cchipBtns[i].setAttribute('aria-label', c.name + ' ' + c.value + '칩 거슬러받기 1개 (지금 ' + n + '개)');
+    });
+    el.btnClearChange.disabled = sum === 0;
+    el.changeBox.classList.remove('c-ok', 'c-more', 'c-over');
+    var cls, msg;
+    if (sum === due) { cls = 'c-ok'; msg = '거스름돈 딱 맞아요! ✅'; }
+    else if (sum < due) { cls = 'c-more'; msg = fmt(due - sum) + ' 칩 더 가져가세요'; }
+    else { cls = 'c-over'; msg = fmt(sum - due) + ' 칩 더 골랐어요'; }
+    el.changeBox.classList.add(cls);
+    el.changeMsg.textContent = msg;
+    el.changeSub.textContent = '거슬러받을 칩 ' + fmt(sum) + ' / ' + fmt(due) + ' 칩';
   }
   function renderCompare() {
     var needed = calcNeeded(draft.minutes, draft.snacks);
@@ -1351,9 +1579,21 @@ h1, h2, h3, p { margin: 0; }
     b.setAttribute('aria-label', ready
       ? '장부에 기록하기 — ' + draft.who + ', 필요한 ' + fmt(needed) + '칩, 낸 칩 ' + fmt(paid) + '칩'
       : '장부에 기록하기');
+    var hint = '';
+    if (!draft.who) hint = '1단계에서 이름을 골라 주세요';
+    else if (needed <= 0) hint = '2단계에서 살 것을 골라 주세요';
+    el.ctaHint.textContent = hint;
+    el.ctaHint.hidden = !hint;
   }
   function popBadge(i) {
     var b = D.badges[i];
+    if (!b) return;
+    b.classList.remove('pop');
+    void b.offsetWidth;
+    b.classList.add('pop');
+  }
+  function popChangeBadge(i) {
+    var b = D.cbadges[i];
     if (!b) return;
     b.classList.remove('pop');
     void b.offsetWidth;
@@ -1387,6 +1627,7 @@ h1, h2, h3, p { margin: 0; }
     draft.minutes = [0, 0, 0, 0];
     draft.snacks = [];
     draft.chips = [0, 0, 0, 0, 0];
+    draft.change = [0, 0, 0, 0, 0];
     el.snackInput.value = '';
     snackMessage('');
   }
@@ -1395,10 +1636,25 @@ h1, h2, h3, p { margin: 0; }
     if (!draft.who || needed <= 0) return;
     var paid = calcPaid(draft.chips);
     if (paid < needed) {
+      el.confirmTitle.textContent = '칩이 부족해요';
       el.confirmText.textContent = draft.who + ' · 필요한 칩 ' + fmt(needed) + '칩인데 낸 칩은 ' + fmt(paid) + '칩이라 ' +
         fmt(needed - paid) + '칩이 부족해요. 그래도 기록할까요?';
       el.confirmModal.hidden = false;
       return;
+    }
+    var due = paid - needed;
+    if (due > 0) {
+      var taken = calcChangeSum(draft.change);
+      if (taken !== due) {
+        el.confirmTitle.textContent = taken < due ? '거스름돈을 아직 덜 골랐어요' : '거스름돈보다 많이 골랐어요';
+        el.confirmText.textContent = taken === 0
+          ? draft.who + ' · 거스름돈 ' + fmt(due) + '칩 중 거슬러받을 칩을 아직 안 골랐어요. 그래도 기록할까요?'
+          : taken < due
+            ? draft.who + ' · 거스름돈 ' + fmt(due) + '칩 중 ' + fmt(taken) + '칩만 골랐어요. 그래도 기록할까요?'
+            : draft.who + ' · 거스름돈은 ' + fmt(due) + '칩인데 거슬러받을 칩을 ' + fmt(taken) + '칩이나 골랐어요. 그래도 기록할까요?';
+        el.confirmModal.hidden = false;
+        return;
+      }
     }
     commitRecord();
   }
@@ -1412,6 +1668,7 @@ h1, h2, h3, p { margin: 0; }
       minutes: draft.minutes.slice(),
       snacks: draft.snacks.slice(),
       chips: draft.chips.slice(),
+      change: changeToMap(draft.change),
       updatedAt: new Date(now).toISOString()
     });
     S.records.push(rec);
@@ -1457,23 +1714,32 @@ h1, h2, h3, p { margin: 0; }
     el.dateLabel.textContent = fmtDateLabel(S.date) + (S.date === today ? ' · 오늘' : '');
     el.tubTitle.textContent = (S.date === today ? '오늘의' : fmtDateLabel(S.date)) + ' 칩 통 정산';
 
-    /* 칩 통 정산 (색깔별 개수) */
-    var counts = [0, 0, 0, 0, 0];
-    recs.forEach(function (r) { r.chips.forEach(function (n, i) { counts[i] += n; }); });
+    /* 칩 통 정산 (색깔별 순 개수 = 들어온 칩 − 거슬러 나간 칩) */
+    var inCnt = [0, 0, 0, 0, 0], outCnt = [0, 0, 0, 0, 0];
+    recs.forEach(function (r) {
+      r.chips.forEach(function (n, i) { inCnt[i] += n; });
+      var ch = normChangeArr(r.change);
+      for (var ci = 0; ci < 5; ci++) outCnt[ci] += ch[ci];
+    });
     var totCnt = 0, totAmt = 0, rows = '';
     CHIP_TYPES.forEach(function (c, i) {
-      totCnt += counts[i];
-      totAmt += counts[i] * c.value;
-      rows += '<div class="tub-row' + (counts[i] ? '' : ' zero') + '">' +
+      var net = inCnt[i] - outCnt[i];
+      totCnt += net;
+      totAmt += net * c.value;
+      var cntTxt = net > 0 ? '+' + net : net < 0 ? '−' + (-net) : '0';
+      var amtTxt = net > 0 ? '+' + fmt(net * c.value) : net < 0 ? '−' + fmt(-net * c.value) : '0';
+      rows += '<div class="tub-row' + (net === 0 && inCnt[i] === 0 && outCnt[i] === 0 ? ' zero' : '') + '">' +
         '<span class="mini-chip chip--' + c.key + '"></span>' +
-        '<span class="tub-name">' + c.name + '<small>' + c.value + '칩</small></span>' +
-        '<span class="tub-count"><b>' + counts[i] + '</b>개</span>' +
-        '<span class="tub-amt">' + fmt(counts[i] * c.value) + ' 칩</span>' +
+        '<span class="tub-name">' + c.name + '<small>' + c.value + '칩</small>' +
+          (outCnt[i] > 0 ? '<small class="tub-sub">들어옴 ' + inCnt[i] + ' · 나감 ' + outCnt[i] + '</small>' : '') +
+        '</span>' +
+        '<span class="tub-count"><b' + (net < 0 ? ' class="neg"' : '') + '>' + cntTxt + '</b>개</span>' +
+        '<span class="tub-amt' + (net < 0 ? ' neg' : '') + '">' + amtTxt + ' 칩</span>' +
       '</div>';
     });
     el.tubList.innerHTML = rows;
-    el.tubTotal.textContent = fmt(totAmt) + ' 칩';
-    el.tubTotalCnt.textContent = '총 ' + totCnt + '개';
+    el.tubTotal.textContent = (totAmt < 0 ? '−' + fmt(-totAmt) : fmt(totAmt)) + ' 칩';
+    el.tubTotalCnt.textContent = '총 ' + (totCnt < 0 ? '−' + (-totCnt) : totCnt) + '개';
 
     /* 인원별 합계 */
     var pHtml = '';
@@ -1501,8 +1767,8 @@ h1, h2, h3, p { margin: 0; }
       var warn = '';
       if (mine.length && paid !== need) {
         warn = paid < need
-          ? '<span class="pflag short">냄 ' + fmt(paid) + '칩 · ' + fmt(need - paid) + '칩 부족</span>'
-          : '<span class="pflag over">냄 ' + fmt(paid) + '칩 · 거스름돈 ' + fmt(paid - need) + '칩</span>';
+          ? '<span class="pflag short">냄 ' + fmt(paid) + ' · ' + fmt(need - paid) + '칩 부족</span>'
+          : '<span class="pflag over">냄 ' + fmt(paid) + ' · 거스름 ' + fmt(paid - need) + '</span>';
       }
       pHtml += '<div class="person-row' + (mine.length ? '' : ' zero') + '" data-k="' + ki + '">' +
         '<div class="person-line">' +
@@ -1528,7 +1794,17 @@ h1, h2, h3, p { margin: 0; }
           badges += '<span class="pbadge"><i class="pdot chip--' + c.key + '"></i>' + c.name + '×' + r.chips[i] + '</span>';
         }
       });
-      if (!badges) badges = '<span class="pbadge none">낸 칩 없음</span>';
+      var changeArr = normChangeArr(r.change);
+      var changeBadges = '';
+      CHIP_TYPES.forEach(function (c, i) {
+        if (changeArr[i] > 0) {
+          changeBadges += '<span class="pbadge chg"><i class="pdot chip--' + c.key + '"></i>' + c.name + '×' + changeArr[i] + '</span>';
+        }
+      });
+      var line2 = badges
+        ? '<span class="rec-lab">냄:</span>' + badges
+        : '<span class="pbadge none">낸 칩 없음</span>';
+      if (changeBadges) line2 += '<span class="rec-lab chg">거스름돈:</span>' + changeBadges;
       var diff = '';
       if (r.paid < r.needed) diff = '<span class="mismatch short">' + fmt(r.needed - r.paid) + '칩 부족</span>';
       else if (r.paid > r.needed) diff = '<span class="mismatch over">거스름돈 ' + fmt(r.paid - r.needed) + '칩</span>';
@@ -1541,7 +1817,7 @@ h1, h2, h3, p { margin: 0; }
             '<span class="rec-items">' + esc(itemsSummary(r)) + '</span>' +
             '<span class="rec-amt">' + fmt(r.needed) + '칩</span>' +
           '</div>' +
-          '<div class="rec-line2">' + badges + diff + '</div>' +
+          '<div class="rec-line2">' + line2 + diff + '</div>' +
         '</div>' +
         '<button type="button" class="del-btn" data-del="' + esc(r.id) + '">삭제</button>' +
       '</div>';
@@ -1759,26 +2035,57 @@ h1, h2, h3, p { margin: 0; }
         var i = Number(add.getAttribute('data-chip'));
         if (isNaN(i) || draft.chips[i] >= 99) return;
         draft.chips[i]++;
-        renderChips();
-        renderCompare();
-        renderRecordBtn();
+        renderPay();
         popBadge(i);
         buzz(8);
       } else if (sub && !sub.disabled) {
         var j = Number(sub.getAttribute('data-minus'));
         if (isNaN(j) || draft.chips[j] <= 0) return;
         draft.chips[j]--;
-        renderChips();
-        renderCompare();
-        renderRecordBtn();
+        renderPay();
         buzz(5);
       }
     });
     el.btnClearChips.addEventListener('click', function () {
       draft.chips = [0, 0, 0, 0, 0];
-      renderChips();
-      renderCompare();
+      renderPay();
+      buzz(5);
+    });
+    el.changeGrid.addEventListener('click', function (ev) {
+      var add = closest(ev.target, '.cchip');
+      var sub = closest(ev.target, '.cchip-minus');
+      if (add) {
+        var i = Number(add.getAttribute('data-change'));
+        if (isNaN(i) || draft.change[i] >= 99) return;
+        draft.change[i]++;
+        renderChange();
+        renderRecordBtn();
+        popChangeBadge(i);
+        buzz(6);
+      } else if (sub && !sub.disabled) {
+        var j = Number(sub.getAttribute('data-cminus'));
+        if (isNaN(j) || draft.change[j] <= 0) return;
+        draft.change[j]--;
+        renderChange();
+        renderRecordBtn();
+        buzz(5);
+      }
+    });
+    el.btnClearChange.addEventListener('click', function () {
+      draft.change = [0, 0, 0, 0, 0];
+      renderChange();
       renderRecordBtn();
+      buzz(5);
+    });
+    el.btnAutoChange.addEventListener('click', function () {
+      var needed = calcNeeded(draft.minutes, draft.snacks);
+      var paid = calcPaid(draft.chips);
+      var due = (needed > 0 && paid > needed) ? paid - needed : 0;
+      if (due <= 0) return;
+      draft.change = autoChangeChips(due);
+      renderChange();
+      renderRecordBtn();
+      buzz(8);
     });
     el.btnRecord.addEventListener('click', onRecordClick);
 
@@ -1806,11 +2113,12 @@ h1, h2, h3, p { margin: 0; }
     'tabKiosk', 'tabLedger', 'paneKiosk', 'paneLedger', 'syncChip', 'btnSettings',
     'whoGrid', 'itemsList', 'snackQuick', 'snackInput', 'btnAddSnack', 'snackMsg', 'snackList',
     'needDetail', 'needTotal', 'chipGrid', 'btnClearChips', 'compareBox', 'paidAmt', 'paidCnt',
-    'needAmt', 'cmpFill', 'cmpStatus', 'btnRecord',
+    'needAmt', 'cmpFill', 'cmpStatus', 'changeBox', 'changeGrid', 'changeStatus', 'changeMsg', 'changeSub',
+    'btnClearChange', 'btnAutoChange', 'ctaHint', 'btnRecord',
     'datePrev', 'datePicker', 'dateNext', 'btnToday', 'dateLabel', 'tubTitle', 'tubList', 'tubTotal', 'tubTotalCnt',
     'personList', 'recordsCount', 'recordsList',
     'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
-    'confirmModal', 'confirmText', 'btnCancelShort', 'btnOkShort', 'toast'
+    'confirmModal', 'confirmTitle', 'confirmText', 'btnCancelShort', 'btnOkShort', 'toast'
   ];
   function grabEls() {
     EL_IDS.forEach(function (id) { el[id] = $(id); });
