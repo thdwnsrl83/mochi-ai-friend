@@ -828,6 +828,8 @@ h1, h2, h3, p { margin: 0; }
   background: var(--card);
   width: 100%;
   max-width: 520px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   border-radius: 22px 22px 0 0;
   padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
   display: flex;
@@ -872,6 +874,110 @@ h1, h2, h3, p { margin: 0; }
 .ping-result { font-size: 12.5px; font-weight: 600; min-height: 18px; color: var(--quiet); word-break: break-all; }
 .ping-result.ok { color: var(--ok); }
 .ping-result.err { color: var(--bad); }
+
+/* ── PIN keypad modal ── */
+#pinModal { z-index: 60; }
+.pin-modal { max-width: 380px; gap: 10px; }
+.pin-head { display: flex; align-items: center; gap: 9px; min-height: 28px; }
+.pin-who-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--kc, var(--faint));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--kc, var(--faint)) 20%, transparent);
+  flex-shrink: 0;
+}
+.pin-who-dot.parent { background: var(--quiet); box-shadow: 0 0 0 4px color-mix(in srgb, var(--quiet) 20%, transparent); }
+.pin-head h3 { font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
+.pin-dots { display: flex; justify-content: center; gap: 18px; padding: 8px 0 4px; }
+.pin-dots.pin-parent { --kc: var(--key); }
+.pin-slot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: 2.5px solid var(--faint);
+  background: transparent;
+  transition: background .1s, border-color .1s, transform .1s;
+}
+.pin-slot.on { background: var(--kc, var(--key)); border-color: var(--kc, var(--key)); transform: scale(1.1); }
+.pin-dots.err .pin-slot { border-color: var(--bad); }
+.pin-dots.err .pin-slot.on { background: var(--bad); border-color: var(--bad); }
+.pin-dots.shake { animation: pinshake .38s ease; }
+@keyframes pinshake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-9px); }
+  36% { transform: translateX(9px); }
+  54% { transform: translateX(-6px); }
+  72% { transform: translateX(4px); }
+  88% { transform: translateX(-2px); }
+}
+.pin-msg { min-height: 20px; text-align: center; font-size: .88rem; font-weight: 800; color: var(--quiet); }
+.pin-msg.err { color: var(--bad); }
+.pin-msg.none { visibility: hidden; }
+.pin-pad { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pin-key {
+  appearance: none;
+  border: 0;
+  border-radius: 16px;
+  background: var(--fill);
+  color: var(--text);
+  min-height: 60px;
+  padding: 0;
+  font-size: 1.55rem;
+  font-weight: 800;
+  line-height: 1;
+  transition: transform .08s, background .1s;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pin-key:active { transform: scale(.94); background: var(--fill-2); }
+.pin-key-fn { font-size: 1.35rem; color: var(--quiet); }
+.pin-key-cancel { font-size: 1.02rem; color: var(--bad); }
+
+/* ⚙ 설정 안 비밀번호 변경(접힘) */
+.pin-sec { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pin-sec-toggle {
+  appearance: none;
+  border: 0;
+  background: var(--fill);
+  color: var(--text);
+  border-radius: 12px;
+  min-height: 42px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: .88rem;
+  font-weight: 800;
+  text-align: left;
+}
+.pin-sec-toggle:active { transform: scale(.98); }
+.pin-sec-sub { font-size: .74rem; font-weight: 700; color: var(--quiet); white-space: nowrap; }
+.pin-sec-body { display: flex; flex-direction: column; gap: 6px; }
+.pin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--fill);
+  border-radius: 12px;
+  padding: 5px 7px 5px 11px;
+  min-height: 44px;
+}
+.pin-row-name { font-size: .92rem; font-weight: 800; white-space: nowrap; }
+.pin-row-state {
+  margin-left: auto;
+  font-size: .7rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--fill-2);
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.pin-row-state.changed { color: var(--ok); background: var(--ok-bg); }
+.pin-row .mini-btn { height: 34px; padding: 0 12px; }
 
 /* ── toast ── */
 .toast {
@@ -1054,6 +1160,13 @@ h1, h2, h3, p { margin: 0; }
     <div class="modal-actions">
       <button type="button" class="btn" id="btnCloseSettings">닫기</button>
     </div>
+    <div class="pin-sec">
+      <button type="button" class="pin-sec-toggle" id="btnPinToggle" aria-expanded="false" aria-controls="pinSecBody">
+        <span>🔒 비밀번호 변경</span>
+        <span class="pin-sec-sub" id="pinSecArrow">부모님 확인</span>
+      </button>
+      <div class="pin-sec-body" id="pinSecBody" hidden></div>
+    </div>
   </div>
 </div>
 
@@ -1064,6 +1177,33 @@ h1, h2, h3, p { margin: 0; }
     <div class="modal-actions">
       <button type="button" class="btn" id="btnCancelShort">취소</button>
       <button type="button" class="btn primary" id="btnOkShort">기록하기</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="pinModal" hidden>
+  <div class="modal pin-modal" role="dialog" aria-modal="true" aria-label="비밀번호 입력">
+    <div class="pin-head">
+      <span class="pin-who-dot" id="pinWhoDot" data-k="0" hidden></span>
+      <h3 id="pinTitle">비밀번호 입력</h3>
+    </div>
+    <div class="pin-dots" id="pinDots" aria-label="비밀번호 4자리 입력 상태">
+      <span class="pin-slot"></span><span class="pin-slot"></span><span class="pin-slot"></span><span class="pin-slot"></span>
+    </div>
+    <div class="pin-msg none" id="pinMsg" aria-live="polite"></div>
+    <div class="pin-pad" id="pinPad">
+      <button type="button" class="pin-key" data-pin="1">1</button>
+      <button type="button" class="pin-key" data-pin="2">2</button>
+      <button type="button" class="pin-key" data-pin="3">3</button>
+      <button type="button" class="pin-key" data-pin="4">4</button>
+      <button type="button" class="pin-key" data-pin="5">5</button>
+      <button type="button" class="pin-key" data-pin="6">6</button>
+      <button type="button" class="pin-key" data-pin="7">7</button>
+      <button type="button" class="pin-key" data-pin="8">8</button>
+      <button type="button" class="pin-key" data-pin="9">9</button>
+      <button type="button" class="pin-key pin-key-fn" data-pin="del" aria-label="지우기">←</button>
+      <button type="button" class="pin-key" data-pin="0">0</button>
+      <button type="button" class="pin-key pin-key-cancel" data-pin="cancel">취소</button>
     </div>
   </div>
 </div>
@@ -1102,12 +1242,18 @@ h1, h2, h3, p { margin: 0; }
   var LS_RECORDS = 'chip_ledger_records_v1';
   var LS_DELETED = 'chip_ledger_deleted_v1';
   var LS_API = 'chip_sync_url';
+  var LS_PINS = 'chip_ledger_pins_v1';
+  var DEFAULT_PINS = { '이산': '1111', '이서': '2222', '이설': '3333', '이수': '4444', '이솔': '5555' };
+  var DEFAULT_MASTER = '0000';
+  var PARENT_NAME = '부모님';
   var PULL_EVERY = 20000;
 
   var S = {
     records: [],
     deleted: {},
     api: '',
+    pins: {},
+    master: DEFAULT_MASTER,
     date: '',
     dateTouched: false,
     tab: 'kiosk',
@@ -1123,6 +1269,7 @@ h1, h2, h3, p { margin: 0; }
   var pendingDel = { id: null, btn: null, timer: 0 };
   var toastTimer = 0;
   var knownToday = '';
+  var P = { mode: '', who: '', target: '', step: 1, first: '', buf: '', error: '', onOk: null };
 
   /* ─────────── tiny helpers ─────────── */
   function $(id) { return document.getElementById(id); }
@@ -1294,6 +1441,39 @@ h1, h2, h3, p { margin: 0; }
     Object.keys(S.deleted).forEach(function (k) {
       if (!(Number(S.deleted[k]) >= cutoff)) delete S.deleted[k];
     });
+  }
+
+  /* ─────────── PIN (기록 비밀번호, localStorage 저장) ─────────── */
+  function validPin(v) { return typeof v === 'string' && /^\d{4}$/.test(v); }
+  function loadLocalPins() {
+    var pins = {};
+    KIDS.forEach(function (n) { pins[n] = DEFAULT_PINS[n]; });
+    var master = DEFAULT_MASTER;
+    try {
+      var raw = JSON.parse(localStorage.getItem(LS_PINS) || 'null');
+      if (raw && typeof raw === 'object') {
+        var src = (raw.pins && typeof raw.pins === 'object') ? raw.pins : {};
+        KIDS.forEach(function (n) { if (validPin(src[n])) pins[n] = src[n]; });
+        if (validPin(raw.master)) master = raw.master;
+      }
+    } catch (e) {}
+    S.pins = pins;
+    S.master = master;
+  }
+  function savePins() {
+    try {
+      localStorage.setItem(LS_PINS, JSON.stringify({ pins: S.pins, master: S.master }));
+      return true;
+    } catch (e) { return false; }
+  }
+  function pinMatches(who, input) {
+    if (!validPin(input)) return false;
+    if (input === S.master) return true;   // 부모님 마스터 비밀번호
+    return !!(who && KIDS.indexOf(who) >= 0 && S.pins[who] && input === S.pins[who]);
+  }
+  function pinIsDefault(name) {
+    if (name === PARENT_NAME) return S.master === DEFAULT_MASTER;
+    return S.pins[name] === DEFAULT_PINS[name];
   }
 
   /* ─────────── sync (선택: ?api= 구글 시트 웹앱) ─────────── */
@@ -1656,7 +1836,16 @@ h1, h2, h3, p { margin: 0; }
         return;
       }
     }
-    commitRecord();
+    openPinForRecord();
+  }
+  function openPinForRecord() {
+    var who = draft.who;
+    if (!who) return;
+    openPinModal({
+      mode: 'verify',
+      who: who,
+      onOk: function () { commitRecord(); }
+    });
   }
   function commitRecord() {
     var now = Date.now();
@@ -1685,6 +1874,173 @@ h1, h2, h3, p { margin: 0; }
     renderLedger();
     showToast(who + ' · ' + fmt(need) + '칩 기록 완료! 🎉');
     buzz(20);
+  }
+
+  /* ─────────── PIN keypad modal ─────────── */
+  function pinHintText() {
+    if (P.mode === 'set') return P.step === 1 ? '새로 쓸 숫자 4자리를 눌러 주세요' : '확인을 위해 한 번 더 눌러 주세요';
+    return '';
+  }
+  function renderPin(shake) {
+    var title = '';
+    var showDot = false;
+    var k = 0;
+    if (P.mode === 'verify') {
+      title = P.who + ' 비밀번호 입력';
+      showDot = true;
+      k = Math.max(0, KIDS.indexOf(P.who));
+    } else if (P.mode === 'master') {
+      title = PARENT_NAME + ' 비밀번호';
+    } else if (P.mode === 'set') {
+      showDot = P.target !== PARENT_NAME;
+      k = Math.max(0, KIDS.indexOf(P.target));
+      title = P.target + (P.step === 1 ? ' 새 비밀번호' : ' 한 번 더 입력');
+    }
+    el.pinTitle.textContent = title;
+    el.pinWhoDot.hidden = !showDot;
+    if (showDot) el.pinWhoDot.setAttribute('data-k', String(k));
+    el.pinDots.classList.toggle('pin-parent', !showDot);
+    if (showDot) el.pinDots.setAttribute('data-k', String(k));
+    for (var i = 0; i < D.pinSlots.length; i++) {
+      D.pinSlots[i].classList.toggle('on', i < P.buf.length);
+    }
+    el.pinDots.classList.toggle('err', !!P.error);
+    var hint = pinHintText();
+    el.pinMsg.textContent = P.error || hint;
+    el.pinMsg.className = 'pin-msg' + (P.error ? ' err' : (hint ? '' : ' none'));
+    if (shake) {
+      el.pinDots.classList.remove('shake');
+      void el.pinDots.offsetWidth;
+      el.pinDots.classList.add('shake');
+    }
+  }
+  function openPinModal(opts) {
+    P.mode = opts.mode || 'verify';
+    P.who = opts.who || '';
+    P.target = opts.target || '';
+    P.onOk = opts.onOk || null;
+    P.step = 1;
+    P.first = '';
+    P.buf = '';
+    P.error = '';
+    el.pinDots.classList.remove('err', 'shake');
+    renderPin(false);
+    el.pinModal.hidden = false;
+  }
+  function closePinModal() {
+    el.pinModal.hidden = true;
+    el.pinDots.classList.remove('err', 'shake');
+    P.mode = '';
+    P.who = '';
+    P.target = '';
+    P.onOk = null;
+    P.step = 1;
+    P.first = '';
+    P.buf = '';
+    P.error = '';
+  }
+  function pinFail(msg) {
+    P.buf = '';
+    P.error = msg;
+    renderPin(true);
+    buzz(35);
+  }
+  function pinPress(d) {
+    if (el.pinModal.hidden || P.buf.length >= 4) return;
+    P.error = '';
+    P.buf += d;
+    renderPin(false);
+    buzz(5);
+    if (P.buf.length === 4) pinSubmit(P.buf);
+  }
+  function pinBackspace() {
+    if (el.pinModal.hidden) return;
+    if (P.buf.length) P.buf = P.buf.slice(0, -1);
+    if (P.error) P.error = '';
+    renderPin(false);
+    buzz(4);
+  }
+  function pinSubmit(code) {
+    if (P.mode === 'verify') {
+      if (pinMatches(P.who, code)) {
+        var cb = P.onOk;
+        closePinModal();
+        if (cb) cb();
+      } else {
+        pinFail('비밀번호가 맞지 않아요');
+      }
+      return;
+    }
+    if (P.mode === 'master') {
+      if (code === S.master) {
+        var cb2 = P.onOk;
+        closePinModal();
+        if (cb2) cb2();
+      } else {
+        pinFail('비밀번호가 맞지 않아요');
+      }
+      return;
+    }
+    if (P.mode === 'set') {
+      if (P.step === 1) {
+        P.first = code;
+        P.step = 2;
+        P.buf = '';
+        P.error = '';
+        renderPin(false);
+        return;
+      }
+      if (code === P.first) {
+        var target = P.target;
+        if (target === PARENT_NAME) S.master = code;
+        else if (KIDS.indexOf(target) >= 0) S.pins[target] = code;
+        savePins();
+        closePinModal();
+        refreshPinStates();
+        showToast(target + ' 비밀번호를 바꿨어요');
+        buzz(20);
+      } else {
+        P.step = 1;
+        P.first = '';
+        P.buf = '';
+        P.error = '비밀번호가 서로 달라요. 처음부터 다시 눌러 주세요';
+        renderPin(true);
+        buzz(35);
+      }
+    }
+  }
+
+  /* ⚙ 설정 안 비밀번호 변경 섹션 */
+  function refreshPinStates() {
+    if (!el.pinSecBody) return;
+    KIDS.concat([PARENT_NAME]).forEach(function (n) {
+      var b = el.pinSecBody.querySelector('[data-pin-state="' + n + '"]');
+      if (!b) return;
+      var def = pinIsDefault(n);
+      b.textContent = def ? '기본값' : '변경됨';
+      b.classList.toggle('changed', !def);
+    });
+  }
+  function buildPinRows() {
+    var h = '';
+    KIDS.concat([PARENT_NAME]).forEach(function (n) {
+      var ki = KIDS.indexOf(n);
+      h += '<div class="pin-row">' +
+        (ki >= 0 ? '<span class="pin-who-dot" data-k="' + ki + '"></span>'
+                 : '<span class="pin-who-dot parent"></span>') +
+        '<span class="pin-row-name">' + n + '</span>' +
+        '<span class="pin-row-state" data-pin-state="' + n + '"></span>' +
+        '<button type="button" class="mini-btn" data-pin-change="' + n + '">변경</button>' +
+      '</div>';
+    });
+    el.pinSecBody.innerHTML = h;
+    refreshPinStates();
+  }
+  function setPinSecOpen(open) {
+    el.pinSecBody.hidden = !open;
+    el.btnPinToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    el.pinSecArrow.textContent = open ? '접기' : '부모님 확인';
+    if (open) refreshPinStates();
   }
 
   /* ─────────── ledger render ─────────── */
@@ -1898,9 +2254,10 @@ h1, h2, h3, p { margin: 0; }
   function openSettings() {
     el.inpApi.value = S.api || '';
     setPingResult(S.api ? '연결된 주소가 저장돼 있어요.' : '지금은 로컬 모드예요. 이 태블릿에만 저장돼요.', '');
+    setPinSecOpen(false);
     el.settingsModal.hidden = false;
   }
-  function closeSettings() { el.settingsModal.hidden = true; }
+  function closeSettings() { el.settingsModal.hidden = true; setPinSecOpen(false); }
   function legacyCopy(text) {
     try {
       var ta = document.createElement('textarea');
@@ -1942,11 +2299,39 @@ h1, h2, h3, p { margin: 0; }
     el.settingsModal.addEventListener('click', function (ev) { if (ev.target === el.settingsModal) closeSettings(); });
     el.confirmModal.addEventListener('click', function (ev) { if (ev.target === el.confirmModal) el.confirmModal.hidden = true; });
     el.btnCancelShort.addEventListener('click', function () { el.confirmModal.hidden = true; });
-    el.btnOkShort.addEventListener('click', function () { el.confirmModal.hidden = true; commitRecord(); });
+    el.btnOkShort.addEventListener('click', function () { el.confirmModal.hidden = true; openPinForRecord(); });
+    el.pinModal.addEventListener('click', function (ev) { if (ev.target === el.pinModal) closePinModal(); });
+    el.pinPad.addEventListener('click', function (ev) {
+      var b = closest(ev.target, '[data-pin]');
+      if (!b) return;
+      var v = b.getAttribute('data-pin');
+      if (v === 'del') pinBackspace();
+      else if (v === 'cancel') closePinModal();
+      else if (/^[0-9]$/.test(v)) pinPress(v);
+    });
+    el.btnPinToggle.addEventListener('click', function () {
+      if (!el.pinSecBody.hidden) { setPinSecOpen(false); return; }
+      openPinModal({ mode: 'master', onOk: function () { setPinSecOpen(true); } });
+      buzz(6);
+    });
+    el.pinSecBody.addEventListener('click', function (ev) {
+      var b = closest(ev.target, '[data-pin-change]');
+      if (!b) return;
+      var target = b.getAttribute('data-pin-change');
+      if (target !== PARENT_NAME && KIDS.indexOf(target) < 0) return;
+      openPinModal({ mode: 'set', target: target });
+      buzz(6);
+    });
     document.addEventListener('keydown', function (ev) {
+      if (!el.pinModal.hidden) {
+        if (ev.key === 'Escape') { closePinModal(); return; }
+        if (ev.key === 'Backspace') { ev.preventDefault(); pinBackspace(); return; }
+        if (/^[0-9]$/.test(ev.key)) { ev.preventDefault(); pinPress(ev.key); return; }
+        return;
+      }
       if (ev.key === 'Escape') {
+        if (!el.confirmModal.hidden) { el.confirmModal.hidden = true; return; }
         if (!el.settingsModal.hidden) closeSettings();
-        if (!el.confirmModal.hidden) el.confirmModal.hidden = true;
       }
     });
 
@@ -2118,10 +2503,16 @@ h1, h2, h3, p { margin: 0; }
     'datePrev', 'datePicker', 'dateNext', 'btnToday', 'dateLabel', 'tubTitle', 'tubList', 'tubTotal', 'tubTotalCnt',
     'personList', 'recordsCount', 'recordsList',
     'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
-    'confirmModal', 'confirmTitle', 'confirmText', 'btnCancelShort', 'btnOkShort', 'toast'
+    'confirmModal', 'confirmTitle', 'confirmText', 'btnCancelShort', 'btnOkShort',
+    'pinModal', 'pinTitle', 'pinWhoDot', 'pinDots', 'pinMsg', 'pinPad',
+    'btnPinToggle', 'pinSecArrow', 'pinSecBody', 'toast'
   ];
   function grabEls() {
     EL_IDS.forEach(function (id) { el[id] = $(id); });
+  }
+  function buildPinUi() {
+    D.pinSlots = [].slice.call(el.pinDots.querySelectorAll('.pin-slot'));
+    buildPinRows();
   }
   function renderAll() {
     renderKiosk();
@@ -2132,6 +2523,8 @@ h1, h2, h3, p { margin: 0; }
     grabEls();
     buildKiosk();
     loadLocal();
+    loadLocalPins();
+    buildPinUi();
     knownToday = todayStr();
     S.date = knownToday;
     S.dateTouched = false;
