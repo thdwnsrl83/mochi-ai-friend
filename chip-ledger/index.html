@@ -96,7 +96,25 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; max-width: 100%; }
+/* 모바일 가로 잘림 방지: 모든 flex/grid 자식이 부모 폭 안에서 줄어들 수 있게 */
+.wrap, .topbar, .tabs, .top-actions, .wz-steps, .stage, .stage-top, .stage-title-row, .step-head, .who-head, .who-title, .who-grid, .who-btn,
+.what-grid, .items, .item-row, .item-txt, .stepper, .snack-box, .snack-head, .snack-tools, .snack-price, .price-row, .price-prev, .snack-list,
+.need-strip, .need-lab, .chip-grid, .chip-cell, .chip-foot, .change-box, .change-head, .change-acts, .change-chips, .change-cell, .cchip-foot,
+.compare, .cmp-nums, .cmp-side, .stage-foot, .done-wrap, .done-card, .done-acts,
+.card, .sec-head, .date-bar, .ledger-top, .tub-row, .person-line, .person-row, .ratio-legend, .rec-row, .rec-main, .rec-line1, .rec-line2,
+.modal, .modal-actions, .pin-head, .pin-dots, .pin-pad, .pin-row, .scan-head, .menu-head, .scan-manual, .reg-barcode-row, .reg-search, .reg-field, .reg-calc,
+.menu-bar, .menu-form, .mf-row, .menu-row, .menu-info, .menu-acts, .scan-hit, .scan-lock, .menu-lock, .hit-acts,
+.topbar > *, .wz-steps > *, .stage > *, .stage-top > *, .stage-title-row > *, .step-head > *, .who-grid > *, .what-grid > *, .items > *, .item-row > *,
+.snack-box > *, .snack-head > *, .snack-tools > *, .price-row > *, .snack-list > *, .stage-foot > *, .need-strip > *, .need-lab > *, .compare > *,
+.cmp-nums > *, .chip-grid > *, .change-box > *, .change-head > *, .change-acts > *, .change-chips > *, .card > *, .sec-head > *, .date-bar > *, .ledger-top > *,
+.tub-row > *, .person-row > *, .person-line > *, .rec-row > *, .rec-main > *, .rec-line1 > *, .rec-line2 > *, .modal > *, .modal-actions > *, .pin-head > *,
+.pin-dots > *, .pin-pad > *, .pin-row > *, .scan-head > *, .menu-head > *, .scan-manual > *, .reg-barcode-row > *, .reg-search > *, .reg-calc > *, .menu-bar > *,
+.menu-form > *, .mf-row > *, .menu-row > *, .menu-info > *, .menu-acts > *, .scan-hit > *, .scan-lock > *, .hit-acts > *, .done-acts > * {
+  min-width: 0;
+  max-width: 100%;
+}
+input, select, textarea { width: 100%; min-width: 0; max-width: 100%; }
 [hidden] { display: none !important; }
 body {
   background: var(--ground);
@@ -193,7 +211,6 @@ h1, h2, h3, p { margin: 0; }
 .sec-meta { font-size: 12px; color: var(--quiet); white-space: nowrap; }
 
 /* ── kiosk wizard (tab 1) ── */
-#paneKiosk { overflow-x: clip; }
 .wz-steps {
   display: flex;
   align-items: center;
@@ -473,37 +490,6 @@ h1, h2, h3, p { margin: 0; }
 .snack-box { background: var(--fill); border-radius: 18px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .snack-head { display: flex; align-items: center; gap: 8px; }
 .snack-head .item-ico { font-size: 1.7rem; }
-.snack-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.qp {
-  appearance: none;
-  border: 1px solid var(--line);
-  background: var(--card);
-  border-radius: 12px;
-  height: 44px;
-  font-size: 1rem;
-  font-weight: 800;
-  color: var(--text);
-  padding: 0;
-  transition: transform .08s, background .1s, color .1s;
-}
-.qp:active { transform: scale(.94); background: var(--key); color: var(--on-key); }
-.snack-custom { display: flex; gap: 6px; }
-.snack-custom input {
-  flex: 1;
-  min-width: 0;
-  height: 46px;
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
-  padding: 0 12px;
-  font-size: 1rem;
-  font-weight: 700;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.snack-custom input::-webkit-outer-spin-button,
-.snack-custom input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.snack-custom input::placeholder { color: var(--faint); font-weight: 600; }
 .add-btn {
   appearance: none;
   border: 0;
@@ -1206,7 +1192,7 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* ── 간식 스캔 · 메뉴판 (STEP 2 보조도구) ── */
-.snack-tools { display: grid; grid-template-columns: 1.08fr .92fr; gap: 6px; }
+.snack-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .tool-btn {
   appearance: none;
   border: 1.5px solid var(--line);
@@ -1222,6 +1208,7 @@ h1, h2, h3, p { margin: 0; }
   justify-content: center;
   gap: 4px;
   white-space: nowrap;
+  min-width: 0;
   transition: transform .08s, background .1s;
 }
 .tool-btn:active { transform: scale(.96); background: var(--fill-2); }
@@ -1320,10 +1307,24 @@ h1, h2, h3, p { margin: 0; }
   animation: hitPop .18s ease;
 }
 @keyframes hitPop { from { transform: scale(.96); opacity: .4; } to { transform: none; opacity: 1; } }
-.hit-name { font-size: 1.2rem; font-weight: 800; }
-.hit-meta { font-size: .95rem; font-weight: 700; color: var(--quiet); margin-top: 2px; }
-.hit-meta b { color: var(--ok); font-size: 1.08rem; }
-.hit-tip { font-size: .82rem; font-weight: 800; color: var(--ok); margin-top: 4px; }
+.hit-ico { font-size: 2.3rem; line-height: 1; }
+.hit-name { font-size: 1.4rem; font-weight: 800; margin-top: 2px; }
+.hit-price { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 2px 8px; margin-top: 6px; }
+.hit-retail { font-size: .95rem; font-weight: 700; color: var(--quiet); }
+.hit-arrow { color: var(--quiet); font-weight: 800; }
+.hit-chips { font-size: 2.1rem; font-weight: 800; color: var(--ok); line-height: 1.1; letter-spacing: -0.01em; }
+.hit-acts { display: flex; gap: 8px; margin-top: 12px; }
+.hit-acts .btn { min-height: 50px; font-size: 1rem; font-weight: 800; }
+
+/* 부모님 잠금 안내 (새 간식 등록 · 메뉴판 관리) */
+.scan-lock { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; background: var(--warn-bg); border: 1.5px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: 16px; padding: 16px 14px 14px; }
+.scan-lock .lock-ico { font-size: 2rem; line-height: 1; }
+.lock-title { font-size: 1.12rem; font-weight: 800; color: var(--text); }
+.lock-sub { font-size: .95rem; font-weight: 800; color: var(--warn); }
+.lock-barcode { font-size: .8rem; font-weight: 700; color: var(--quiet); letter-spacing: .02em; }
+.scan-lock .btn { flex: 0 0 auto; width: 100%; max-width: 260px; min-height: 48px; margin-top: 6px; font-size: .98rem; font-weight: 800; }
+.menu-lock { display: flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 800; color: var(--quiet); background: var(--fill); border-radius: 10px; padding: 7px 10px; line-height: 1.35; }
+.menu-lock.unlocked { color: var(--ok); background: var(--ok-bg); }
 .scan-manual { display: flex; gap: 6px; }
 .modal .scan-manual input[type="text"] {
   flex: 1;
@@ -1343,7 +1344,7 @@ h1, h2, h3, p { margin: 0; }
 .reg-barcode-row { display: flex; align-items: center; gap: 8px; }
 .reg-lab { font-size: .8rem; font-weight: 800; color: var(--quiet); white-space: nowrap; }
 #regBarcode { background: var(--fill-2); font-weight: 800; letter-spacing: .03em; }
-.reg-search { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.reg-search { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .reg-link {
   display: inline-flex;
   align-items: center;
@@ -1398,7 +1399,7 @@ h1, h2, h3, p { margin: 0; }
 .menu-bar .btn { flex: 0 0 auto; padding: 0 12px; font-size: .86rem; min-height: 46px; }
 .menu-form { background: var(--fill); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .menu-form-title { font-size: .84rem; font-weight: 800; color: var(--quiet); }
-.mf-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mf-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .menu-list { display: flex; flex-direction: column; gap: 8px; }
 .menu-row { display: flex; align-items: center; gap: 8px; background: var(--fill); border-radius: 14px; padding: 9px 9px 9px 12px; }
 .menu-info { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
@@ -1444,10 +1445,10 @@ h1, h2, h3, p { margin: 0; }
   .need-lab small { max-width: 190px; }
 }
 @media (max-width: 860px) {
-  .what-grid { grid-template-columns: 1fr; }
+  .what-grid { grid-template-columns: minmax(0, 1fr); }
   .items { flex: initial; }
   .item-row { min-height: 62px; }
-  .ledger-top { grid-template-columns: 1fr; }
+  .ledger-top { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   body { padding-left: 10px; padding-right: 10px; }
@@ -1464,7 +1465,7 @@ h1, h2, h3, p { margin: 0; }
   .step-head h2 { font-size: 1.12rem; }
   .step-head .step-num { width: 24px; height: 24px; font-size: .78rem; }
   .who-title .step-num { width: 28px; height: 28px; font-size: .86rem; }
-  .who-grid { grid-template-columns: 1fr; gap: 8px; }
+  .who-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .who-btn { flex-direction: row; justify-content: flex-start; padding: 0 18px 0 12px; gap: 14px; min-height: 64px; font-size: 1.5rem; border-radius: 20px; }
   .who-ava { width: 44px; font-size: 1.2rem; }
   .who-check { margin-left: auto; }
@@ -1476,8 +1477,7 @@ h1, h2, h3, p { margin: 0; }
   .step-val { min-width: 56px; font-size: 1.1rem; }
   .item-name { font-size: 1.02rem; }
   .item-ico { font-size: 1.55rem; width: 28px; }
-  .qp { height: 42px; font-size: .95rem; }
-  .snack-custom input, .add-btn { height: 44px; }
+  .add-btn { height: 44px; }
   .need-val { font-size: 1.45rem; }
   .chip-grid { gap: 12px 2px; padding: 2px 0 0; }
   .chip { border-width: 4px; }
@@ -1508,6 +1508,32 @@ h1, h2, h3, p { margin: 0; }
   .date-label { width: 100%; margin-left: 0; text-align: right; font-size: .9rem; }
   .rec-time { width: 40px; font-size: .86rem; }
   .del-btn { padding: 0 9px; }
+}
+@media (max-width: 520px) {
+  .stage { padding: 10px 10px; gap: 9px; }
+  .stage-top { gap: 6px; }
+  .item-row { gap: 6px; padding: 7px 7px 7px 10px; }
+  .item-ico { width: 24px; font-size: 1.35rem; }
+  .item-name { font-size: .98rem; overflow: hidden; text-overflow: ellipsis; }
+  .item-unit { font-size: .74rem; overflow: hidden; text-overflow: ellipsis; }
+  .stepper { gap: 4px; }
+  .step-btn { width: 42px; height: 42px; font-size: 1.45rem; }
+  .step-val { min-width: 46px; font-size: 1.02rem; }
+  .snack-box { padding: 9px 9px 10px; }
+  .tool-btn { height: 40px; font-size: .86rem; padding: 0 4px; }
+  .price-row { gap: 4px; }
+  .price-tag { font-size: .68rem; padding: 3px 5px; }
+  .price-row input { font-size: .92rem; padding: 0 3px; }
+  .price-row input::placeholder { font-size: .8rem; }
+  .price-row .add-btn { height: 38px; padding: 0 12px; font-size: .88rem; }
+  .price-prev { font-size: .76rem; }
+  .cmp-side b { font-size: 1.2rem; }
+  .need-val { font-size: 1.3rem; }
+  .mf-row { grid-template-columns: minmax(0, 1fr); }
+  .reg-calc { gap: 4px; padding: 4px 6px; }
+  .reg-calc-lab { font-size: .76rem; }
+  .reg-calc b { font-size: .92rem; }
+  .hit-chips { font-size: 1.7rem; }
 }
 </style>
 </head>
@@ -1552,11 +1578,6 @@ h1, h2, h3, p { margin: 0; }
           <div class="snack-tools">
             <button type="button" class="tool-btn scan" id="btnScan">📷 바코드 스캔</button>
             <button type="button" class="tool-btn" id="btnMenu" aria-label="우리집 간식 메뉴판 열기">메뉴판 (<span id="menuCount">0</span>)</button>
-          </div>
-          <div class="snack-quick" id="snackQuick"></div>
-          <div class="snack-custom">
-            <input type="number" id="snackInput" inputmode="numeric" min="100" max="3000" step="100" placeholder="직접 입력 (100~3000)" aria-label="간식 금액 직접 입력" autocomplete="off">
-            <button type="button" class="add-btn" id="btnAddSnack">담기</button>
           </div>
           <div class="snack-price">
             <div class="price-row">
@@ -1738,7 +1759,14 @@ h1, h2, h3, p { margin: 0; }
       </div>
       <div class="scan-status" id="scanStatus" aria-live="polite">카메라를 켜는 중…</div>
       <div class="scan-hit" id="scanHit" hidden></div>
-      <div class="scan-manual">
+      <div class="scan-lock" id="scanLock" hidden>
+        <div class="lock-ico" aria-hidden="true">🔒</div>
+        <div class="lock-title">등록되지 않은 간식이에요</div>
+        <div class="lock-sub">부모님께 등록을 부탁해 주세요!</div>
+        <div class="lock-barcode" id="scanLockCode"></div>
+        <button type="button" class="btn primary" id="btnScanUnlock">🔒 부모님 인증 후 등록</button>
+      </div>
+      <div class="scan-manual" id="scanManual">
         <input type="text" id="scanCode" inputmode="numeric" placeholder="바코드 번호 직접 입력" aria-label="바코드 번호 직접 입력" autocomplete="off" autocapitalize="off" spellcheck="false">
         <button type="button" class="btn primary" id="btnScanGo">확인</button>
       </div>
@@ -1783,6 +1811,7 @@ h1, h2, h3, p { margin: 0; }
       <h3>📋 우리집 간식 메뉴판 <span class="menu-head-cnt" id="menuHeadCnt"></span></h3>
       <button type="button" class="mini-btn" id="btnMenuClose">닫기</button>
     </div>
+    <div class="menu-lock" id="menuLock">🔒 부모님 잠금 — 등록·수정·삭제는 부모님 비밀번호가 필요해요</div>
     <div class="menu-bar">
       <input type="search" id="menuSearch" placeholder="이름·바코드 검색" aria-label="메뉴판 검색" autocomplete="off">
       <button type="button" class="btn primary" id="btnMenuNew">+ 간식 직접 등록</button>
@@ -1809,7 +1838,7 @@ h1, h2, h3, p { margin: 0; }
       </div>
     </div>
     <div class="menu-list" id="menuList"></div>
-    <p class="menu-tip">담기를 누르면 50% 칩이 바로 담겨요 · 삭제는 한 번 더 누르면 지워져요</p>
+    <p class="menu-tip">담기는 누구나 OK · 등록·수정·삭제는 부모님 비밀번호를 확인해요 · 삭제는 한 번 더 누르면 지워져요</p>
   </div>
 </div>
 
@@ -1867,7 +1896,6 @@ h1, h2, h3, p { margin: 0; }
   var SNACK_MIN = 100;
   var SNACK_MAX = 3000;
   var SNACK_STEP = 100;
-  var SNACK_QUICK = [100, 200, 300, 500, 1000, 1500, 2000, 3000];
   var MAX_SNACKS = 12;
   var WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -1906,8 +1934,9 @@ h1, h2, h3, p { margin: 0; }
   var P = { mode: '', who: '', target: '', step: 1, first: '', buf: '', error: '', onOk: null };
   var W = { step: 'who', done: null, whoTimer: 0, doneTimer: 0, doneLeft: 0, anim: '' };
   var STEP_ORDER = { who: 0, what: 1, pay: 2, change: 3, done: 4 };
-  var SC = { stream: null, pollTimer: 0, hitTimer: 0, detector: null, busy: false, view: 'scan', code: '', audio: null };
+  var SC = { stream: null, pollTimer: 0, detector: null, busy: false, view: 'scan', code: '', audio: null, hit: null, regAuthed: false };
   var MF = { mode: '', key: '' };
+  var menuUnlocked = false;
   var pendingMenuDel = { key: '', btn: null, timer: 0 };
 
   /* ─────────── tiny helpers ─────────── */
@@ -2246,12 +2275,6 @@ h1, h2, h3, p { margin: 0; }
       '</div>';
     });
     el.itemsList.innerHTML = ih;
-
-    var qh = '';
-    SNACK_QUICK.forEach(function (v) {
-      qh += '<button type="button" class="qp" data-snack="' + v + '">' + fmt(v) + '</button>';
-    });
-    el.snackQuick.innerHTML = qh;
 
     var ch = '';
     CHIP_TYPES.forEach(function (c, i) {
@@ -2622,24 +2645,12 @@ h1, h2, h3, p { margin: 0; }
     renderKiosk();
     return true;
   }
-  function addCustomSnack() {
-    var raw = String(el.snackInput.value == null ? '' : el.snackInput.value).trim();
-    if (!raw) { snackMessage('간식 금액을 입력해 주세요'); return; }
-    var n = Number(raw);
-    if (!isFinite(n) || Math.floor(n) !== n) { snackMessage('숫자로 입력해 주세요'); return; }
-    if (n < SNACK_MIN || n > SNACK_MAX) { snackMessage('100칩부터 3,000칩까지 넣을 수 있어요'); return; }
-    if (n % SNACK_STEP !== 0) { snackMessage('100칩 단위로 넣어 주세요'); return; }
-    el.snackInput.value = '';
-    addSnack(n);
-    buzz(6);
-  }
   function resetDraft() {
     draft.who = '';
     draft.minutes = [0, 0, 0, 0];
     draft.snacks = [];
     draft.chips = [0, 0, 0, 0, 0];
     draft.change = [0, 0, 0, 0, 0];
-    el.snackInput.value = '';
     el.priceInput.value = '';
     updatePricePreview();
     snackMessage('');
@@ -2896,9 +2907,6 @@ h1, h2, h3, p { margin: 0; }
     el.mfMsg.hidden = false;
     el.mfMsg.textContent = msg;
   }
-  function clearHitTimer() {
-    if (SC.hitTimer) { clearTimeout(SC.hitTimer); SC.hitTimer = 0; }
-  }
   function stopCameraStream(stream) {
     if (!stream) return;
     try {
@@ -2946,14 +2954,18 @@ h1, h2, h3, p { margin: 0; }
     el.scanTitle.textContent = view === 'reg' ? '🆕 새 간식 등록' : '📷 바코드 스캔';
   }
   function openScanModal() {
-    clearHitTimer();
     stopScanner();
     SC.busy = false;
     SC.code = '';
     SC.detector = null;
+    SC.hit = null;
+    SC.regAuthed = false;
     unlockBeep();
     el.scanHit.hidden = true;
     el.scanHit.innerHTML = '';
+    el.scanLock.hidden = true;
+    el.scanLockCode.textContent = '';
+    el.scanManual.hidden = false;
     el.scanCode.value = '';
     el.scanView.hidden = false;
     el.scanStatus.className = 'scan-status';
@@ -2965,17 +2977,35 @@ h1, h2, h3, p { margin: 0; }
     startScanner();
   }
   function closeScanModal() {
-    clearHitTimer();
     stopScanner();
     SC.busy = false;
     SC.view = '';
     SC.code = '';
     SC.detector = null;
+    SC.hit = null;
+    SC.regAuthed = false;
     el.scanModal.hidden = true;
     el.scanHit.hidden = true;
     el.scanHit.innerHTML = '';
+    el.scanLock.hidden = true;
+    el.scanManual.hidden = false;
     scanMsg('');
     regMsg('');
+  }
+  function backToScanView() {
+    SC.code = '';
+    SC.hit = null;
+    SC.regAuthed = false;
+    regMsg('');
+    el.scanHit.hidden = true;
+    el.scanHit.innerHTML = '';
+    el.scanLock.hidden = true;
+    el.scanManual.hidden = false;
+    el.scanCode.value = '';
+    el.scanStatus.className = 'scan-status';
+    el.scanStatus.textContent = '카메라를 켜는 중…';
+    setScanView('scan');
+    startScanner();
   }
   function scanFallback(msg) {
     stopScanner();
@@ -3031,31 +3061,77 @@ h1, h2, h3, p { margin: 0; }
       if (raw && raw.length >= 4) handleBarcode(raw);
     }).catch(function () { SC.busy = false; });
   }
+  function showScanLock(code) {
+    SC.code = normBarcode(code);
+    SC.hit = null;
+    SC.regAuthed = false;
+    el.scanView.hidden = true;
+    el.scanHit.hidden = true;
+    el.scanHit.innerHTML = '';
+    el.scanStatus.className = 'scan-status';
+    el.scanStatus.textContent = '등록되지 않은 간식이에요. 부모님께 등록을 부탁해 주세요!';
+    el.scanLockCode.textContent = SC.code ? '바코드 ' + SC.code : '';
+    el.scanLock.hidden = false;
+    el.scanManual.hidden = false;
+  }
+  function requestParentForRegister() {
+    if (!SC.code) return;
+    openPinModal({
+      mode: 'master',
+      onOk: function () {
+        if (!SC.code) return;
+        openRegister(SC.code, true);
+      }
+    });
+    buzz(6);
+  }
   function handleBarcode(code) {
     var c = normBarcode(code);
     if (c.length < 4) { scanMsg('바코드 번호를 다시 확인해 주세요'); return; }
-    clearHitTimer();
     stopScanner();
     SC.detector = null;
     playBeep();
     buzz(30);
     scanMsg('');
     var hit = findSnackByBarcode(c);
-    if (!hit) { openRegister(c); return; }
+    if (!hit) { showScanLock(c); return; }
     if (draft.snacks.length >= MAX_SNACKS) {
       el.scanStatus.className = 'scan-status err';
       el.scanStatus.textContent = hit.name + ' — 간식은 한 번에 ' + MAX_SNACKS + '개까지 담을 수 있어요';
       return;
     }
-    addSnack({ label: hit.name, chips: hit.chips });
+    SC.hit = { barcode: c, name: hit.name, retailPrice: hit.retailPrice, chips: hit.chips };
     el.scanView.hidden = true;
+    el.scanManual.hidden = true;
+    el.scanLock.hidden = true;
     el.scanStatus.className = 'scan-status';
-    el.scanStatus.textContent = '등록된 간식이에요!';
-    el.scanHit.innerHTML = '<div class="hit-name">🍪 ' + esc(hit.name) + '</div>' +
-      '<div class="hit-meta">' + (hit.retailPrice > 0 ? '정가 ' + fmt(hit.retailPrice) + '원 → ' : '') + '<b>' + fmt(hit.chips) + '칩</b></div>' +
-      '<div class="hit-tip">간식 목록에 담았어요!</div>';
+    el.scanStatus.textContent = '등록된 간식이에요! 담을지 골라 주세요';
+    el.scanHit.innerHTML =
+      '<div class="hit-ico" aria-hidden="true">🍪</div>' +
+      '<div class="hit-name">' + esc(hit.name) + '</div>' +
+      '<div class="hit-price">' +
+        (hit.retailPrice > 0 ? '<span class="hit-retail">정가 ' + fmt(hit.retailPrice) + '원</span><span class="hit-arrow" aria-hidden="true">→</span>' : '') +
+        '<b class="hit-chips">' + fmt(hit.chips) + ' 칩</b>' +
+      '</div>' +
+      '<div class="hit-acts">' +
+        '<button type="button" class="btn" data-hit="skip">안 담기</button>' +
+        '<button type="button" class="btn primary" data-hit="add">담기</button>' +
+      '</div>';
     el.scanHit.hidden = false;
-    SC.hitTimer = setTimeout(function () { SC.hitTimer = 0; closeScanModal(); }, 600);
+  }
+  function onHitAction(act) {
+    var h = SC.hit;
+    if (act === 'skip') { closeScanModal(); return; }
+    if (act !== 'add' || !h) return;
+    if (draft.snacks.length >= MAX_SNACKS) {
+      showToast('간식은 한 번에 ' + MAX_SNACKS + '개까지 담을 수 있어요');
+      return;
+    }
+    var name = h.name, chips = h.chips;
+    addSnack({ label: name, chips: chips });
+    closeScanModal();
+    showToast('🍪 ' + name + ' ' + fmt(chips) + '칩을 담았어요');
+    buzz(10);
   }
   function scanManualGo() {
     var c = normBarcode(el.scanCode.value);
@@ -3068,8 +3144,11 @@ h1, h2, h3, p { margin: 0; }
     el.lnkGoogle.href = 'https://www.google.com/search?q=' + q;
     el.lnkNaver.href = 'https://search.shopping.naver.com/search/all?query=' + q;
   }
-  function openRegister(code) {
+  function openRegister(code, authed) {
     SC.code = normBarcode(code);
+    if (!authed) { showScanLock(SC.code); return; }
+    SC.regAuthed = true;
+    SC.hit = null;
     el.regBarcode.value = SC.code;
     el.regName.value = '';
     el.regPrice.value = '';
@@ -3078,6 +3157,9 @@ h1, h2, h3, p { margin: 0; }
     el.regNote.textContent = '';
     regMsg('');
     updateRegLinks(SC.code);
+    el.scanHit.hidden = true;
+    el.scanHit.innerHTML = '';
+    el.scanLock.hidden = true;
     el.scanStatus.className = 'scan-status';
     el.scanStatus.textContent = '처음 보는 간식이에요!';
     setScanView('reg');
@@ -3102,6 +3184,7 @@ h1, h2, h3, p { margin: 0; }
     regMsg('');
   }
   function saveRegAndAdd() {
+    if (!SC.regAuthed) { regMsg('부모님 인증이 필요해요'); return; }
     var name = cleanSnackName(el.regName.value);
     var rawP = String(el.regPrice.value == null ? '' : el.regPrice.value).trim();
     var rawC = String(el.regChips.value == null ? '' : el.regChips.value).trim();
@@ -3129,6 +3212,24 @@ h1, h2, h3, p { margin: 0; }
     pendingMenuDel.key = '';
     pendingMenuDel.btn = null;
   }
+  function updateMenuLockUi() {
+    if (!el.menuLock) return;
+    el.menuLock.classList.toggle('unlocked', menuUnlocked);
+    el.menuLock.textContent = menuUnlocked
+      ? '🔓 부모님 인증됨 — 등록·수정·삭제 가능 (메뉴판을 닫으면 다시 잠겨요)'
+      : '🔒 부모님 잠금 — 등록·수정·삭제는 부모님 비밀번호가 필요해요';
+  }
+  function requireMenuParent(onOk) {
+    openPinModal({
+      mode: 'master',
+      onOk: function () {
+        menuUnlocked = true;
+        updateMenuLockUi();
+        onOk();
+      }
+    });
+    buzz(6);
+  }
   function renderMenuList() {
     if (!el.menuList) return;
     cancelMenuDel();
@@ -3141,7 +3242,7 @@ h1, h2, h3, p { margin: 0; }
       return !!(s.barcode && String(s.barcode).indexOf(q) >= 0);
     });
     if (!list.length) {
-      el.menuList.innerHTML = '<div class="menu-empty">아직 등록된 간식이 없어요.<br>📷 바코드 스캔으로 첫 간식을 등록하거나<br>위 [+ 간식 직접 등록]을 눌러 주세요.</div>';
+      el.menuList.innerHTML = '<div class="menu-empty">아직 등록된 간식이 없어요.<br>부모님이 📷 바코드 스캔으로 첫 간식을 등록하거나<br>위 [+ 간식 직접 등록]을 눌러 주세요.</div>';
       return;
     }
     if (!shown.length) {
@@ -3166,6 +3267,8 @@ h1, h2, h3, p { margin: 0; }
   function openMenuModal() {
     cancelMenuDel();
     MF.mode = ''; MF.key = '';
+    menuUnlocked = false;
+    updateMenuLockUi();
     el.menuForm.hidden = true;
     el.menuSearch.value = '';
     mfMsg('');
@@ -3175,6 +3278,8 @@ h1, h2, h3, p { margin: 0; }
   function closeMenuModal() {
     cancelMenuDel();
     MF.mode = ''; MF.key = '';
+    menuUnlocked = false;
+    updateMenuLockUi();
     el.menuForm.hidden = true;
     mfMsg('');
     el.menuModal.hidden = true;
@@ -3223,6 +3328,7 @@ h1, h2, h3, p { margin: 0; }
     mfMsg('');
   }
   function saveMenuForm() {
+    if (!menuUnlocked) { requireMenuParent(saveMenuForm); return; }
     var name = cleanSnackName(el.mfName.value);
     var barcode = normBarcode(el.mfBarcode.value);
     var rawP = String(el.mfPrice.value == null ? '' : el.mfPrice.value).trim();
@@ -3289,17 +3395,17 @@ h1, h2, h3, p { margin: 0; }
 
     el.btnScanClose.addEventListener('click', closeScanModal);
     el.scanModal.addEventListener('click', function (ev) { if (ev.target === el.scanModal) closeScanModal(); });
+    el.btnScanUnlock.addEventListener('click', requestParentForRegister);
+    el.scanHit.addEventListener('click', function (ev) {
+      var b = closest(ev.target, '[data-hit]');
+      if (!b) return;
+      onHitAction(b.getAttribute('data-hit'));
+    });
     el.btnScanGo.addEventListener('click', scanManualGo);
     el.scanCode.addEventListener('input', function () { scanMsg(''); });
     el.scanCode.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); scanManualGo(); } });
     el.btnRegBack.addEventListener('click', function () {
-      SC.code = '';
-      regMsg('');
-      el.scanCode.value = '';
-      el.scanStatus.className = 'scan-status';
-      el.scanStatus.textContent = '카메라를 켜는 중…';
-      setScanView('scan');
-      startScanner();
+      backToScanView();
       buzz(5);
     });
     el.btnRegSave.addEventListener('click', function () { saveRegAndAdd(); buzz(8); });
@@ -3313,7 +3419,10 @@ h1, h2, h3, p { margin: 0; }
     el.btnMenuClose.addEventListener('click', closeMenuModal);
     el.menuModal.addEventListener('click', function (ev) { if (ev.target === el.menuModal) closeMenuModal(); });
     el.menuSearch.addEventListener('input', renderMenuList);
-    el.btnMenuNew.addEventListener('click', function () { showMenuForm('new', ''); buzz(5); });
+    el.btnMenuNew.addEventListener('click', function () {
+      if (menuUnlocked) { showMenuForm('new', ''); buzz(5); return; }
+      requireMenuParent(function () { showMenuForm('new', ''); });
+    });
     el.btnMenuFormCancel.addEventListener('click', function () { el.menuForm.hidden = true; MF.mode = ''; MF.key = ''; mfMsg(''); });
     el.btnMenuFormSave.addEventListener('click', saveMenuForm);
     el.mfPrice.addEventListener('input', onMfPriceInput);
@@ -3326,9 +3435,18 @@ h1, h2, h3, p { margin: 0; }
       var add = closest(ev.target, '[data-madd]');
       if (add) { addFromMenu(add.getAttribute('data-madd')); return; }
       var ed = closest(ev.target, '[data-medit]');
-      if (ed) { showMenuForm('edit', ed.getAttribute('data-medit')); buzz(5); return; }
+      if (ed) {
+        var ekey = ed.getAttribute('data-medit');
+        if (menuUnlocked) { showMenuForm('edit', ekey); buzz(5); }
+        else requireMenuParent(function () { showMenuForm('edit', ekey); });
+        return;
+      }
       var del = closest(ev.target, '[data-mdel]');
-      if (del) { onMenuDel(del); buzz(5); return; }
+      if (del) {
+        if (menuUnlocked) { onMenuDel(del); buzz(5); }
+        else requireMenuParent(function () { onMenuDel(del); });
+        return;
+      }
     });
   }
 
@@ -3887,12 +4005,6 @@ h1, h2, h3, p { margin: 0; }
       renderKiosk();
       buzz(6);
     });
-    el.snackQuick.addEventListener('click', function (ev) {
-      var b = closest(ev.target, '.qp');
-      if (!b) return;
-      addSnack(Number(b.getAttribute('data-snack')));
-      buzz(6);
-    });
     el.snackList.addEventListener('click', function (ev) {
       var b = closest(ev.target, '.snack-chip');
       if (!b) return;
@@ -3902,11 +4014,6 @@ h1, h2, h3, p { margin: 0; }
         renderKiosk();
       }
     });
-    el.btnAddSnack.addEventListener('click', addCustomSnack);
-    el.snackInput.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Enter') { ev.preventDefault(); addCustomSnack(); }
-    });
-    el.snackInput.addEventListener('input', function () { snackMessage(''); });
     bindSnackTools();
     el.chipGrid.addEventListener('click', function (ev) {
       var add = closest(ev.target, '.chip');
@@ -3994,7 +4101,7 @@ h1, h2, h3, p { margin: 0; }
   var EL_IDS = [
     'tabKiosk', 'tabLedger', 'paneKiosk', 'paneLedger', 'syncChip', 'btnSettings',
     'wzSteps', 'stageWho', 'stageWhat', 'stagePay', 'stageChange', 'stageDone',
-    'whoGrid', 'btnBackWhat', 'whatWhoBadge', 'whatWhoName', 'itemsList', 'snackQuick', 'snackInput', 'btnAddSnack', 'snackMsg', 'snackList',
+    'whoGrid', 'btnBackWhat', 'whatWhoBadge', 'whatWhoName', 'itemsList', 'snackMsg', 'snackList',
     'needDetail', 'needTotal', 'btnNextWhat',
     'btnBackPay', 'payWhoDot', 'payWhoName', 'payItems', 'payNeed', 'btnClearChips', 'chipGrid', 'compareBox', 'paidAmt', 'paidCnt',
     'needAmt', 'cmpFill', 'cmpStatus', 'btnPayNext',
@@ -4009,9 +4116,10 @@ h1, h2, h3, p { margin: 0; }
     'btnPinToggle', 'pinSecArrow', 'pinSecBody',
     'btnScan', 'btnMenu', 'menuCount', 'priceInput', 'pricePrev', 'btnAddPrice',
     'scanModal', 'scanTitle', 'btnScanClose', 'scanPane', 'scanReg', 'scanView', 'scanVideo', 'scanStatus', 'scanHit',
+    'scanLock', 'scanLockCode', 'btnScanUnlock', 'scanManual',
     'scanCode', 'btnScanGo', 'scanMsg', 'regBarcode', 'lnkGoogle', 'lnkNaver', 'regName', 'regPrice', 'regCalcHalf',
     'regChips', 'regNote', 'regMsg', 'btnRegBack', 'btnRegSave',
-    'menuModal', 'menuHeadCnt', 'btnMenuClose', 'menuSearch', 'btnMenuNew', 'menuForm', 'menuFormTitle', 'mfName',
+    'menuModal', 'menuHeadCnt', 'menuLock', 'btnMenuClose', 'menuSearch', 'btnMenuNew', 'menuForm', 'menuFormTitle', 'mfName',
     'mfBarcode', 'mfPrice', 'mfHalf', 'mfChips', 'mfNote', 'mfMsg', 'btnMenuFormCancel', 'btnMenuFormSave', 'menuList',
     'toast'
   ];
