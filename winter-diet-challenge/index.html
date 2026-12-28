@@ -1025,7 +1025,8 @@ body {
 .week-editor .slot-picker,
 .week-editor .preset-chip,
 .week-editor .text-input,
-.week-editor .item-row { background: var(--card); }
+.week-editor .item-row,
+.week-editor .sec-btn { background: var(--card); }
 .we-head {
   display: flex;
   align-items: center;
@@ -2371,7 +2372,6 @@ body {
   let weekSyncedDate = null;    // currentDate가 바뀌면 weekSelected를 그 날짜의 요일로 맞춤
   let weekEditing = false;      // 아빠 전용 편집 영역 열림 상태 (딸 모드에서는 항상 false)
   let weekEditorSlot = 'breakfast';
-  let weekResetTimer = null;
 
   const slotLabelOf = id => (MEAL_SLOTS.find(s => s.id === id) || {}).label || id;
 
@@ -2549,8 +2549,6 @@ body {
   }
 
   function disarmWeekReset(box) {
-    clearTimeout(weekResetTimer);
-    weekResetTimer = null;
     const b = box && box.querySelector('[data-we-reset]');
     if (!b) return;
     delete b.dataset.confirm;
@@ -2561,14 +2559,10 @@ body {
   function handleWeekReset(btn) {
     if (currentRole !== 'dad' || weekSelected === null) return;
     if (btn.dataset.confirm !== '1') {
+      // 두 번 누르기 확인: 처음 누르면 안내만 바뀌고, 다시 누르면 기본 식단으로 되돌립니다.
       btn.dataset.confirm = '1';
       btn.classList.add('is-armed');
       btn.textContent = '한 번 더 누르면 이번 주가 기본 식단으로 돌아가요';
-      clearTimeout(weekResetTimer);
-      weekResetTimer = setTimeout(() => {
-        const box = document.getElementById('week-editor');
-        if (box) disarmWeekReset(box);
-      }, 4000);
       return;
     }
     saveWeekPlan(normalizeWeekPlan(defaultWeekPlan()));
