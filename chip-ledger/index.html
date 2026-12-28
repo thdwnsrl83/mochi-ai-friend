@@ -99,14 +99,14 @@
 html, body { margin: 0; padding: 0; max-width: 100%; }
 /* 모바일 가로 잘림 방지: 모든 flex/grid 자식이 부모 폭 안에서 줄어들 수 있게 */
 .wrap, .topbar, .tabs, .top-actions, .wz-steps, .stage, .stage-top, .stage-title-row, .step-head, .who-head, .who-title, .who-grid, .who-btn,
-.what-grid, .items, .item-row, .item-txt, .stepper, .snack-box, .snack-head, .snack-tools, .snack-price, .price-row, .price-prev, .snack-list,
+.what-grid, .items, .item-row, .item-txt, .stepper, .snack-box, .snack-head, .snack-tools, .snack-list,
 .need-strip, .need-lab, .chip-grid, .chip-cell, .chip-foot, .change-box, .change-head, .change-acts, .change-chips, .change-cell, .cchip-foot,
 .compare, .cmp-nums, .cmp-side, .stage-foot, .done-wrap, .done-card, .done-acts,
 .card, .sec-head, .date-bar, .ledger-top, .tub-row, .person-line, .person-row, .ratio-legend, .rec-row, .rec-main, .rec-line1, .rec-line2,
 .modal, .modal-actions, .pin-head, .pin-dots, .pin-pad, .pin-row, .scan-head, .menu-head, .scan-manual, .reg-barcode-row, .reg-search, .reg-field, .reg-calc,
 .menu-bar, .menu-form, .mf-row, .menu-row, .menu-info, .menu-acts, .scan-hit, .scan-lock, .menu-lock, .hit-acts,
 .topbar > *, .wz-steps > *, .stage > *, .stage-top > *, .stage-title-row > *, .step-head > *, .who-grid > *, .what-grid > *, .items > *, .item-row > *,
-.snack-box > *, .snack-head > *, .snack-tools > *, .price-row > *, .snack-list > *, .stage-foot > *, .need-strip > *, .need-lab > *, .compare > *,
+.snack-box > *, .snack-head > *, .snack-tools > *, .snack-list > *, .stage-foot > *, .need-strip > *, .need-lab > *, .compare > *,
 .cmp-nums > *, .chip-grid > *, .change-box > *, .change-head > *, .change-acts > *, .change-chips > *, .card > *, .sec-head > *, .date-bar > *, .ledger-top > *,
 .tub-row > *, .person-row > *, .person-line > *, .rec-row > *, .rec-main > *, .rec-line1 > *, .rec-line2 > *, .modal > *, .modal-actions > *, .pin-head > *,
 .pin-dots > *, .pin-pad > *, .pin-row > *, .scan-head > *, .menu-head > *, .scan-manual > *, .reg-barcode-row > *, .reg-search > *, .reg-calc > *, .menu-bar > *,
@@ -178,6 +178,33 @@ h1, h2, h3, p { margin: 0; }
 .sync-chip.ok::before { background: var(--ok); }
 .sync-chip.err { color: var(--bad); background: var(--bad-bg); }
 .sync-chip.err::before { background: var(--bad); }
+.cctv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--bad-bg);
+  color: var(--bad);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.cctv-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bad);
+  flex-shrink: 0;
+  animation: cctvBlink 1.05s ease-in-out infinite;
+}
+@keyframes cctvBlink {
+  0%, 100% { opacity: 1; box-shadow: 0 0 0 0 color-mix(in srgb, var(--bad) 55%, transparent); }
+  50% { opacity: .2; box-shadow: 0 0 0 5px color-mix(in srgb, var(--bad) 0%, transparent); }
+}
+.cctv-short { display: none; }
+@media (prefers-reduced-motion: reduce) { .cctv-dot { animation: none; } }
 .gear-btn {
   appearance: none;
   border: 0;
@@ -490,20 +517,6 @@ h1, h2, h3, p { margin: 0; }
 .snack-box { background: var(--fill); border-radius: 18px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .snack-head { display: flex; align-items: center; gap: 8px; }
 .snack-head .item-ico { font-size: 1.7rem; }
-.add-btn {
-  appearance: none;
-  border: 0;
-  background: var(--key);
-  color: var(--on-key);
-  font-weight: 800;
-  font-size: 1rem;
-  border-radius: 12px;
-  padding: 0 18px;
-  height: 46px;
-  flex-shrink: 0;
-  transition: transform .08s;
-}
-.add-btn:active { transform: scale(.95); }
 .snack-msg { font-size: .82rem; font-weight: 700; color: var(--bad); margin: -3px 2px 0; }
 .snack-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 36px; align-items: center; }
 .snack-empty { font-size: .86rem; color: var(--faint); font-weight: 600; }
@@ -830,6 +843,8 @@ h1, h2, h3, p { margin: 0; }
 .done-items { font-size: clamp(1.05rem, 2vw, 1.35rem); font-weight: 800; }
 .done-change { font-size: .95rem; font-weight: 800; color: var(--low); background: var(--low-bg); padding: 3px 12px; border-radius: 999px; }
 .done-change.short { color: var(--warn); background: var(--warn-bg); }
+.done-photo { display: flex; align-items: center; gap: 8px; background: var(--ok-bg); color: var(--ok); border-radius: 999px; padding: 4px 14px 4px 5px; font-size: .88rem; font-weight: 800; animation: hitPop .2s ease; }
+.done-photo img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; display: block; border: 2px solid var(--card); background: var(--fill); }
 .done-wait { font-size: 1rem; font-weight: 700; color: var(--quiet); }
 .done-wait b {
   display: inline-flex;
@@ -946,6 +961,10 @@ h1, h2, h3, p { margin: 0; }
 
 .records { display: flex; flex-direction: column; gap: 8px; }
 .rec-row { display: flex; align-items: center; gap: 10px; background: var(--fill); border-radius: 14px; padding: 10px 12px; }
+.rec-photo { position: relative; width: 36px; height: 36px; padding: 0; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden; flex-shrink: 0; }
+.rec-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rec-photo-ico { position: absolute; right: 0; bottom: -1px; font-size: 11px; line-height: 1; }
+.rec-photo:active { transform: scale(.94); }
 .rec-time { font-size: .95rem; font-weight: 800; color: var(--quiet); width: 48px; flex-shrink: 0; }
 .rec-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .rec-line1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -1167,6 +1186,44 @@ h1, h2, h3, p { margin: 0; }
 .pin-row-state.changed { color: var(--ok); background: var(--ok-bg); }
 .pin-row .mini-btn { height: 34px; padding: 0 12px; }
 
+/* ⚙ 설정: CCTV 인증샷 켜기/끄기 토글 */
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--fill);
+  border-radius: 12px;
+  padding: 8px 10px 8px 12px;
+}
+.set-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.set-txt b { font-size: .9rem; font-weight: 800; }
+.set-txt small { font-size: .72rem; font-weight: 600; color: var(--quiet); line-height: 1.3; }
+.set-toggle {
+  appearance: none;
+  border: 0;
+  background: var(--line);
+  width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  padding: 3px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  transition: background .15s;
+}
+.set-toggle .knob {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .25);
+  transition: transform .15s;
+}
+.set-toggle.on { background: var(--ok); }
+.set-toggle.on .knob { transform: translateX(20px); }
+.set-state { font-size: .72rem; font-weight: 800; color: var(--quiet); min-width: 24px; text-align: right; white-space: nowrap; }
+.set-toggle.on + .set-state { color: var(--ok); }
+
 /* ── toast ── */
 .toast {
   position: fixed;
@@ -1213,47 +1270,6 @@ h1, h2, h3, p { margin: 0; }
 }
 .tool-btn:active { transform: scale(.96); background: var(--fill-2); }
 .tool-btn.scan { background: var(--key); color: var(--on-key); border-color: var(--key); }
-.tool-btn.has { border-color: var(--ok); color: var(--ok); }
-.snack-price {
-  background: var(--card);
-  border: 1.5px solid var(--line);
-  border-radius: 14px;
-  padding: 5px 6px 4px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.price-row { display: flex; align-items: center; gap: 6px; }
-.price-tag {
-  font-size: .72rem;
-  font-weight: 800;
-  color: var(--ok);
-  background: var(--ok-bg);
-  border-radius: 8px;
-  padding: 4px 6px;
-  white-space: nowrap;
-  line-height: 1.1;
-  flex-shrink: 0;
-}
-.price-row input {
-  flex: 1;
-  min-width: 0;
-  height: 38px;
-  border: 0;
-  background: transparent;
-  padding: 0 4px;
-  font-size: .98rem;
-  font-weight: 700;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.price-row input::-webkit-outer-spin-button,
-.price-row input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.price-row input::placeholder { color: var(--faint); font-weight: 600; font-size: .88rem; }
-.price-row .add-btn { height: 38px; padding: 0 14px; font-size: .92rem; border-radius: 10px; }
-.price-prev { font-size: .82rem; font-weight: 700; color: var(--quiet); padding: 0 3px 1px 3px; min-height: 16px; }
-.price-prev.on { color: var(--ok); }
-.price-prev.warn { color: var(--bad); }
 .snack-msg.ok { color: var(--ok); }
 .modal input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 .modal input[type="number"]::-webkit-outer-spin-button,
@@ -1261,6 +1277,15 @@ h1, h2, h3, p { margin: 0; }
 
 /* ── 바코드 스캔 · 우리집 간식 메뉴판 모달 ── */
 #scanModal, #menuModal { z-index: 55; }
+#photoModal { z-index: 58; }
+.photo-modal { max-width: 440px; }
+.photo-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.photo-head .mini-btn { height: 36px; padding: 0 12px; flex-shrink: 0; }
+.photo-big { width: 100%; max-height: 60vh; object-fit: contain; border-radius: 14px; background: var(--fill); display: block; }
+.photo-meta { display: flex; flex-direction: column; gap: 4px; }
+.photo-who { display: flex; align-items: center; gap: 6px; font-size: 1.02rem; font-weight: 800; }
+.photo-when { font-size: .82rem; font-weight: 700; color: var(--quiet); }
+.photo-items { font-size: .92rem; font-weight: 800; }
 .scan-modal { max-width: 480px; }
 .menu-modal { max-width: 560px; }
 .scan-head, .menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1307,11 +1332,9 @@ h1, h2, h3, p { margin: 0; }
   animation: hitPop .18s ease;
 }
 @keyframes hitPop { from { transform: scale(.96); opacity: .4; } to { transform: none; opacity: 1; } }
-.hit-ico { font-size: 2.3rem; line-height: 1; }
+.hit-ico { font-size: 1.3em; line-height: 1; margin-right: 4px; }
 .hit-name { font-size: 1.4rem; font-weight: 800; margin-top: 2px; }
 .hit-price { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 2px 8px; margin-top: 6px; }
-.hit-retail { font-size: .95rem; font-weight: 700; color: var(--quiet); }
-.hit-arrow { color: var(--quiet); font-weight: 800; }
 .hit-chips { font-size: 2.1rem; font-weight: 800; color: var(--ok); line-height: 1.1; letter-spacing: -0.01em; }
 .hit-acts { display: flex; gap: 8px; margin-top: 12px; }
 .hit-acts .btn { min-height: 50px; font-size: 1rem; font-weight: 800; }
@@ -1452,9 +1475,16 @@ h1, h2, h3, p { margin: 0; }
 }
 @media (max-width: 640px) {
   body { padding-left: 10px; padding-right: 10px; }
-  .topbar { flex-wrap: wrap; gap: 8px; }
-  .brand { order: 1; }
-  .top-actions { order: 2; }
+  .topbar { flex-wrap: wrap; gap: 6px 8px; }
+  .brand { order: 1; flex: 1 1 auto; min-width: 0; overflow: hidden; }
+  .brand h1 { font-size: 1.02rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .top-actions { order: 2; gap: 6px; }
+  .cctv-badge { font-size: 11px; padding: 5px 8px; gap: 4px; }
+  .cctv-dot { width: 7px; height: 7px; }
+  .cctv-long { display: none; }
+  .cctv-short { display: inline; }
+  .sync-chip { font-size: 11px; padding: 5px 8px; gap: 4px; }
+  .gear-btn { width: 36px; height: 36px; font-size: 17px; }
   .tabs { order: 3; width: 100%; margin-left: 0; }
   .tab { flex: 1; padding: 9px 8px; font-size: .95rem; }
   .wz-steps { padding: 5px 4px; gap: 1px 2px; }
@@ -1477,7 +1507,6 @@ h1, h2, h3, p { margin: 0; }
   .step-val { min-width: 56px; font-size: 1.1rem; }
   .item-name { font-size: 1.02rem; }
   .item-ico { font-size: 1.55rem; width: 28px; }
-  .add-btn { height: 44px; }
   .need-val { font-size: 1.45rem; }
   .chip-grid { gap: 12px 2px; padding: 2px 0 0; }
   .chip { border-width: 4px; }
@@ -1521,12 +1550,6 @@ h1, h2, h3, p { margin: 0; }
   .step-val { min-width: 46px; font-size: 1.02rem; }
   .snack-box { padding: 9px 9px 10px; }
   .tool-btn { height: 40px; font-size: .86rem; padding: 0 4px; }
-  .price-row { gap: 4px; }
-  .price-tag { font-size: .68rem; padding: 3px 5px; }
-  .price-row input { font-size: .92rem; padding: 0 3px; }
-  .price-row input::placeholder { font-size: .8rem; }
-  .price-row .add-btn { height: 38px; padding: 0 12px; font-size: .88rem; }
-  .price-prev { font-size: .76rem; }
   .cmp-side b { font-size: 1.2rem; }
   .need-val { font-size: 1.3rem; }
   .mf-row { grid-template-columns: minmax(0, 1fr); }
@@ -1546,6 +1569,7 @@ h1, h2, h3, p { margin: 0; }
       <button type="button" class="tab" id="tabLedger" role="tab" aria-selected="false" aria-controls="paneLedger">📒 장부·정산</button>
     </nav>
     <div class="top-actions">
+      <span class="cctv-badge" id="cctvBadge" title="CCTV 작동중 — 기록할 때 인증샷을 찍어요"><i class="cctv-dot" aria-hidden="true"></i><span class="cctv-long">CCTV 작동중</span><span class="cctv-short">CCTV</span></span>
       <span class="sync-chip" id="syncChip" title="동기화 상태">로컬 모드</span>
       <button type="button" class="gear-btn" id="btnSettings" aria-label="동기화 설정">⚙</button>
     </div>
@@ -1573,19 +1597,11 @@ h1, h2, h3, p { margin: 0; }
         <div class="snack-box">
           <div class="snack-head">
             <span class="item-ico" aria-hidden="true">🍪</span>
-            <div class="item-txt"><span class="item-name">간식</span><span class="item-unit">100 ~ 3,000칩 · 여러 개 담기 OK</span></div>
+            <div class="item-txt"><span class="item-name">간식</span></div>
           </div>
           <div class="snack-tools">
             <button type="button" class="tool-btn scan" id="btnScan">📷 바코드 스캔</button>
-            <button type="button" class="tool-btn" id="btnMenu" aria-label="우리집 간식 메뉴판 열기">메뉴판 (<span id="menuCount">0</span>)</button>
-          </div>
-          <div class="snack-price">
-            <div class="price-row">
-              <span class="price-tag">정가→50%</span>
-              <input type="number" id="priceInput" inputmode="numeric" min="0" step="100" placeholder="편의점 정가 (원)" aria-label="편의점 정가(원) — 50%로 계산해 담기" autocomplete="off">
-              <button type="button" class="add-btn" id="btnAddPrice">담기</button>
-            </div>
-            <div class="price-prev" id="pricePrev" aria-live="polite">정가를 넣으면 50% 칩으로 계산해요</div>
+            <button type="button" class="tool-btn" id="btnMenu" aria-label="간식 등록·관리 (운영자)">등록(운영자)</button>
           </div>
           <div class="snack-msg" id="snackMsg" hidden></div>
           <div class="snack-list" id="snackList"></div>
@@ -1662,6 +1678,10 @@ h1, h2, h3, p { margin: 0; }
           <div class="done-items" id="doneItems"></div>
           <div class="done-change" id="doneChange" hidden></div>
         </div>
+        <div class="done-photo" id="donePhoto" hidden>
+          <img id="donePhotoImg" alt="CCTV 인증샷">
+          <span>📸 인증샷 저장됨</span>
+        </div>
         <div class="done-wait"><b id="doneCount">3</b>초 후 처음 화면으로 돌아가요</div>
         <div class="done-acts">
           <button type="button" class="cta is-ready" id="btnDoneHome">바로 처음으로</button>
@@ -1720,6 +1740,11 @@ h1, h2, h3, p { margin: 0; }
     </div>
     <div class="modal-actions">
       <button type="button" class="btn" id="btnCloseSettings">닫기</button>
+    </div>
+    <div class="set-row">
+      <div class="set-txt"><b>📸 CCTV 인증샷</b><small>기록할 때 전면 카메라로 1장 찍어요 (기본 켜짐)</small></div>
+      <button type="button" class="set-toggle on" id="btnCctvToggle" role="switch" aria-checked="true" aria-label="CCTV 인증샷 켜기/끄기"><span class="knob"></span></button>
+      <span class="set-state" id="cctvToggleState">켜짐</span>
     </div>
     <div class="pin-sec">
       <button type="button" class="pin-sec-toggle" id="btnPinToggle" aria-expanded="false" aria-controls="pinSecBody">
@@ -1869,6 +1894,21 @@ h1, h2, h3, p { margin: 0; }
   </div>
 </div>
 
+<div class="modal-backdrop" id="photoModal" hidden>
+  <div class="modal photo-modal" role="dialog" aria-modal="true" aria-label="CCTV 인증샷">
+    <div class="photo-head">
+      <h3>📸 CCTV 인증샷</h3>
+      <button type="button" class="mini-btn" id="btnPhotoClose">닫기</button>
+    </div>
+    <img class="photo-big" id="photoBig" alt="CCTV 인증샷">
+    <div class="photo-meta">
+      <div class="photo-who" id="photoWho"></div>
+      <div class="photo-when" id="photoWhen"></div>
+      <div class="photo-items" id="photoItems"></div>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -1904,6 +1944,12 @@ h1, h2, h3, p { margin: 0; }
   var LS_API = 'chip_sync_url';
   var LS_PINS = 'chip_ledger_pins_v1';
   var LS_SNACKS = 'chip_ledger_snacks_v1';
+  var LS_CCTV = 'chip_ledger_cctv_v1';
+  var MAX_PHOTOS = 60;
+  var PHOTO_MAX_LEN = 200000;
+  var SELFIE_TIMEOUT = 3000;
+  var SELFIE_MAX_W = 320;
+  var SELFIE_QUALITY = 0.55;
   var DEFAULT_PINS = { '이산': '1111', '이서': '2222', '이설': '3333', '이수': '4444', '이솔': '5555' };
   var DEFAULT_MASTER = '0000';
   var PARENT_NAME = '부모님';
@@ -1915,6 +1961,7 @@ h1, h2, h3, p { margin: 0; }
     api: '',
     pins: {},
     snacks: {},
+    cctv: true,
     master: DEFAULT_MASTER,
     date: '',
     dateTouched: false,
@@ -2051,6 +2098,12 @@ h1, h2, h3, p { margin: 0; }
     }
     return parts.join(' + ');
   }
+  function normPhoto(v) {
+    if (typeof v !== 'string') return '';
+    if (v.indexOf('data:image/') !== 0) return '';
+    if (v.length > PHOTO_MAX_LEN) return '';
+    return v;
+  }
   function normRecord(raw) {
     var r = raw || {};
     var minutes = [0, 0, 0, 0];
@@ -2092,6 +2145,7 @@ h1, h2, h3, p { margin: 0; }
       changeTaken: changeTaken,
       needed: calcNeeded(minutes, snacks),
       paid: calcPaid(chips),
+      photo: normPhoto(r.photo),
       updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : new Date(ts).toISOString()
     };
   }
@@ -2109,6 +2163,7 @@ h1, h2, h3, p { margin: 0; }
     } catch (e2) { S.deleted = {}; }
     pruneDeleted();
     S.records = S.records.filter(function (r) { return !S.deleted[r.id]; });
+    if (pruneRecordPhotos()) saveRecords();
     try {
       var u = new URLSearchParams(location.search).get('api');
       if (u && String(u).trim()) {
@@ -2119,7 +2174,24 @@ h1, h2, h3, p { margin: 0; }
       }
     } catch (e4) { S.api = ''; }
   }
-  function saveRecords() { try { localStorage.setItem(LS_RECORDS, JSON.stringify(S.records)); } catch (e) {} }
+  function saveRecords() { pruneRecordPhotos(); try { localStorage.setItem(LS_RECORDS, JSON.stringify(S.records)); } catch (e) {} }
+  function pruneRecordPhotos() {
+    var withPhoto = S.records.filter(function (r) { return !!(r && r.photo); });
+    if (withPhoto.length <= MAX_PHOTOS) return 0;
+    withPhoto.sort(function (a, b) { return (Number(b.ts) || 0) - (Number(a.ts) || 0); });
+    var removed = 0;
+    for (var i = MAX_PHOTOS; i < withPhoto.length; i++) { withPhoto[i].photo = ''; removed++; }
+    return removed;
+  }
+  function loadLocalCctv() {
+    var on = true;
+    try {
+      var raw = localStorage.getItem(LS_CCTV);
+      if (raw === '0' || raw === 'false' || raw === 'off') on = false;
+    } catch (e) {}
+    S.cctv = on;
+  }
+  function saveCctv() { try { localStorage.setItem(LS_CCTV, S.cctv ? '1' : '0'); } catch (e) {} }
   function saveDeleted() { try { localStorage.setItem(LS_DELETED, JSON.stringify(S.deleted)); } catch (e) {} }
   function pruneDeleted() {
     var cutoff = Date.now() - 60 * 24 * 3600 * 1000;
@@ -2176,6 +2248,14 @@ h1, h2, h3, p { margin: 0; }
     else if (S.syncState === 'syncing') { lab = S.lastSyncAt ? '동기화 중' : '연결 중…'; }
     c.textContent = lab;
   }
+  function renderCctvUi() {
+    if (el.cctvBadge) el.cctvBadge.hidden = !S.cctv;
+    if (el.btnCctvToggle) {
+      el.btnCctvToggle.classList.toggle('on', !!S.cctv);
+      el.btnCctvToggle.setAttribute('aria-checked', S.cctv ? 'true' : 'false');
+    }
+    if (el.cctvToggleState) el.cctvToggleState.textContent = S.cctv ? '켜짐' : '꺼짐';
+  }
   function pingApi(url) {
     var sep = url.indexOf('?') >= 0 ? '&' : '?';
     return fetch(url + sep + 'action=ping&t=' + Date.now(), { method: 'GET', redirect: 'follow', cache: 'no-store' })
@@ -2227,10 +2307,16 @@ h1, h2, h3, p { margin: 0; }
     S.records.forEach(function (r) {
       if (!remoteIds[r.id] && !S.deleted[r.id] && !pushedOnce[r.id]) {
         pushedOnce[r.id] = true;
-        queuePost({ action: 'add', record: r });
+        queuePost({ action: 'add', record: forSync(r) });
       }
     });
     return added.length > 0;
+  }
+  function forSync(r) {
+    if (!r || !r.photo) return r;
+    var c = {};
+    Object.keys(r).forEach(function (k) { if (k !== 'photo') c[k] = r[k]; });
+    return c;
   }
   function pullNow(manual) {
     if (!S.api) { setSyncState('local'); return Promise.resolve(); }
@@ -2615,6 +2701,13 @@ h1, h2, h3, p { margin: 0; }
     el.doneChange.hidden = !extra;
     el.doneChange.textContent = extra;
     el.doneChange.className = cls;
+    if (d.photo) {
+      el.donePhotoImg.src = d.photo;
+      el.donePhoto.hidden = false;
+    } else {
+      el.donePhoto.hidden = true;
+      try { el.donePhotoImg.removeAttribute('src'); } catch (e) {}
+    }
   }
   function popBadge(i) {
     var b = D.badges[i];
@@ -2651,8 +2744,6 @@ h1, h2, h3, p { margin: 0; }
     draft.snacks = [];
     draft.chips = [0, 0, 0, 0, 0];
     draft.change = [0, 0, 0, 0, 0];
-    el.priceInput.value = '';
-    updatePricePreview();
     snackMessage('');
   }
   function onPayNext() {
@@ -2722,12 +2813,14 @@ h1, h2, h3, p { margin: 0; }
     }
     var changeArr = normChangeArr(rec.change);
     W.done = {
+      id: rec.id,
       who: rec.who,
       needed: rec.needed,
       paid: rec.paid,
       summary: itemsSummary(rec),
       changeSum: calcChangeSum(changeArr),
-      changeArr: changeArr
+      changeArr: changeArr,
+      photo: ''
     };
     resetDraft();
     S.date = rec.date;
@@ -2736,6 +2829,80 @@ h1, h2, h3, p { margin: 0; }
     goStep('done');
     startDoneTimer();
     buzz(20);
+    if (S.cctv) takeRecordPhoto(rec.id);
+  }
+
+  /* ─────────── CCTV 인증샷 (전면 카메라 1장 → 320px JPEG 압축, 실패해도 기록은 정상) ─────────── */
+  function captureSelfie() {
+    return new Promise(function (resolve) {
+      var done = false, timer = 0, stream = null, vid = null;
+      function finish(data) {
+        if (done) return;
+        done = true;
+        if (timer) { clearTimeout(timer); timer = 0; }
+        if (stream) { stopCameraStream(stream); stream = null; }
+        if (vid) { try { vid.pause(); vid.srcObject = null; } catch (e) {} vid = null; }
+        resolve(typeof data === 'string' ? data : '');
+      }
+      timer = setTimeout(function () { finish(''); }, SELFIE_TIMEOUT);
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { finish(''); return; }
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'user' } }, audio: false })
+          .then(function (s) {
+            if (done) { stopCameraStream(s); return; }
+            stream = s;
+            var v = document.createElement('video');
+            vid = v;
+            try {
+              v.setAttribute('playsinline', '');
+              v.muted = true;
+              v.autoplay = true;
+              v.srcObject = s;
+            } catch (e0) {}
+            try { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); } catch (e1) {}
+            var tries = 0;
+            function snap() {
+              if (done) return;
+              if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+                try {
+                  var vw = v.videoWidth, vh = v.videoHeight;
+                  var w = Math.min(SELFIE_MAX_W, vw);
+                  var h = Math.max(1, Math.round(vh * w / vw));
+                  var cv = document.createElement('canvas');
+                  cv.width = w; cv.height = h;
+                  var cx = cv.getContext('2d');
+                  if (!cx) { finish(''); return; }
+                  cx.drawImage(v, 0, 0, w, h);
+                  var out = cv.toDataURL('image/jpeg', SELFIE_QUALITY);
+                  finish(out && out.indexOf('data:image/') === 0 ? out : '');
+                } catch (e2) { finish(''); }
+                return;
+              }
+              tries++;
+              if (tries >= 12) { finish(''); return; }
+              setTimeout(snap, 120);
+            }
+            snap();
+          })
+          .catch(function () { finish(''); });
+      } catch (e) { finish(''); }
+    });
+  }
+  function takeRecordPhoto(recId) {
+    if (!recId) return;
+    captureSelfie().then(function (photo) {
+      if (!photo) return;
+      var target = null;
+      for (var i = 0; i < S.records.length; i++) {
+        if (S.records[i] && S.records[i].id === recId) { target = S.records[i]; break; }
+      }
+      if (!target) return;
+      target.photo = photo;
+      target.updatedAt = new Date().toISOString();
+      saveRecords();
+      if (W.done && W.done.id === recId) { W.done.photo = photo; renderDone(); }
+      renderLedger();
+    }).catch(function () {});
   }
 
   /* ─────────── 간식 메뉴판 (localStorage.chip_ledger_snacks_v1) ─────────── */
@@ -2847,45 +3014,7 @@ h1, h2, h3, p { margin: 0; }
   }
   function updateMenuCount() {
     var n = Object.keys(S.snacks || {}).length;
-    if (el.menuCount) el.menuCount.textContent = String(n);
-    if (el.btnMenu) el.btnMenu.classList.toggle('has', n > 0);
     if (el.menuHeadCnt) el.menuHeadCnt.textContent = n ? '(' + n + ')' : '';
-  }
-
-  /* ─────────── STEP 2: 편의점 정가 → 50% 계산 줄 ─────────── */
-  function updatePricePreview() {
-    var raw = String(el.priceInput.value == null ? '' : el.priceInput.value).trim();
-    if (!raw) {
-      el.pricePrev.textContent = '정가를 넣으면 50% 칩으로 계산해요';
-      el.pricePrev.className = 'price-prev';
-      return;
-    }
-    var p = Number(raw);
-    if (!isFinite(p) || p <= 0) {
-      el.pricePrev.textContent = '정가를 숫자로 넣어 주세요';
-      el.pricePrev.className = 'price-prev warn';
-      return;
-    }
-    var half = p * 0.5;
-    var chips = priceToChips(p);
-    var txt;
-    if (half > SNACK_MAX) txt = '→ ' + fmt(half) + '원 (최대 ' + fmt(SNACK_MAX) + '칩)';
-    else if (half % SNACK_STEP !== 0) txt = '→ ' + fmt(half) + '원 (반올림 ' + fmt(chips) + '칩)';
-    else txt = '→ ' + fmt(half) + '원 = ' + fmt(chips) + '칩';
-    el.pricePrev.textContent = txt;
-    el.pricePrev.className = 'price-prev on';
-  }
-  function addFromPrice() {
-    var raw = String(el.priceInput.value == null ? '' : el.priceInput.value).trim();
-    if (!raw) { snackMessage('편의점 정가를 입력해 주세요'); return; }
-    var p = Number(raw);
-    if (!isFinite(p) || p <= 0) { snackMessage('정가를 숫자로 입력해 주세요'); return; }
-    if (draft.snacks.length >= MAX_SNACKS) { snackMessage('간식은 한 번에 ' + MAX_SNACKS + '개까지 담을 수 있어요'); return; }
-    var chips = priceToChips(p);
-    el.priceInput.value = '';
-    updatePricePreview();
-    addSnack(chips);
-    buzz(6);
   }
 
   /* ─────────── 바코드 스캔 모달 ─────────── */
@@ -2968,6 +3097,7 @@ h1, h2, h3, p { margin: 0; }
     el.scanManual.hidden = false;
     el.scanCode.value = '';
     el.scanView.hidden = false;
+    el.scanStatus.hidden = false;
     el.scanStatus.className = 'scan-status';
     el.scanStatus.textContent = '카메라를 켜는 중…';
     scanMsg('');
@@ -3002,6 +3132,7 @@ h1, h2, h3, p { margin: 0; }
     el.scanLock.hidden = true;
     el.scanManual.hidden = false;
     el.scanCode.value = '';
+    el.scanStatus.hidden = false;
     el.scanStatus.className = 'scan-status';
     el.scanStatus.textContent = '카메라를 켜는 중…';
     setScanView('scan');
@@ -3011,6 +3142,7 @@ h1, h2, h3, p { margin: 0; }
     stopScanner();
     SC.detector = null;
     el.scanView.hidden = true;
+    el.scanStatus.hidden = false;
     el.scanStatus.className = 'scan-status err';
     el.scanStatus.textContent = msg;
   }
@@ -3018,6 +3150,7 @@ h1, h2, h3, p { margin: 0; }
     stopScanner();
     SC.detector = null;
     el.scanView.hidden = false;
+    el.scanStatus.hidden = false;
     el.scanStatus.className = 'scan-status';
     el.scanStatus.textContent = '카메라를 켜는 중…';
     var hasBD = (typeof window.BarcodeDetector === 'function');
@@ -3068,6 +3201,7 @@ h1, h2, h3, p { margin: 0; }
     el.scanView.hidden = true;
     el.scanHit.hidden = true;
     el.scanHit.innerHTML = '';
+    el.scanStatus.hidden = false;
     el.scanStatus.className = 'scan-status';
     el.scanStatus.textContent = '등록되지 않은 간식이에요. 부모님께 등록을 부탁해 주세요!';
     el.scanLockCode.textContent = SC.code ? '바코드 ' + SC.code : '';
@@ -3096,6 +3230,7 @@ h1, h2, h3, p { margin: 0; }
     var hit = findSnackByBarcode(c);
     if (!hit) { showScanLock(c); return; }
     if (draft.snacks.length >= MAX_SNACKS) {
+      el.scanStatus.hidden = false;
       el.scanStatus.className = 'scan-status err';
       el.scanStatus.textContent = hit.name + ' — 간식은 한 번에 ' + MAX_SNACKS + '개까지 담을 수 있어요';
       return;
@@ -3104,15 +3239,12 @@ h1, h2, h3, p { margin: 0; }
     el.scanView.hidden = true;
     el.scanManual.hidden = true;
     el.scanLock.hidden = true;
+    el.scanStatus.hidden = true;
     el.scanStatus.className = 'scan-status';
-    el.scanStatus.textContent = '등록된 간식이에요! 담을지 골라 주세요';
+    el.scanStatus.textContent = '';
     el.scanHit.innerHTML =
-      '<div class="hit-ico" aria-hidden="true">🍪</div>' +
-      '<div class="hit-name">' + esc(hit.name) + '</div>' +
-      '<div class="hit-price">' +
-        (hit.retailPrice > 0 ? '<span class="hit-retail">정가 ' + fmt(hit.retailPrice) + '원</span><span class="hit-arrow" aria-hidden="true">→</span>' : '') +
-        '<b class="hit-chips">' + fmt(hit.chips) + ' 칩</b>' +
-      '</div>' +
+      '<div class="hit-name"><span class="hit-ico" aria-hidden="true">🍪</span>' + esc(hit.name) + '</div>' +
+      '<div class="hit-price"><b class="hit-chips">' + fmt(hit.chips) + ' 칩</b></div>' +
       '<div class="hit-acts">' +
         '<button type="button" class="btn" data-hit="skip">안 담기</button>' +
         '<button type="button" class="btn primary" data-hit="add">담기</button>' +
@@ -3160,6 +3292,7 @@ h1, h2, h3, p { margin: 0; }
     el.scanHit.hidden = true;
     el.scanHit.innerHTML = '';
     el.scanLock.hidden = true;
+    el.scanStatus.hidden = false;
     el.scanStatus.className = 'scan-status';
     el.scanStatus.textContent = '처음 보는 간식이에요!';
     setScanView('reg');
@@ -3264,10 +3397,10 @@ h1, h2, h3, p { margin: 0; }
       '</div>';
     }).join('');
   }
-  function openMenuModal() {
+  function openMenuModal(startUnlocked) {
     cancelMenuDel();
     MF.mode = ''; MF.key = '';
-    menuUnlocked = false;
+    menuUnlocked = !!startUnlocked;
     updateMenuLockUi();
     el.menuForm.hidden = true;
     el.menuSearch.value = '';
@@ -3387,11 +3520,11 @@ h1, h2, h3, p { margin: 0; }
 
   /* ─────────── 간식 스캔 · 메뉴판 이벤트 ─────────── */
   function bindSnackTools() {
-    el.priceInput.addEventListener('input', updatePricePreview);
-    el.priceInput.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); addFromPrice(); } });
-    el.btnAddPrice.addEventListener('click', addFromPrice);
     el.btnScan.addEventListener('click', function () { buzz(6); openScanModal(); });
-    el.btnMenu.addEventListener('click', function () { buzz(6); openMenuModal(); });
+    el.btnMenu.addEventListener('click', function () {
+      buzz(6);
+      requireMenuParent(function () { openMenuModal(true); });
+    });
 
     el.btnScanClose.addEventListener('click', closeScanModal);
     el.scanModal.addEventListener('click', function (ev) { if (ev.target === el.scanModal) closeScanModal(); });
@@ -3738,8 +3871,14 @@ h1, h2, h3, p { margin: 0; }
       var diff = '';
       if (r.paid < r.needed) diff = '<span class="mismatch short">' + fmt(r.needed - r.paid) + '칩 부족</span>';
       else if (r.paid > r.needed) diff = '<span class="mismatch over">거스름돈 ' + fmt(r.paid - r.needed) + '칩</span>';
+      var photoHtml = r.photo
+        ? '<button type="button" class="rec-photo" data-photo="' + esc(r.id) + '" aria-label="' + esc(r.who) + ' CCTV 인증샷 크게 보기">' +
+            '<img src="' + esc(r.photo) + '" alt=""><span class="rec-photo-ico" aria-hidden="true">📸</span>' +
+          '</button>'
+        : '';
       dHtml += '<div class="rec-row">' +
         '<span class="rec-time">' + hhmm(r.ts) + '</span>' +
+        photoHtml +
         '<div class="rec-main">' +
           '<div class="rec-line1">' +
             '<span class="who-dot" data-k="' + ki + '"></span>' +
@@ -3757,6 +3896,8 @@ h1, h2, h3, p { margin: 0; }
   }
 
   function onRecordsClick(ev) {
+    var pb = closest(ev.target, '[data-photo]');
+    if (pb) { openPhotoModal(pb.getAttribute('data-photo')); buzz(5); return; }
     var btn = closest(ev.target, '.del-btn');
     if (!btn) return;
     var id = btn.getAttribute('data-del');
@@ -3772,6 +3913,22 @@ h1, h2, h3, p { margin: 0; }
     btn.classList.add('confirm');
     btn.textContent = '정말 삭제?';
     pendingDel.timer = setTimeout(function () { clearPendingDelete(); }, 8000);
+  }
+  function openPhotoModal(id) {
+    var rec = null;
+    for (var i = 0; i < S.records.length; i++) {
+      if (S.records[i] && S.records[i].id === id) { rec = S.records[i]; break; }
+    }
+    if (!rec || !rec.photo) return;
+    el.photoBig.src = rec.photo;
+    el.photoWho.innerHTML = '<span class="who-dot" data-k="' + Math.max(0, KIDS.indexOf(rec.who)) + '"></span><b>' + esc(rec.who) + '</b>';
+    el.photoWhen.textContent = fmtDateLabel(rec.date) + ' ' + hhmm(rec.ts);
+    el.photoItems.textContent = (itemsSummary(rec) || '내역 없음') + ' · ' + fmt(rec.needed) + '칩';
+    el.photoModal.hidden = false;
+  }
+  function closePhotoModal() {
+    el.photoModal.hidden = true;
+    try { el.photoBig.removeAttribute('src'); } catch (e) {}
   }
   function doDelete(id) {
     S.records = S.records.filter(function (r) { return r.id !== id; });
@@ -3837,6 +3994,7 @@ h1, h2, h3, p { margin: 0; }
     el.inpApi.value = S.api || '';
     setPingResult(S.api ? '연결된 주소가 저장돼 있어요.' : '지금은 로컬 모드예요. 이 태블릿에만 저장돼요.', '');
     setPinSecOpen(false);
+    renderCctvUi();
     el.settingsModal.hidden = false;
   }
   function closeSettings() { el.settingsModal.hidden = true; setPinSecOpen(false); }
@@ -3879,6 +4037,15 @@ h1, h2, h3, p { margin: 0; }
     el.btnSettings.addEventListener('click', openSettings);
     el.btnCloseSettings.addEventListener('click', closeSettings);
     el.settingsModal.addEventListener('click', function (ev) { if (ev.target === el.settingsModal) closeSettings(); });
+    el.btnCctvToggle.addEventListener('click', function () {
+      S.cctv = !S.cctv;
+      saveCctv();
+      renderCctvUi();
+      showToast(S.cctv ? '📸 CCTV 인증샷을 켰어요' : '📸 CCTV 인증샷을 껐어요');
+      buzz(6);
+    });
+    el.btnPhotoClose.addEventListener('click', closePhotoModal);
+    el.photoModal.addEventListener('click', function (ev) { if (ev.target === el.photoModal) closePhotoModal(); });
     el.confirmModal.addEventListener('click', function (ev) { if (ev.target === el.confirmModal) el.confirmModal.hidden = true; });
     el.btnCancelShort.addEventListener('click', function () { el.confirmModal.hidden = true; });
     el.btnOkShort.addEventListener('click', function () { el.confirmModal.hidden = true; openPinForRecord(); });
@@ -3912,6 +4079,7 @@ h1, h2, h3, p { margin: 0; }
         return;
       }
       if (ev.key === 'Escape') {
+        if (!el.photoModal.hidden) { closePhotoModal(); return; }
         if (!el.scanModal.hidden) { closeScanModal(); return; }
         if (!el.menuModal.hidden) { closeMenuModal(); return; }
         if (!el.confirmModal.hidden) { el.confirmModal.hidden = true; return; }
@@ -4100,6 +4268,7 @@ h1, h2, h3, p { margin: 0; }
   /* ─────────── boot ─────────── */
   var EL_IDS = [
     'tabKiosk', 'tabLedger', 'paneKiosk', 'paneLedger', 'syncChip', 'btnSettings',
+    'cctvBadge', 'btnCctvToggle', 'cctvToggleState',
     'wzSteps', 'stageWho', 'stageWhat', 'stagePay', 'stageChange', 'stageDone',
     'whoGrid', 'btnBackWhat', 'whatWhoBadge', 'whatWhoName', 'itemsList', 'snackMsg', 'snackList',
     'needDetail', 'needTotal', 'btnNextWhat',
@@ -4107,14 +4276,15 @@ h1, h2, h3, p { margin: 0; }
     'needAmt', 'cmpFill', 'cmpStatus', 'btnPayNext',
     'btnBackChange', 'changeSummary', 'changeBox', 'changeGrid', 'changeStatus', 'changeMsg', 'changeSub',
     'btnClearChange', 'btnAutoChange', 'btnRecord',
-    'doneTitle', 'doneItems', 'doneChange', 'doneCount', 'btnDoneHome', 'btnDoneLedger',
+    'doneTitle', 'doneItems', 'doneChange', 'donePhoto', 'donePhotoImg', 'doneCount', 'btnDoneHome', 'btnDoneLedger',
     'datePrev', 'datePicker', 'dateNext', 'btnToday', 'dateLabel', 'tubTitle', 'tubList', 'tubTotal', 'tubTotalCnt',
     'personList', 'recordsCount', 'recordsList',
     'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
     'confirmModal', 'confirmTitle', 'confirmText', 'btnCancelShort', 'btnOkShort',
+    'photoModal', 'btnPhotoClose', 'photoBig', 'photoWho', 'photoWhen', 'photoItems',
     'pinModal', 'pinTitle', 'pinWhoDot', 'pinDots', 'pinMsg', 'pinPad',
     'btnPinToggle', 'pinSecArrow', 'pinSecBody',
-    'btnScan', 'btnMenu', 'menuCount', 'priceInput', 'pricePrev', 'btnAddPrice',
+    'btnScan', 'btnMenu',
     'scanModal', 'scanTitle', 'btnScanClose', 'scanPane', 'scanReg', 'scanView', 'scanVideo', 'scanStatus', 'scanHit',
     'scanLock', 'scanLockCode', 'btnScanUnlock', 'scanManual',
     'scanCode', 'btnScanGo', 'scanMsg', 'regBarcode', 'lnkGoogle', 'lnkNaver', 'regName', 'regPrice', 'regCalcHalf',
@@ -4134,6 +4304,7 @@ h1, h2, h3, p { margin: 0; }
     renderKiosk();
     renderLedger();
     renderSyncChip();
+    renderCctvUi();
     updateMenuCount();
   }
   function boot() {
@@ -4141,6 +4312,7 @@ h1, h2, h3, p { margin: 0; }
     buildKiosk();
     loadLocal();
     loadLocalPins();
+    loadLocalCctv();
     loadLocalSnacks();
     buildPinUi();
     knownToday = todayStr();
