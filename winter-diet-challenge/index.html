@@ -466,19 +466,6 @@ body {
   color: var(--quiet);
 }
 
-.net-bar-bg {
-  height: 8px;
-  background: var(--fill);
-  border-radius: 999px;
-  overflow: hidden;
-}
-.net-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--ok);
-  transition: width 200ms ease-out;
-}
-
 /* Checklists */
 .check-group {
   display: flex;
@@ -837,219 +824,276 @@ body {
   .seg button { padding: 0 10px; }
 }
 
-/* ── 식단 끼니 선택 ── */
-.slot-picker {
+/* ── 자동 식단: 요일 칩 ── */
+.day-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 4px;
-  background: var(--fill);
-  padding: 3px;
-  border-radius: 12px;
 }
-.slot-chip {
+.day-chip {
   appearance: none;
   border: 0;
-  background: transparent;
-  color: var(--quiet);
+  background: var(--fill);
+  color: var(--text);
   font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 44px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 120ms ease-out, background 140ms ease-out;
+}
+.day-chip:active { transform: scale(.95); }
+.day-chip.is-today { box-shadow: inset 0 0 0 1.5px var(--key); }
+.day-chip[aria-pressed="true"] {
+  background: var(--key);
+  color: var(--on-key);
+}
+.food-note {
+  margin: 0;
   font-size: 13px;
   font-weight: 600;
-  min-height: 36px;
-  border-radius: 9px;
-  cursor: pointer;
-  transition: transform 120ms ease-out, background 140ms ease-out;
-}
-.slot-chip:active { transform: scale(.97); }
-.slot-chip[aria-pressed="true"] {
-  background: var(--key);
-  color: var(--on-key);
-}
-
-/* ── 운동 30분 세트 버튼 그리드 ── */
-.ex-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 7px;
-}
-.ex-preset {
-  appearance: none;
-  border: 0;
-  background: var(--fill);
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  border-radius: 13px;
-  padding: 10px 12px;
-  min-height: 54px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  cursor: pointer;
-  transition: transform 120ms ease-out;
-}
-.ex-preset:active { transform: scale(.97); }
-.ex-name {
-  font-size: 14px;
-  font-weight: 700;
-}
-.ex-meta {
-  font-size: 11px;
   color: var(--quiet);
-  font-weight: 500;
 }
-.ex-add-grid {
+.food-note[hidden] { display: none; }
+
+/* ── 자동 식단: 끼니 카드 ── */
+.menu-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
 }
-.ex-add-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr 60px;
-  gap: 7px;
-}
-.ex-add-row .text-input { padding-right: 34px; }
-.ex-add-row .unit { right: 10px; }
-
-/* ── 월~일 추천 식단 ── */
-.week-head {
+.menu-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-}
-.week-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text);
-}
-.week-bar {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
-}
-.week-chip {
-  appearance: none;
-  border: 0;
+  gap: 10px;
   background: var(--fill);
-  color: var(--text);
-  font: inherit;
+  border-radius: 12px;
+  padding: 11px 13px;
+  min-height: 44px;
+}
+.menu-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+.menu-kcal {
   font-size: 13px;
   font-weight: 700;
-  min-height: 38px;
-  border-radius: 10px;
-  cursor: pointer;
-  transition: transform 120ms ease-out, background 140ms ease-out;
-}
-.week-chip:active { transform: scale(.95); }
-.week-chip.is-today { box-shadow: inset 0 0 0 1.5px var(--key); }
-.week-chip[aria-pressed="true"] {
-  background: var(--key);
-  color: var(--on-key);
-}
-.week-preview {
-  background: var(--fill);
-  border-radius: 16px;
-  padding: 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.week-preview[hidden] { display: none; }
-.week-preview-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.week-preview-title {
-  font-size: 14px;
-  font-weight: 700;
-}
-.week-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1.4;
-}
-.week-row-label {
-  flex-shrink: 0;
-  width: 30px;
-  font-size: 12px;
-  font-weight: 700;
   color: var(--quiet);
-}
-.week-row-name { flex: 1; min-width: 0; }
-.week-row-kcal {
-  flex-shrink: 0;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--quiet);
-}
-.week-note { font-size: 11px; color: var(--quiet); line-height: 1.45; }
-.week-apply-btn { font-size: 14px; }
-.week-preview-actions {
-  display: flex;
-  gap: 8px;
-  align-items: stretch;
-}
-.week-preview-actions .week-apply-btn {
-  flex: 1;
-  min-width: 0;
-  height: auto;
-  min-height: 44px;
-  padding: 6px 10px;
-  line-height: 1.25;
-}
-.week-edit-btn {
-  flex-shrink: 0;
-  height: auto;
-  min-height: 44px;
-  padding: 6px 14px;
-  font-size: 14px;
-  background: var(--card);
   white-space: nowrap;
 }
-.week-edit-btn[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--key); }
-
-/* ── 아빠 전용: 주간 식단 편집 ── */
-.week-editor {
+.meal-check {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  min-height: 48px;
+  border-radius: 14px;
   background: var(--fill);
-  border-radius: 16px;
-  padding: 13px;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  transition: transform 120ms ease-out, background 140ms ease-out, box-shadow 140ms ease-out;
+}
+.meal-check:active { transform: scale(.98); }
+.meal-check[aria-checked="true"] {
+  background: var(--ok-bg);
+  color: var(--ok);
+  box-shadow: inset 0 0 0 1.5px var(--ok);
+}
+.meal-check[aria-checked="true"] .chk-box {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--card);
+}
+
+/* ── 운동 2종 체크 카드 ── */
+.ex-cards {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.week-editor[hidden] { display: none; }
-.week-editor .slot-picker,
-.week-editor .preset-chip,
-.week-editor .text-input,
-.week-editor .item-row,
-.week-editor .sec-btn { background: var(--card); }
-.we-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.we-title { font-size: 13px; font-weight: 700; }
-.we-hint { font-size: 11px; color: var(--quiet); line-height: 1.45; }
-.we-close-btn { width: 100%; }
-.we-reset {
+.ex-card {
   appearance: none;
   border: 0;
-  background: transparent;
-  color: var(--quiet);
+  width: 100%;
+  background: var(--fill);
+  color: var(--text);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  text-decoration: underline;
-  min-height: 44px;
-  padding: 0 8px;
+  text-align: left;
+  border-radius: 16px;
+  padding: 16px 15px;
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
   cursor: pointer;
+  transition: transform 120ms ease-out, background 140ms ease-out, box-shadow 140ms ease-out;
 }
-.we-reset.is-armed { color: var(--bad); }
+.ex-card:active { transform: scale(.98); }
+.ex-card .chk-box {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+.ex-card[aria-checked="true"] {
+  background: var(--ok-bg);
+  box-shadow: inset 0 0 0 2px var(--ok);
+}
+.ex-card[aria-checked="true"] .chk-box {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--card);
+}
+.ex-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.ex-card-name {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.ex-card-meta {
+  font-size: 13px;
+  color: var(--quiet);
+  font-weight: 500;
+}
+.ex-card[aria-checked="true"] .ex-card-meta {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+/* ── 칼로리 수지 배너 ── */
+.balance-banner {
+  border-radius: 18px;
+  padding: 16px 16px 15px;
+  background: var(--fill);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: background 160ms ease-out;
+}
+.balance-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--quiet);
+}
+.balance-val {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.balance-sub {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.balance-banner[data-dir="minus"] { background: var(--ok-bg); }
+.balance-banner[data-dir="minus"] .balance-val { color: var(--ok); }
+.balance-banner[data-dir="plus"] { background: var(--bad-bg); }
+.balance-banner[data-dir="plus"] .balance-val { color: var(--bad); }
+.balance-banner[data-dir="zero"] .balance-val { color: var(--text); }
+
+/* ── 계정 고정 배지 / 읽기 전용 카드 ── */
+.seg[hidden] { display: none; }
+.lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.lock-badge[hidden] { display: none; }
+.lock-badge svg { flex-shrink: 0; opacity: .65; }
+.person-tile.readonly { cursor: default; }
+.share-preview strong {
+  display: block;
+  color: var(--text);
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+.share-preview > div + div {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--card);
+}
+
+/* ── 함께 비교 (변화 탭) ── */
+.cmp-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.cmp-tile {
+  background: var(--fill);
+  border-radius: 16px;
+  padding: 14px 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+.cmp-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.cmp-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.cmp-name {
+  color: var(--quiet);
+  font-weight: 700;
+}
+.cmp-tile-weight {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  line-height: 1.1;
+  font-size: 12px;
+  color: var(--quiet);
+  font-weight: 600;
+}
+.cmp-tile-weight strong {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.cmp-tile-change {
+  font-size: 13px;
+  font-weight: 700;
+}
+.cmp-bmi { margin-top: 2px; }
+.cmp-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  width: 100%;
+}
+.cmp-seg button { min-height: 32px; padding: 0 4px; font-size: 12px; }
+.hist-pct { font-size: 11px; font-weight: 700; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -1061,10 +1105,14 @@ body {
         <span class="sync-dot"></span>
         <span id="sync-label">미연동</span>
       </button>
-      <div class="seg" role="group" aria-label="기록 대상">
+      <div class="seg" role="group" aria-label="기록 대상" id="role-seg">
         <button type="button" id="tab-daughter" aria-pressed="true">딸</button>
         <button type="button" id="tab-dad" aria-pressed="false">아빠</button>
       </div>
+      <span class="lock-badge" id="lock-badge" hidden>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span id="lock-badge-text">내 계정</span>
+      </span>
     </div>
   </header>
 
@@ -1165,28 +1213,28 @@ body {
         </div>
       </div>
 
-      <!-- 기초대사량 · 소모 · 섭취 요약 -->
+      <!-- 오늘 칼로리 수지: 섭취 − (기초대사량 + 운동 소모) -->
+      <div class="balance-banner" id="today-balance" data-dir="zero" aria-live="polite">
+        <span class="balance-lbl">오늘 수지 (섭취 − 기초대사량 − 운동 소모)</span>
+        <strong class="balance-val" id="today-balance-val">-</strong>
+        <span class="balance-sub" id="today-balance-sub"></span>
+      </div>
       <div class="stat-grid">
         <div class="stat-box">
+          <span class="stat-lbl">섭취</span>
+          <span class="stat-num" id="today-stat-in">0</span>
+          <span class="stat-sub" id="today-stat-snack">고백 0</span>
+        </div>
+        <div class="stat-box">
           <span class="stat-lbl">기초대사량</span>
-          <span class="stat-num" id="stat-bmr">-</span>
-          <span class="stat-sub" id="stat-age">추정치</span>
+          <span class="stat-num" id="today-stat-bmr">-</span>
+          <span class="stat-sub" id="today-stat-age">추정치</span>
         </div>
         <div class="stat-box">
-          <span class="stat-lbl">총 소모 추정</span>
-          <span class="stat-num" id="stat-burn">-</span>
-          <span class="stat-sub" id="stat-ex">운동 0</span>
+          <span class="stat-lbl">운동 소모</span>
+          <span class="stat-num" id="today-stat-ex">0</span>
+          <span class="stat-sub" id="today-stat-ex-sub">체크 없음</span>
         </div>
-        <div class="stat-box">
-          <span class="stat-lbl">총 섭취</span>
-          <span class="stat-num" id="stat-in">0</span>
-          <span class="stat-sub" id="stat-snack">고백 0</span>
-        </div>
-      </div>
-      <div class="net-bar-bg"><div class="net-bar-fill" id="net-bar" style="width:0%"></div></div>
-      <div class="goal-line">
-        <span id="net-desc">키·체중을 입력하면 하루 권장 섭취량이 계산돼요</span>
-        <strong id="net-badge"></strong>
       </div>
     </section>
 
@@ -1226,93 +1274,112 @@ body {
     </section>
   </div>
 
-  <!-- TAB 2: 식단 (아침·점심·저녁) -->
+  <!-- TAB 2: 식단 (월~토 자동 식단 · 아침·점심·저녁 메뉴만) -->
   <div class="tab-panel" id="view-food">
     <section class="card">
       <div class="section-head">
-        <h2 class="section-title">식단 칼로리</h2>
-        <span class="badge ok" id="meal-total-badge">0 kcal</span>
+        <h2 class="section-title">월~토 자동 식단</h2>
+        <span class="badge ok" id="food-day-badge">950 kcal / 1,000 이하</span>
       </div>
-      <div class="week-head">
-        <span class="week-title" id="week-title">아빠가 짠 주간 식단</span>
-        <span class="caption">요일을 누르면 하루 구성이 보여요</span>
+      <div class="day-bar" id="food-day-bar" role="group" aria-label="요일 선택">
+        <button type="button" class="day-chip" data-wday="1" aria-pressed="false">월</button>
+        <button type="button" class="day-chip" data-wday="2" aria-pressed="false">화</button>
+        <button type="button" class="day-chip" data-wday="3" aria-pressed="false">수</button>
+        <button type="button" class="day-chip" data-wday="4" aria-pressed="false">목</button>
+        <button type="button" class="day-chip" data-wday="5" aria-pressed="false">금</button>
+        <button type="button" class="day-chip" data-wday="6" aria-pressed="false">토</button>
       </div>
-      <div class="week-bar" id="week-bar" role="group" aria-label="아빠가 짠 주간 식단">
-        <button type="button" class="week-chip" data-wday="1" aria-pressed="false">월</button>
-        <button type="button" class="week-chip" data-wday="2" aria-pressed="false">화</button>
-        <button type="button" class="week-chip" data-wday="3" aria-pressed="false">수</button>
-        <button type="button" class="week-chip" data-wday="4" aria-pressed="false">목</button>
-        <button type="button" class="week-chip" data-wday="5" aria-pressed="false">금</button>
-        <button type="button" class="week-chip" data-wday="6" aria-pressed="false">토</button>
-        <button type="button" class="week-chip" data-wday="0" aria-pressed="false">일</button>
-      </div>
-      <div class="week-preview" id="week-preview"></div>
-      <div class="week-editor" id="week-editor" hidden></div>
-      <div class="slot-picker" id="meal-slot-picker" role="group" aria-label="직접 추가할 끼니">
-        <button type="button" class="slot-chip" data-slot="breakfast" aria-pressed="true">아침</button>
-        <button type="button" class="slot-chip" data-slot="lunch" aria-pressed="false">점심</button>
-        <button type="button" class="slot-chip" data-slot="dinner" aria-pressed="false">저녁</button>
-      </div>
-      <div class="add-row">
-        <input class="text-input" id="meal-name" type="text" placeholder="메뉴명">
-        <input class="text-input" id="meal-kcal" type="number" inputmode="numeric" placeholder="kcal">
-        <button type="button" class="add-btn" id="meal-add">추가</button>
-      </div>
-      <span class="caption">위에서 끼니를 고르고 추가하면 그 끼니에 들어가요. 아래 각 끼니의 버튼은 바로 그 끼니로 들어가요.</span>
+      <p class="food-note" id="food-sun-note" hidden>일요일은 휴식일이에요</p>
     </section>
 
     <section class="card">
       <div class="section-head">
         <h2 class="section-title">아침</h2>
-        <span class="badge ok" id="meal-breakfast-badge">0 kcal</span>
+        <span class="badge ok" id="food-breakfast-total">0 kcal</span>
       </div>
-      <div class="chip-wrap" id="meal-breakfast-presets"></div>
-      <div class="item-list" id="meal-breakfast-list"></div>
+      <div class="menu-list" id="food-breakfast-menu"></div>
+      <button type="button" class="meal-check" id="food-breakfast-check" role="checkbox" aria-checked="false">
+        <span class="chk-box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+        <span>먹었어요</span>
+      </button>
     </section>
 
     <section class="card">
       <div class="section-head">
         <h2 class="section-title">점심</h2>
-        <span class="badge ok" id="meal-lunch-badge">0 kcal</span>
+        <span class="badge ok" id="food-lunch-total">0 kcal</span>
       </div>
-      <div class="chip-wrap" id="meal-lunch-presets"></div>
-      <div class="item-list" id="meal-lunch-list"></div>
+      <div class="menu-list" id="food-lunch-menu"></div>
+      <button type="button" class="meal-check" id="food-lunch-check" role="checkbox" aria-checked="false">
+        <span class="chk-box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+        <span>먹었어요</span>
+      </button>
     </section>
 
     <section class="card">
       <div class="section-head">
         <h2 class="section-title">저녁</h2>
-        <span class="badge ok" id="meal-dinner-badge">0 kcal</span>
+        <span class="badge ok" id="food-dinner-total">0 kcal</span>
       </div>
-      <div class="chip-wrap" id="meal-dinner-presets"></div>
-      <div class="item-list" id="meal-dinner-list"></div>
+      <div class="menu-list" id="food-dinner-menu"></div>
+      <button type="button" class="meal-check" id="food-dinner-check" role="checkbox" aria-checked="false">
+        <span class="chk-box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+        <span>먹었어요</span>
+      </button>
     </section>
   </div>
 
-  <!-- TAB 3: 운동 (종류별 30분 단위) -->
+  <!-- TAB 3: 운동 (유산소 러닝 · 근력운동 2종 체크) -->
   <div class="tab-panel" id="view-ex">
     <section class="card">
       <div class="section-head">
-        <h2 class="section-title">운동</h2>
-        <span class="badge low" id="ex-total-badge">0분 · 0 kcal</span>
+        <h2 class="section-title">오늘의 운동</h2>
+        <span class="caption" id="ex-weight-hint">오늘 몸무게 기준이에요</span>
       </div>
-      <span class="caption" id="ex-weight-hint">오늘 몸무게 기준 30분 세트 소모 칼로리예요. 누를 때마다 30분씩 쌓여요.</span>
-      <div class="ex-grid" id="ex-presets"></div>
-      <div class="ex-add-grid">
-        <input class="text-input" id="ex-name" type="text" list="ex-name-list" maxlength="30" placeholder="운동명 직접 입력 (예: 줄넘기)">
-        <div class="ex-add-row">
-          <div class="input-wrap">
-            <input class="text-input" id="ex-mins" type="number" inputmode="numeric" min="5" step="30" value="30" aria-label="운동 시간(분)">
-            <span class="unit">분</span>
-          </div>
-          <div class="input-wrap">
-            <input class="text-input" id="ex-kcal" type="number" inputmode="numeric" min="1" placeholder="자동" aria-label="소모 kcal">
-            <span class="unit">kcal</span>
-          </div>
-          <button type="button" class="add-btn" id="ex-add">추가</button>
+      <div class="ex-cards">
+        <button type="button" class="ex-card" id="ex-card-running" role="checkbox" aria-checked="false">
+          <span class="chk-box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+          <span class="ex-card-info">
+            <span class="ex-card-name">유산소 러닝 30분</span>
+            <span class="ex-card-meta" id="ex-meta-running">30분 · 210 kcal</span>
+          </span>
+        </button>
+        <button type="button" class="ex-card" id="ex-card-strength" role="checkbox" aria-checked="false">
+          <span class="chk-box"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+          <span class="ex-card-info">
+            <span class="ex-card-name">근력운동 30분</span>
+            <span class="ex-card-meta" id="ex-meta-strength">30분 · 135 kcal</span>
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2 class="section-title">오늘 칼로리 수지</h2>
+      </div>
+      <div class="balance-banner" id="ex-balance" data-dir="zero" aria-live="polite">
+        <span class="balance-lbl">오늘 수지 (섭취 − 기초대사량 − 운동 소모)</span>
+        <strong class="balance-val" id="ex-balance-val">-</strong>
+        <span class="balance-sub" id="ex-balance-sub"></span>
+      </div>
+      <div class="stat-grid">
+        <div class="stat-box">
+          <span class="stat-lbl">섭취</span>
+          <span class="stat-num" id="ex-stat-in">0</span>
+          <span class="stat-sub" id="ex-stat-snack">고백 0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-lbl">기초대사량</span>
+          <span class="stat-num" id="ex-stat-bmr">-</span>
+          <span class="stat-sub" id="ex-stat-age">추정치</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-lbl">운동 소모</span>
+          <span class="stat-num" id="ex-stat-ex">0</span>
+          <span class="stat-sub" id="ex-stat-ex-sub">체크 없음</span>
         </div>
       </div>
-      <div class="item-list" id="ex-list"></div>
     </section>
   </div>
 
@@ -1345,6 +1412,32 @@ body {
 
   <!-- TAB 5: 변화 -->
   <div class="tab-panel" id="view-trend">
+    <section class="card">
+      <div class="section-head">
+        <h2 class="section-title" id="cmp-title">함께 비교 · 감량 변화 (kg)</h2>
+      </div>
+      <div class="cmp-grid">
+        <div class="cmp-tile" data-cmp-role="daughter">
+          <span class="cmp-legend-item"><span class="cmp-dot" style="background:#E5484D"></span><span class="cmp-name">딸</span></span>
+          <div class="cmp-tile-weight"><strong id="cmp-daughter-weight">-</strong><span>kg</span></div>
+          <div class="cmp-tile-change" id="cmp-daughter-change">기록 없음</div>
+          <span class="badge none cmp-bmi" id="cmp-daughter-bmi">BMI -</span>
+        </div>
+        <div class="cmp-tile" data-cmp-role="dad">
+          <span class="cmp-legend-item"><span class="cmp-dot" style="background:#3B82F6"></span><span class="cmp-name">아빠</span></span>
+          <div class="cmp-tile-weight"><strong id="cmp-dad-weight">-</strong><span>kg</span></div>
+          <div class="cmp-tile-change" id="cmp-dad-change">기록 없음</div>
+          <span class="badge none cmp-bmi" id="cmp-dad-bmi">BMI -</span>
+        </div>
+      </div>
+      <div class="seg cmp-seg" role="group" aria-label="비교 기준" id="cmp-mode-seg">
+        <button type="button" data-cmp="change" aria-pressed="true">감량량 (kg)</button>
+        <button type="button" data-cmp="percent" aria-pressed="false">변화율 (%)</button>
+        <button type="button" data-cmp="weight" aria-pressed="false">체중 (kg)</button>
+      </div>
+      <div class="chart-wrap" id="cmp-wrap"></div>
+    </section>
+
     <section class="card">
       <div class="section-head">
         <h2 class="section-title">체중 변화</h2>
@@ -1412,44 +1505,14 @@ body {
       <button type="button" class="sec-btn" id="sync-test">연결 테스트</button>
     </div>
     <button type="button" class="primary-btn" id="sync-save">저장</button>
-    <button type="button" class="sec-btn" id="sync-share" style="width:100%">공유 링크 복사</button>
+    <div class="sheet-actions">
+      <button type="button" class="sec-btn" id="sync-share">딸 전용 링크 복사</button>
+      <button type="button" class="sec-btn" id="sync-share-dad">아빠 전용 링크 복사</button>
+    </div>
     <div class="share-preview" id="sync-share-preview"></div>
-    <p class="caption" style="margin:0">공유 링크를 카톡으로 보내면 딸은 크롬에서 링크만 눌러도 설정 없이 바로 연동돼요.</p>
+    <p class="caption" style="margin:0">딸 전용 링크를 카톡으로 보내면 딸 계정으로 고정되고, 크롬에서 링크만 눌러도 설정 없이 바로 연동돼요. 아빠 전용 링크는 아빠 계정으로 고정돼요.</p>
   </div>
 </div>
-
-<template id="week-editor-tpl">
-  <div class="we-head">
-    <span class="we-title" data-we-title></span>
-    <span class="badge ok" data-we-badge>0 kcal</span>
-  </div>
-  <div class="slot-picker" role="group" aria-label="편집할 끼니">
-    <button type="button" class="slot-chip" data-we-slot="breakfast" aria-pressed="true">아침</button>
-    <button type="button" class="slot-chip" data-we-slot="lunch" aria-pressed="false">점심</button>
-    <button type="button" class="slot-chip" data-we-slot="dinner" aria-pressed="false">저녁</button>
-  </div>
-  <div class="chip-wrap" data-we-presets></div>
-  <div class="item-list" data-we-list></div>
-  <div class="add-row">
-    <input class="text-input" data-we-name type="text" maxlength="40" placeholder="메뉴명" aria-label="메뉴명">
-    <input class="text-input" data-we-kcal type="number" inputmode="numeric" placeholder="kcal" aria-label="칼로리">
-    <button type="button" class="add-btn" data-we-add>추가</button>
-  </div>
-  <span class="we-hint">위 프리셋을 누르거나 직접 입력해 추가하면 바로 저장돼요. 항목의 × 를 누르면 삭제돼요.</span>
-  <button type="button" class="sec-btn we-close-btn" data-we-close>편집 닫기</button>
-  <button type="button" class="we-reset" data-we-reset>기본 식단으로 되돌리기</button>
-</template>
-
-<datalist id="ex-name-list">
-  <option value="걷기"></option>
-  <option value="조깅"></option>
-  <option value="줄넘기"></option>
-  <option value="댄스·홈트"></option>
-  <option value="자전거"></option>
-  <option value="맨몸 근력"></option>
-  <option value="수영"></option>
-  <option value="스트레칭"></option>
-</datalist>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -1466,155 +1529,54 @@ body {
   const SEED_ENTRY = { role: 'daughter', date: '2026-12-28', height: 161, weight: 63.0 };
 
   const MEAL_SLOTS = [
-    { id: 'breakfast', label: '아침', presets: [
-      ['계란 2개', 150], ['계란 1개', 75], ['통밀식빵', 100], ['우유', 130], ['요거트', 85],
-      ['바나나', 95], ['사과 반', 55], ['아몬드 10알', 70], ['요거트·바나나', 180], ['토스트·우유', 280]
-    ] },
-    { id: 'lunch', label: '점심', presets: [
-      ['일반 한식', 650], ['잡곡밥 2/3', 200], ['잡곡밥 반', 150], ['닭가슴살 샐러드', 320], ['닭가슴살', 120],
-      ['김밥 1줄', 450], ['고구마', 130], ['계란 1개', 75], ['두부 반 모', 120]
-    ] },
-    { id: 'dinner', label: '저녁', presets: [
-      ['두부구이·채소', 220], ['두부 반 모', 120], ['닭가슴살', 120], ['연어/고등어', 200], ['생선구이·밥 반', 380],
-      ['샐러드', 200], ['고구마', 130], ['잡곡밥 반', 150], ['계란 1개', 75]
-    ] }
+    { id: 'breakfast', label: '아침' },
+    { id: 'lunch', label: '점심' },
+    { id: 'dinner', label: '저녁' }
   ];
   const MEAL_SLOT_IDS = MEAL_SLOTS.map(s => s.id);
 
-  // 월~일 순환 추천 식단 (하루 약 1,300~1,500 kcal) — day는 JS getDay() 값 (일=0, 월=1 … 토=6)
-  const WEEK_PLAN = [
-    { label: '월', day: 1, meals: [
-      { slot: 'breakfast', name: '계란 2개+사과 반+우유', kcal: 335 },
-      { slot: 'lunch', name: '잡곡밥 2/3+생선구이+나물·국 건더기', kcal: 530 },
-      { slot: 'dinner', name: '닭가슴살+고구마 1개+샐러드+계란 1개', kcal: 435 }
-    ] },
-    { label: '화', day: 2, meals: [
-      { slot: 'breakfast', name: '통밀식빵 1장+계란후라이 1개+바나나+방울토마토', kcal: 330 },
-      { slot: 'lunch', name: '일반 한식 밥 2/3+고기반찬·김치·나물', kcal: 550 },
-      { slot: 'dinner', name: '두부 반 모 구이+잡곡밥 반+채소 볶음', kcal: 420 }
-    ] },
-    { label: '수', day: 3, meals: [
-      { slot: 'breakfast', name: '오트밀 40g+우유 1잔+사과 반', kcal: 335 },
-      { slot: 'lunch', name: '잡곡밥 2/3+소고기 100g+채소·쌈', kcal: 520 },
-      { slot: 'dinner', name: '연어구이 1토막+고구마 1개+샐러드', kcal: 430 }
-    ] },
-    { label: '목', day: 4, meals: [
-      { slot: 'breakfast', name: '계란 2개+통밀식빵 1장+방울토마토', kcal: 280 },
-      { slot: 'lunch', name: '김밥 1줄+삶은 계란 1개', kcal: 525 },
-      { slot: 'dinner', name: '닭가슴살 100g+잡곡밥 반+나물·두부 조금', kcal: 450 }
-    ] },
-    { label: '금', day: 5, meals: [
-      { slot: 'breakfast', name: '요거트+바나나+오트밀 조금+아몬드 10알', kcal: 340 },
-      { slot: 'lunch', name: '잡곡밥 2/3+돼지 뒷다리살 볶음+채소', kcal: 535 },
-      { slot: 'dinner', name: '두부 반 모+계란 2개+샐러드+고구마 반', kcal: 420 }
-    ] },
-    { label: '토', day: 6, meals: [
-      { slot: 'breakfast', name: '통밀식빵 1장+계란 2개+우유 1잔', kcal: 380 },
-      { slot: 'lunch', name: '비빔밥 밥 2/3+계란 1개', kcal: 540 },
-      { slot: 'dinner', name: '닭가슴살+고구마 1개+방울토마토+샐러드', kcal: 390 }
-    ] },
-    { label: '일', day: 0, meals: [
-      { slot: 'breakfast', name: '계란 2개+바나나+방울토마토', kcal: 275 },
-      { slot: 'lunch', name: '가족 일반식 1인분 밥 2/3', kcal: 600 },
-      { slot: 'dinner', name: '두부구이 반 모+생선 1토막+채소', kcal: 430 }
-    ] }
+  // ── 자동 식단: 허용 재료 10종만 사용, 월~토 하루 1,000 kcal 이하 ──
+  //  (허용 재료: 삶은계란 · 닭가슴살 · 샐러드 · 쌀밥150g · 고구마 · 견과류 · 오트밀 · 요거트 · 방울토마토 · 바나나)
+  //  key는 JS getDay() 값 (월=1 … 토=6)
+  const FOOD_PLANS = {
+    1: { label: '월', meals: {
+      breakfast: [['오트밀 40g', 150], ['바나나 1개', 95], ['요거트 100g', 75]],
+      lunch:     [['쌀밥 150g', 215], ['닭가슴살 100g', 120], ['샐러드', 60]],
+      dinner:    [['고구마 1개', 130], ['삶은계란 1개', 75], ['방울토마토 10개', 30]]
+    } },
+    2: { label: '화', meals: {
+      breakfast: [['삶은계란 2개', 150], ['바나나 1개', 95], ['방울토마토 10개', 30]],
+      lunch:     [['고구마 1개', 130], ['닭가슴살 100g', 120], ['샐러드', 60], ['견과류 20g', 120]],
+      dinner:    [['오트밀 40g', 150], ['요거트 100g', 75], ['방울토마토 10개', 30]]
+    } },
+    3: { label: '수', meals: {
+      breakfast: [['요거트 100g', 75], ['견과류 20g', 120], ['바나나 1개', 95]],
+      lunch:     [['쌀밥 150g', 215], ['닭가슴살 100g', 120], ['샐러드', 60]],
+      dinner:    [['고구마 1개', 130], ['삶은계란 2개', 150], ['방울토마토 10개', 30]]
+    } },
+    4: { label: '목', meals: {
+      breakfast: [['오트밀 40g', 150], ['요거트 100g', 75], ['방울토마토 10개', 30]],
+      lunch:     [['쌀밥 150g', 215], ['삶은계란 2개', 150], ['샐러드', 60]],
+      dinner:    [['닭가슴살 100g', 120], ['고구마 1개', 130], ['방울토마토 10개', 30]]
+    } },
+    5: { label: '금', meals: {
+      breakfast: [['삶은계란 2개', 150], ['바나나 1개', 95], ['견과류 20g', 120]],
+      lunch:     [['고구마 1개', 130], ['닭가슴살 100g', 120], ['샐러드', 60]],
+      dinner:    [['쌀밥 150g', 215], ['요거트 100g', 75], ['방울토마토 10개', 30]]
+    } },
+    6: { label: '토', meals: {
+      breakfast: [['오트밀 40g', 150], ['바나나 1개', 95], ['삶은계란 1개', 75]],
+      lunch:     [['쌀밥 150g', 215], ['닭가슴살 100g', 120], ['샐러드', 60]],
+      dinner:    [['고구마 1개', 130], ['요거트 100g', 75], ['방울토마토 10개', 30]]
+    } }
+  };
+
+  // 운동 2종: 30분 세트 kcal = MET × 체중kg × 0.5시간
+  // (시트에는 name: 'running' / 'strength', mins: 30, kcal 로 저장)
+  const WORKOUT_TYPES = [
+    { key: 'running', label: '유산소 러닝 30분', met: 7.0 },
+    { key: 'strength', label: '근력운동 30분', met: 4.5 }
   ];
-
-  // ── 아빠가 짠 주간 식단 (profiles.weekPlan, key: "weekPlan") ──
-  // 저장 구조: { mon: { breakfast: [{name, kcal}], lunch: [...], dinner: [...] }, … sun, updatedAt }
-  // 요일 키는 JS getDay() 인덱스(일=0 … 토=6)와 1:1 (WEEK_DAY_KEYS[getDay()])
-  const WEEK_DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-  const WEEK_FULL = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
-  const WEEK_PLAN_KEY = 'wd_week_plan';
-
-  // 아빠 편집용 음식 프리셋 = 기존 끼니별 프리셋 + 조합표 음식 (이름+칼로리 중복 제거)
-  const WEEK_FOOD_PRESETS = (() => {
-    const seen = new Set();
-    const out = [];
-    const add = (name, kcal) => {
-      const k = `${name}|${kcal}`;
-      if (seen.has(k)) return;
-      seen.add(k);
-      out.push([name, kcal]);
-    };
-    MEAL_SLOTS.forEach(s => s.presets.forEach(([name, kcal]) => add(name, kcal)));
-    [
-      ['잡곡밥 반', 150], ['고구마', 130], ['통밀식빵', 100], ['계란 1개', 75], ['닭가슴살', 120],
-      ['두부 반 모', 120], ['연어/고등어', 200], ['우유', 130], ['사과 반', 55], ['바나나', 95],
-      ['요거트', 85], ['아몬드 10알', 70]
-    ].forEach(([name, kcal]) => add(name, kcal));
-    return out;
-  })();
-
-  // 기본 월~일 추천 식단(WEEK_PLAN)을 weekPlan 구조로 변환 (매번 새 객체)
-  function defaultWeekPlan() {
-    const out = {};
-    WEEK_DAY_KEYS.forEach(key => { out[key] = { breakfast: [], lunch: [], dinner: [] }; });
-    WEEK_PLAN.forEach(p => {
-      const key = WEEK_DAY_KEYS[p.day];
-      if (!out[key]) return;
-      p.meals.forEach(m => {
-        if (MEAL_SLOT_IDS.includes(m.slot)) out[key][m.slot].push({ name: m.name, kcal: m.kcal });
-      });
-    });
-    return out;
-  }
-
-  // 저장·시트에서 온 weekPlan 정규화 (mon..sun 또는 getDay 숫자 0..6 키 모두 허용)
-  function normalizeWeekPlan(obj) {
-    if (!obj || typeof obj !== 'object') return null;
-    const out = {};
-    WEEK_DAY_KEYS.forEach((key, wday) => {
-      const src = obj[key] || obj[String(wday)];
-      const day = { breakfast: [], lunch: [], dinner: [] };
-      if (src && typeof src === 'object') {
-        MEAL_SLOT_IDS.forEach(slot => {
-          const arr = Array.isArray(src[slot]) ? src[slot] : [];
-          day[slot] = arr.map(x => ({
-            name: String((x && x.name) != null ? x.name : '').trim(),
-            kcal: Math.max(0, Math.round(Number(x && x.kcal) || 0))
-          })).filter(x => x.name);
-        });
-      }
-      out[key] = day;
-    });
-    out.updatedAt = typeof obj.updatedAt === 'string' ? obj.updatedAt : '';
-    return out;
-  }
-
-  // 저장한 적이 없으면 null(→ 기본 식단 표시). 한 번 저장했으면 빈 값·삭제 상태도 그대로 유지합니다.
-  function readWeekPlan() {
-    try {
-      const raw = localStorage.getItem(WEEK_PLAN_KEY);
-      if (!raw) return null;
-      return normalizeWeekPlan(JSON.parse(raw));
-    } catch (_) { return null; }
-  }
-
-  function getWeekDayPlan(wday) {
-    const plan = readWeekPlan() || normalizeWeekPlan(defaultWeekPlan());
-    return plan[WEEK_DAY_KEYS[wday]] || { breakfast: [], lunch: [], dinner: [] };
-  }
-
-  function editableWeekPlan() {
-    return normalizeWeekPlan(readWeekPlan() || defaultWeekPlan());
-  }
-
-  // 저장 즉시 localStorage + 구글 시트 profiles 시트의 key: "weekPlan" 으로 POST 동기화
-  function saveWeekPlan(plan) {
-    plan.updatedAt = new Date().toISOString();
-    const clean = normalizeWeekPlan(plan);
-    localStorage.setItem(WEEK_PLAN_KEY, JSON.stringify(clean));
-    queuePost({ type: 'profile', key: 'weekPlan', value: clean });
-    return clean;
-  }
-
-  // 운동 종류별 MET (30분 1세트 = MET × 체중kg × 0.5시간)
-  const EX_PRESETS = [
-    ['걷기', 3.5], ['조깅', 7.0], ['줄넘기', 10.0], ['댄스·홈트', 6.0],
-    ['자전거', 6.0], ['맨몸 근력', 4.5], ['수영', 7.0], ['스트레칭', 2.5]
-  ];
-  const EX_DEFAULT_MET = 4.0;
   const EX_DEFAULT_WEIGHT = 60;
   const SNACK_PRESETS = [
     ['과자 1봉지', 280], ['아이스크림', 180], ['초콜릿 1개', 150],
@@ -1640,7 +1602,21 @@ body {
 
   const todayStr = toKeyDate(new Date());
   const thisYear = new Date().getFullYear();
-  let currentRole = sessionStorage.getItem('wd_role') || 'daughter';
+  // 계정 고정: ?role=daughter / ?role=dad 로 열면 그 계정으로 잠깁니다(localStorage.wd_locked_role).
+  // 잠긴 계정에서는 자기 기록만 바꿀 수 있고, 상대 기록은 보기만 됩니다. (?api= 와 함께 써도 됩니다)
+  const lockedRole = (() => {
+    let fromUrl = null;
+    try { fromUrl = new URLSearchParams(location.search).get('role'); } catch (_) {}
+    if (fromUrl === 'daughter' || fromUrl === 'dad') {
+      try { localStorage.setItem('wd_locked_role', fromUrl); } catch (_) {}
+      return fromUrl;
+    }
+    try {
+      const stored = localStorage.getItem('wd_locked_role');
+      return (stored === 'daughter' || stored === 'dad') ? stored : null;
+    } catch (_) { return null; }
+  })();
+  let currentRole = lockedRole || sessionStorage.getItem('wd_role') || 'daughter';
   let currentDate = sessionStorage.getItem('wd_date') || todayStr;
   let currentView = sessionStorage.getItem('wd_view') || 'today';
   let chartRole = currentRole;
@@ -1728,8 +1704,6 @@ body {
     localStorage.setItem(entryKey(role, date), JSON.stringify(clean));
     queuePost({ type: 'entry', key: `${role}:${date}`, value: clean });
   }
-
-  const sumMins = arr => (arr || []).reduce((s, x) => s + (Number(x.mins) || 0), 0);
 
   function getAllEntries(role) {
     const prefix = `wd:${role}:`;
@@ -1826,6 +1800,46 @@ body {
     document.getElementById(`tile-${role}`).classList.toggle('active', role === currentRole);
   }
 
+  // 오늘의 칼로리 수지: 섭취 − (기초대사량 + 운동 소모)
+  function getEnergy() {
+    const prof = readProfile(currentRole);
+    const age = Math.max(5, thisYear - (prof.birthYear || 2000));
+    const cur = getOrBlank(currentRole, currentDate);
+    const mealK = sumKcal(cur.meals);
+    const snackK = sumKcal(cur.snacks);
+    const intake = mealK + snackK;
+    const exBurn = sumKcal(cur.workouts);
+    const bmr = calcBmr(inH.value, inW.value, age, prof.sex || 'F');
+    const net = bmr ? intake - (bmr + exBurn) : null;
+    return { age, cur, mealK, snackK, intake, exBurn, bmr, net };
+  }
+
+  function renderBalance(prefix, e) {
+    const banner = document.getElementById(`${prefix}-balance`);
+    const val = document.getElementById(`${prefix}-balance-val`);
+    const sub = document.getElementById(`${prefix}-balance-sub`);
+    document.getElementById(`${prefix}-stat-in`).textContent = e.intake.toLocaleString();
+    document.getElementById(`${prefix}-stat-snack`).textContent = `고백 ${e.snackK.toLocaleString()}`;
+    document.getElementById(`${prefix}-stat-bmr`).textContent = e.bmr ? e.bmr.toLocaleString() : '-';
+    document.getElementById(`${prefix}-stat-age`).textContent = `만 ${e.age}세 추정`;
+    document.getElementById(`${prefix}-stat-ex`).textContent = e.exBurn.toLocaleString();
+    const exNames = e.cur.workouts.map(w => w.name === 'running' ? '러닝' : w.name === 'strength' ? '근력' : w.name).filter(Boolean);
+    document.getElementById(`${prefix}-stat-ex-sub`).textContent = exNames.length ? exNames.join(' · ') : '체크 없음';
+
+    if (e.bmr === null || e.net === null) {
+      banner.dataset.dir = 'zero';
+      val.textContent = '기초대사량 계산 전';
+      sub.textContent = '키·체중을 입력하면 오늘 수지가 계산돼요';
+      return;
+    }
+    const net = e.net;
+    banner.dataset.dir = net < 0 ? 'minus' : net > 0 ? 'plus' : 'zero';
+    if (net < 0) val.textContent = `-${Math.abs(net).toLocaleString()} kcal 빠졌어요`;
+    else if (net > 0) val.textContent = `+${net.toLocaleString()} kcal 더해졌어요`;
+    else val.textContent = '0 kcal (유지)';
+    sub.textContent = `섭취 ${e.intake.toLocaleString()} − (기초대사량 ${e.bmr.toLocaleString()} + 운동 소모 ${e.exBurn.toLocaleString()})`;
+  }
+
   function updateMetrics() {
     const bmi = calcBmi(inH.value, inW.value);
     const numEl = document.getElementById('bmi-num');
@@ -1865,49 +1879,20 @@ body {
       goalDiff.textContent = '';
     }
 
-    // Energy calculations
-    const cur = getOrBlank(currentRole, currentDate);
-    const mealK = sumKcal(cur.meals);
-    const snackK = sumKcal(cur.snacks);
-    const totalIn = mealK + snackK;
-    const exBurn = sumKcal(cur.workouts);
-    const bmr = calcBmr(inH.value, inW.value, age, prof.sex || 'F');
-    const tdee = bmr ? Math.round(bmr * 1.35) : null;
-    const totalBurn = tdee ? tdee + exBurn : null;
 
-    document.getElementById('stat-bmr').textContent = bmr ? `${bmr.toLocaleString()}` : '-';
-    document.getElementById('stat-age').textContent = `만 ${age}세 추정`;
-    document.getElementById('stat-burn').textContent = totalBurn ? `${totalBurn.toLocaleString()}` : '-';
-    document.getElementById('stat-ex').textContent = `운동 +${exBurn}`;
-    document.getElementById('stat-in').textContent = `${totalIn.toLocaleString()}`;
-    document.getElementById('stat-snack').textContent = `고백 ${snackK}`;
-
-    const bar = document.getElementById('net-bar');
-    const netDesc = document.getElementById('net-desc');
-    const netBadge = document.getElementById('net-badge');
-    if (totalBurn) {
-      const pct = Math.min(100, Math.round((totalIn / totalBurn) * 100));
-      bar.style.width = `${pct}%`;
-      bar.style.background = totalIn <= totalBurn ? 'var(--ok)' : 'var(--bad)';
-      const diff = totalIn - totalBurn;
-      netDesc.textContent = `권장 유지량 ${totalBurn.toLocaleString()} kcal 대비`;
-      netBadge.textContent = diff <= 0 ? `${Math.abs(diff).toLocaleString()} kcal 여유` : `+${diff.toLocaleString()} kcal 초과`;
-      netBadge.style.color = diff <= 0 ? 'var(--ok)' : 'var(--bad)';
-    } else {
-      bar.style.width = '0%';
-      netDesc.textContent = '키·체중을 입력하면 기초대사량이 계산돼요';
-      netBadge.textContent = '';
-    }
+    const e = getEnergy();
+    renderBalance('today', e);
+    renderBalance('ex', e);
   }
 
-  function renderLogList(containerId, items, kind) {
+  function renderLogList(containerId, items) {
     const el = document.getElementById(containerId);
     el.textContent = '';
     if (!items.length) {
       const p = document.createElement('div');
       p.className = 'caption';
       p.style.padding = '4px 2px';
-      p.textContent = kind === 'snack' ? '아직 고백 내역이 없어요 (훌륭해요!)' : (kind === 'ex' ? '아직 운동 기록이 없어요. 위 버튼을 누르면 30분 세트가 바로 추가돼요.' : '아직 기록이 없어요.');
+      p.textContent = '아직 고백 내역이 없어요 (훌륭해요!)';
       el.append(p);
       return;
     }
@@ -1920,11 +1905,10 @@ body {
       nm.className = 'item-name';
       nm.textContent = item.name;
       info.append(nm);
-      const subText = kind === 'ex' ? `${Number(item.mins) || 30}분` : (item.reason || '');
-      if (subText) {
+      if (item.reason) {
         const sub = document.createElement('span');
         sub.className = 'item-sub';
-        sub.textContent = subText;
+        sub.textContent = item.reason;
         info.append(sub);
       }
       const right = document.createElement('div');
@@ -1939,8 +1923,7 @@ body {
       del.setAttribute('aria-label', '삭제');
       del.addEventListener('click', () => {
         const cur = getOrBlank(currentRole, currentDate);
-        if (kind === 'ex') cur.workouts.splice(idx, 1);
-        else cur.snacks.splice(idx, 1);
+        cur.snacks.splice(idx, 1);
         writeEntry(currentRole, currentDate, cur);
         buzz(8);
         loadAll();
@@ -1951,50 +1934,85 @@ body {
     });
   }
 
-  // 끼니(아침/점심/저녁)별 식단 리스트 — 삭제는 원본 meals 배열의 인덱스로 지웁니다.
-  function renderMealList(slot) {
-    const el = document.getElementById(`meal-${slot}-list`);
-    el.textContent = '';
+  // ── 자동 식단: 월~토 요일 칩 + 아침·점심·저녁 메뉴 + 먹었어요 체크 ──
+  let foodSelected = null;     // 1=월 … 6=토
+  let foodSyncedDate = null;   // currentDate가 바뀌면 그 날짜 요일(일요일이면 월)로 맞춤
+
+  function foodDayOf(dateStr) {
+    const d = parseDate(dateStr).getDay();
+    return d === 0 ? 1 : d;
+  }
+
+  function foodSlotItems(wday, slotId) {
+    const day = FOOD_PLANS[wday];
+    return ((day && day.meals[slotId]) || []).map(([name, kcal]) => ({ name, kcal, slot: slotId }));
+  }
+
+  // 이 날짜 기록(meals)의 해당 끼니가 지금 보고 있는 식단과 똑같이 들어 있으면 '먹었어요' 체크 상태
+  function isSlotEaten(cur, slotId, items) {
+    const rec = cur.meals.filter(m => m.slot === slotId);
+    if (rec.length !== items.length) return false;
+    return items.every(it => rec.some(m => m.name === it.name && Number(m.kcal) === Number(it.kcal)));
+  }
+
+  function toggleMealEaten(slotId) {
+    if (!FOOD_PLANS[foodSelected]) return;
+    const slot = MEAL_SLOTS.find(s => s.id === slotId);
+    const items = foodSlotItems(foodSelected, slotId);
     const cur = getOrBlank(currentRole, currentDate);
-    const rows = [];
-    cur.meals.forEach((item, idx) => { if (item.slot === slot) rows.push({ item, idx }); });
-    if (!rows.length) {
-      const p = document.createElement('div');
-      p.className = 'caption';
-      p.style.padding = '4px 2px';
-      p.textContent = '아직 기록이 없어요.';
-      el.append(p);
-      return;
+    const on = isSlotEaten(cur, slotId, items);
+    cur.meals = cur.meals.filter(m => m.slot !== slotId);
+    if (!on) cur.meals = cur.meals.concat(items);
+    const order = { breakfast: 0, lunch: 1, dinner: 2 };
+    cur.meals.sort((a, b) => (order[a.slot] ?? 3) - (order[b.slot] ?? 3));
+    writeEntry(currentRole, currentDate, cur);
+    buzz(on ? 8 : 14);
+    const kcal = items.reduce((s, it) => s + it.kcal, 0);
+    toast(on ? `${slot.label} 취소했어요` : `${slot.label} ${kcal.toLocaleString()} kcal 먹었어요!`);
+    loadAll();
+  }
+
+  function renderFood() {
+    if (foodSyncedDate !== currentDate) {
+      foodSyncedDate = currentDate;
+      foodSelected = foodDayOf(currentDate);
     }
-    rows.forEach(({ item, idx }) => {
-      const row = document.createElement('div');
-      row.className = 'item-row';
-      const info = document.createElement('div');
-      info.className = 'item-info';
-      const nm = document.createElement('span');
-      nm.className = 'item-name';
-      nm.textContent = item.name;
-      info.append(nm);
-      const right = document.createElement('div');
-      right.className = 'item-right';
-      const kc = document.createElement('span');
-      kc.className = 'item-kcal';
-      kc.textContent = `${Number(item.kcal || 0).toLocaleString()} kcal`;
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'del-btn';
-      del.textContent = '×';
-      del.setAttribute('aria-label', '삭제');
-      del.addEventListener('click', () => {
-        const c = getOrBlank(currentRole, currentDate);
-        c.meals.splice(idx, 1);
-        writeEntry(currentRole, currentDate, c);
-        buzz(8);
-        loadAll();
+    if (!FOOD_PLANS[foodSelected]) foodSelected = 1;
+
+    const dateWday = parseDate(currentDate).getDay();
+    document.querySelectorAll('#food-day-bar .day-chip').forEach(b => {
+      const wd = Number(b.dataset.wday);
+      b.setAttribute('aria-pressed', String(wd === foodSelected));
+      b.classList.toggle('is-today', wd === dateWday);
+    });
+    document.getElementById('food-sun-note').hidden = dateWday !== 0;
+
+    const plan = FOOD_PLANS[foodSelected];
+    const total = MEAL_SLOT_IDS.reduce((s, id) => s + (plan.meals[id] || []).reduce((a, [, k]) => a + k, 0), 0);
+    const badge = document.getElementById('food-day-badge');
+    badge.textContent = `${total.toLocaleString()} kcal / 1,000 이하`;
+    badge.className = total <= 1000 ? 'badge ok' : 'badge bad';
+
+    const cur = getOrBlank(currentRole, currentDate);
+    MEAL_SLOTS.forEach(slot => {
+      const items = foodSlotItems(foodSelected, slot.id);
+      const slotTotal = items.reduce((s, it) => s + it.kcal, 0);
+      document.getElementById(`food-${slot.id}-total`).textContent = `${slotTotal.toLocaleString()} kcal`;
+      const menu = document.getElementById(`food-${slot.id}-menu`);
+      menu.textContent = '';
+      items.forEach(it => {
+        const row = document.createElement('div');
+        row.className = 'menu-row';
+        const nm = document.createElement('span');
+        nm.className = 'menu-name';
+        nm.textContent = it.name;
+        const kc = document.createElement('span');
+        kc.className = 'menu-kcal';
+        kc.textContent = `${it.kcal} kcal`;
+        row.append(nm, kc);
+        menu.append(row);
       });
-      right.append(kc, del);
-      row.append(info, right);
-      el.append(row);
+      document.getElementById(`food-${slot.id}-check`).setAttribute('aria-checked', String(isSlotEaten(cur, slot.id, items)));
     });
   }
 
@@ -2007,48 +2025,41 @@ body {
     if (rec && Number.isFinite(Number(rec.weight)) && rec.weight > 0) return Number(rec.weight);
     return EX_DEFAULT_WEIGHT;
   }
-  function autoExKcal(name, mins) {
-    const found = EX_PRESETS.find(([n]) => name && (n === name || name.includes(n)));
-    const met = found ? found[1] : EX_DEFAULT_MET;
-    return Math.max(1, Math.round(met * getCurrentWeightKg() * (mins / 60)));
+  function workoutKcal(kind) {
+    const t = WORKOUT_TYPES.find(x => x.key === kind);
+    if (!t) return 0;
+    return Math.max(1, Math.round(t.met * getCurrentWeightKg() * 0.5));
   }
-  function renderExercisePresets() {
-    const el = document.getElementById('ex-presets');
-    el.textContent = '';
+
+  function toggleWorkout(kind) {
+    const t = WORKOUT_TYPES.find(x => x.key === kind);
+    if (!t) return;
+    const cur = getOrBlank(currentRole, currentDate);
+    const on = cur.workouts.some(wk => wk.name === t.key);
+    cur.workouts = cur.workouts.filter(wk => wk.name !== t.key);
+    let kcal = 0;
+    if (!on) {
+      kcal = workoutKcal(t.key);
+      cur.workouts.push({ name: t.key, mins: 30, kcal });
+    }
+    writeEntry(currentRole, currentDate, cur);
+    buzz(on ? 8 : 14);
+    if (on) toast(`${t.label} 해제했어요`);
+    else toast(`${t.label} 완료 (+${kcal.toLocaleString()} kcal)`);
+    loadAll();
+  }
+
+  function renderExerciseCards() {
+    const cur = getOrBlank(currentRole, currentDate);
     const w = getCurrentWeightKg();
-    const hint = document.getElementById('ex-weight-hint');
-    hint.textContent = `오늘 몸무게 ${Number(w).toFixed(1)}kg 기준 30분 세트 소모 칼로리예요. 누를 때마다 30분씩 쌓여요.`;
-    EX_PRESETS.forEach(([name, met]) => {
-      const kcal = Math.round(met * w * 0.5);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ex-preset';
-      const nm = document.createElement('span');
-      nm.className = 'ex-name';
-      nm.textContent = name;
-      const meta = document.createElement('span');
-      meta.className = 'ex-meta';
-      meta.textContent = `30분 · ${kcal} kcal`;
-      b.append(nm, meta);
-      b.addEventListener('click', () => {
-        const cur = getOrBlank(currentRole, currentDate);
-        // 같은 운동(같은 소모율)이 이미 있으면 30분씩 누적
-        const same = cur.workouts.find(wk => wk.name === name && wk.mins > 0
-          && Math.abs((Number(wk.kcal) / wk.mins) * 30 - kcal) <= 1);
-        if (same) {
-          same.mins = Number(same.mins) + 30;
-          same.kcal = Number(same.kcal) + kcal;
-        } else {
-          cur.workouts.push({ name, mins: 30, kcal });
-        }
-        writeEntry(currentRole, currentDate, cur);
-        buzz(14);
-        toast(`${name} 30분 추가 (+${kcal} kcal)`);
-        loadAll();
-      });
-      el.append(b);
+    document.getElementById('ex-weight-hint').textContent = `오늘 몸무게 ${Number(w).toFixed(1)}kg 기준이에요`;
+    WORKOUT_TYPES.forEach(t => {
+      const card = document.getElementById(`ex-card-${t.key}`);
+      const meta = document.getElementById(`ex-meta-${t.key}`);
+      const done = cur.workouts.find(wk => wk.name === t.key);
+      card.setAttribute('aria-checked', String(!!done));
+      meta.textContent = `30분 · ${Number(done ? done.kcal : workoutKcal(t.key)).toLocaleString()} kcal`;
     });
-    updateExKcalHint();
   }
 
   function renderOtherSnacks() {
@@ -2192,11 +2203,199 @@ body {
     wrap.append(svg);
   }
 
+  // ── 변화 탭: 딸·아빠 함께 비교 그래프 (감량량 kg / 변화율 % / 체중 kg) ──
+  let cmpMode = sessionStorage.getItem('wd_cmp_mode');
+  if (cmpMode !== 'percent' && cmpMode !== 'weight') cmpMode = 'change';
+  const CMP_ROLES = [
+    { role: 'daughter', label: '딸', color: '#E5484D' },
+    { role: 'dad', label: '아빠', color: '#3B82F6' }
+  ];
+  const cmpTitleOf = mode => mode === 'weight' ? '함께 비교 · 체중 (kg)' : mode === 'percent' ? '함께 비교 · 변화율 (%)' : '함께 비교 · 감량 변화 (kg)';
+  const fmtSigned = (v, digits) => `${v > 0 ? '+' : v < 0 ? '-' : ''}${Math.abs(v).toFixed(digits)}`;
+
+  function renderCompareChart() {
+    document.querySelectorAll('[data-cmp]').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.dataset.cmp === cmpMode));
+    });
+    document.getElementById('cmp-title').textContent = cmpTitleOf(cmpMode);
+
+    const series = CMP_ROLES.map(r => {
+      const entries = getAllEntries(r.role);
+      const pts = entries
+        .filter(x => typeof x.weight === 'number' && Number.isFinite(x.weight) && x.weight > 0)
+        .map(x => ({ date: x.date, weight: x.weight, height: x.height }));
+      const latest = pts.length ? pts[pts.length - 1] : null;
+      let latestH = null;
+      if (latest) {
+        if (Number.isFinite(latest.height) && latest.height > 0) latestH = latest.height;
+        else {
+          for (let i = entries.length - 1; i >= 0; i--) {
+            if (Number.isFinite(entries[i].height) && entries[i].height > 0) { latestH = entries[i].height; break; }
+          }
+        }
+      }
+      return { ...r, pts, base: pts.length ? pts[0].weight : null, latest, latestH };
+    });
+    const valOf = (s, p) => cmpMode === 'weight' ? p.weight
+      : cmpMode === 'percent' ? ((p.weight - s.base) / s.base) * 100
+      : p.weight - s.base;
+
+    // 그래프 바로 위 2칸 비교 카드: 현재 체중 · 변화(kg과 % 함께) · BMI 배지
+    series.forEach(s => {
+      const wEl = document.getElementById(`cmp-${s.role}-weight`);
+      const chEl = document.getElementById(`cmp-${s.role}-change`);
+      const bmiEl = document.getElementById(`cmp-${s.role}-bmi`);
+      if (!s.latest) {
+        wEl.textContent = '-';
+        chEl.textContent = '기록 없음';
+        chEl.style.color = 'var(--faint)';
+        bmiEl.textContent = 'BMI -';
+        bmiEl.className = 'badge none cmp-bmi';
+        return;
+      }
+      wEl.textContent = s.latest.weight.toFixed(1);
+      const dw = Math.round((s.latest.weight - s.base) * 10) / 10;
+      const pct = Math.round(((s.latest.weight - s.base) / s.base) * 1000) / 10;
+      chEl.textContent = `${fmtSigned(dw, 1)} kg (${fmtSigned(pct, 1)}%)`;
+      chEl.style.color = dw < 0 ? 'var(--ok)' : dw > 0 ? 'var(--bad)' : 'var(--quiet)';
+      const bmi = s.latestH ? calcBmi(s.latestH, s.latest.weight) : null;
+      if (bmi === null) {
+        bmiEl.textContent = 'BMI -';
+        bmiEl.className = 'badge none cmp-bmi';
+      } else {
+        const st = bmiStatus(bmi);
+        bmiEl.textContent = `BMI ${bmi.toFixed(1)} · ${st.label}`;
+        bmiEl.className = `badge ${st.cls} cmp-bmi`;
+      }
+    });
+
+    const wrap = document.getElementById('cmp-wrap');
+    wrap.textContent = '';
+    const dateSet = new Set();
+    series.forEach(s => s.pts.forEach(p => dateSet.add(p.date)));
+    const dates = [...dateSet].sort();
+    if (!dates.length) {
+      const empty = document.createElement('div');
+      empty.className = 'chart-empty';
+      empty.textContent = '아직 체중 기록이 없어요';
+      wrap.append(empty);
+      return;
+    }
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const W = 340, H = 190, padL = 40, padR = 14, padT = 16, padB = 28;
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('class', 'chart-svg');
+    svg.setAttribute('role', 'img');
+
+    const values = [];
+    series.forEach(s => s.pts.forEach(p => values.push(valOf(s, p))));
+    let lo = Math.min(...values), hi = Math.max(...values);
+    if (cmpMode !== 'weight') { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+    let minV, maxV;
+    if (cmpMode === 'weight') {
+      minV = lo - 1.5; maxV = hi + 1.5;
+      if (maxV - minV < 3) { const add = (3 - (maxV - minV)) / 2; minV -= add; maxV += add; }
+    } else {
+      const minSpan = cmpMode === 'percent' ? 1 : 2;
+      const minPad = cmpMode === 'percent' ? 0.1 : 0.3;
+      const pad = Math.max(minPad, (hi - lo) * 0.15);
+      minV = lo - pad; maxV = hi + pad;
+      if (maxV - minV < minSpan) { const add = (minSpan - (maxV - minV)) / 2; minV -= add; maxV += add; }
+    }
+
+    const xOf = i => dates.length === 1 ? (padL + (W - padR)) / 2 : padL + (i / (dates.length - 1)) * (W - padL - padR);
+    const yOf = v => padT + (1 - (v - minV) / (maxV - minV)) * (H - padT - padB);
+    const idxOf = d => dates.indexOf(d);
+
+    // 0 기준 점선 (감량량·변화율 모드)
+    if (cmpMode !== 'weight') {
+      const zy = yOf(0);
+      const zl = document.createElementNS(ns, 'line');
+      zl.setAttribute('x1', padL); zl.setAttribute('x2', W - padR);
+      zl.setAttribute('y1', zy); zl.setAttribute('y2', zy);
+      zl.setAttribute('stroke', 'var(--quiet)');
+      zl.setAttribute('stroke-dasharray', '4 4');
+      zl.setAttribute('stroke-opacity', '0.5');
+      svg.append(zl);
+    }
+
+    // y축 위·아래 눈금
+    [maxV, minV].forEach(v => {
+      const t = document.createElementNS(ns, 'text');
+      t.setAttribute('x', padL - 6); t.setAttribute('y', yOf(v) + 4);
+      t.setAttribute('text-anchor', 'end');
+      t.setAttribute('fill', 'var(--faint)');
+      t.setAttribute('font-size', '10');
+      t.textContent = cmpMode === 'change' ? fmtSigned(v, 1)
+        : cmpMode === 'percent' ? `${fmtSigned(v, 1)}%`
+        : v.toFixed(0);
+      svg.append(t);
+    });
+
+    // 선
+    series.forEach(s => {
+      if (s.pts.length < 2) return;
+      const poly = document.createElementNS(ns, 'polyline');
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke', s.color);
+      poly.setAttribute('stroke-width', '2.5');
+      poly.setAttribute('stroke-linecap', 'round');
+      poly.setAttribute('stroke-linejoin', 'round');
+      poly.setAttribute('points', s.pts.map(p => `${xOf(idxOf(p.date))},${yOf(valOf(s, p))}`).join(' '));
+      svg.append(poly);
+    });
+
+    // 점 (한 사람이 1일치여도 점 하나로 표시)
+    series.forEach(s => {
+      s.pts.forEach(p => {
+        const c = document.createElementNS(ns, 'circle');
+        c.setAttribute('cx', xOf(idxOf(p.date)));
+        c.setAttribute('cy', yOf(valOf(s, p)));
+        c.setAttribute('r', '4.5');
+        c.setAttribute('fill', s.color);
+        svg.append(c);
+      });
+    });
+
+    // x축 날짜 라벨 (최대 6개)
+    let labelIdx;
+    if (dates.length <= 6) labelIdx = dates.map((_, i) => i);
+    else {
+      labelIdx = [];
+      for (let k = 0; k < 6; k++) labelIdx.push(Math.round(k * (dates.length - 1) / 5));
+    }
+    [...new Set(labelIdx)].forEach(i => {
+      const t = document.createElementNS(ns, 'text');
+      t.setAttribute('x', xOf(i)); t.setAttribute('y', H - 8);
+      t.setAttribute('text-anchor', 'middle');
+      t.setAttribute('fill', 'var(--quiet)');
+      t.setAttribute('font-size', '10');
+      t.textContent = fmtShort(dates[i]);
+      svg.append(t);
+    });
+
+    svg.setAttribute('aria-label',
+      `딸·아빠 ${cmpMode === 'weight' ? '체중' : cmpMode === 'percent' ? '변화율' : '감량량'} 비교 그래프 — ` +
+      series.map(s => {
+        if (!s.latest) return `${s.label} 기록 없음`;
+        const dw = Math.round((s.latest.weight - s.base) * 10) / 10;
+        const pct = Math.round(((s.latest.weight - s.base) / s.base) * 1000) / 10;
+        if (cmpMode === 'weight') return `${s.label} ${s.latest.weight.toFixed(1)}kg`;
+        if (cmpMode === 'percent') return `${s.label} ${fmtSigned(pct, 1)}%`;
+        return `${s.label} ${fmtSigned(dw, 1)}kg`;
+      }).join(', '));
+    wrap.append(svg);
+  }
+
   function renderHistory() {
     const list = document.getElementById('hist-list');
     list.textContent = '';
-    const rows = getAllEntries(currentRole).slice().reverse();
-    document.getElementById('hist-title').textContent = `${currentRole === 'daughter' ? '딸' : '아빠'} 최근 기록`;
+    const rows = getAllEntries(chartRole).slice().reverse();
+    const firstWeightRow = getAllEntries(chartRole).find(r => typeof r.weight === 'number' && r.weight > 0);
+    const firstWeight = firstWeightRow ? firstWeightRow.weight : null;
+    document.getElementById('hist-title').textContent = `${chartRole === 'daughter' ? '딸' : '아빠'} 최근 기록`;
     document.getElementById('hist-count').textContent = `${rows.length}일`;
 
     if (!rows.length) {
@@ -2233,11 +2432,20 @@ body {
 
       const right = document.createElement('div'); right.className = 'hist-right';
       const wEl = document.createElement('span'); wEl.textContent = r.weight ? `${Number(r.weight).toFixed(1)}kg` : '-';
+      right.append(wEl);
+      if (r.weight && firstWeight) {
+        const pct = Math.round(((r.weight - firstWeight) / firstWeight) * 1000) / 10;
+        const pctEl = document.createElement('span');
+        pctEl.className = 'hist-pct';
+        pctEl.textContent = `${pct > 0 ? '+' : pct < 0 ? '-' : ''}${Math.abs(pct).toFixed(1)}%`;
+        pctEl.style.color = pct < 0 ? 'var(--ok)' : pct > 0 ? 'var(--bad)' : 'var(--quiet)';
+        right.append(pctEl);
+      }
       const st = bmiStatus(calcBmi(r.height, r.weight));
       const bEl = document.createElement('span'); bEl.className = `badge ${st.cls}`;
       const done = r.checks.filter(Boolean).length;
       bEl.textContent = st.cls === 'none' ? `${done}/5` : `${st.label} · ${done}/5`;
-      right.append(wEl, bEl);
+      right.append(bEl);
       btn.append(left, right);
       list.append(btn);
     });
@@ -2270,25 +2478,18 @@ body {
     }
 
     const cur = getOrBlank(currentRole, currentDate);
-    document.getElementById('meal-total-badge').textContent = `${sumKcal(cur.meals).toLocaleString()} kcal`;
-    MEAL_SLOTS.forEach(slot => {
-      const sub = cur.meals.filter(m => m.slot === slot.id);
-      document.getElementById(`meal-${slot.id}-badge`).textContent = `${sumKcal(sub).toLocaleString()} kcal`;
-      renderMealList(slot.id);
-    });
-    document.getElementById('ex-total-badge').textContent = `${sumMins(cur.workouts)}분 · ${sumKcal(cur.workouts).toLocaleString()} kcal`;
     document.getElementById('snack-total-badge').textContent = `${cur.snacks.length}건 · ${sumKcal(cur.snacks).toLocaleString()} kcal`;
 
-    renderLogList('ex-list', cur.workouts, 'ex');
-    renderLogList('snack-list', cur.snacks, 'snack');
-    renderExercisePresets();
+    renderLogList('snack-list', cur.snacks);
+    renderFood();
+    renderExerciseCards();
     renderOtherSnacks();
     renderSummaryTile('daughter');
     renderSummaryTile('dad');
     updateMetrics();
     renderChart();
+    renderCompareChart();
     renderHistory();
-    renderWeekSection();
   }
 
   function saveToday(silent = false) {
@@ -2302,26 +2503,6 @@ body {
     writeEntry(currentRole, currentDate, cur);
     loadAll();
     if (!silent) { buzz(18); toast('저장했어요'); }
-  }
-
-  function buildMealPresets(slot) {
-    const el = document.getElementById(`meal-${slot.id}-presets`);
-    slot.presets.forEach(([name, kcal]) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = 'preset-chip';
-      b.append(document.createTextNode(name));
-      const sp = document.createElement('span'); sp.textContent = `${kcal}`;
-      b.append(sp);
-      b.addEventListener('click', () => {
-        const cur = getOrBlank(currentRole, currentDate);
-        cur.meals.push({ name, kcal, slot: slot.id });
-        writeEntry(currentRole, currentDate, cur);
-        buzz(14);
-        toast(`${slot.label}에 추가했어요`);
-        loadAll();
-      });
-      el.append(b);
-    });
   }
 
   function buildSnackPresets() {
@@ -2345,7 +2526,29 @@ body {
     });
   }
 
+  function applyRoleLock() {
+    const seg = document.getElementById('role-seg');
+    const badge = document.getElementById('lock-badge');
+    const badgeText = document.getElementById('lock-badge-text');
+    if (!lockedRole) {
+      if (seg) seg.hidden = false;
+      if (badge) badge.hidden = true;
+      return;
+    }
+    if (seg) seg.hidden = true;
+    if (badge) badge.hidden = false;
+    if (badgeText) badgeText.textContent = `내 계정: ${lockedRole === 'daughter' ? '딸' : '아빠'}`;
+    document.getElementById('tile-daughter').classList.toggle('readonly', lockedRole !== 'daughter');
+    document.getElementById('tile-dad').classList.toggle('readonly', lockedRole !== 'dad');
+  }
+
   function switchRole(role) {
+    if (lockedRole && role !== lockedRole) {
+      const myLabel = lockedRole === 'daughter' ? '딸' : '아빠';
+      const otherLabel = role === 'daughter' ? '딸' : '아빠';
+      toast(`${otherLabel} 기록은 볼 수만 있어요 — 내 계정은 ${myLabel}이에요`);
+      return;
+    }
     currentRole = role;
     chartRole = role;
     sessionStorage.setItem('wd_role', role);
@@ -2362,386 +2565,26 @@ body {
     document.querySelectorAll('.tab-panel').forEach(p => {
       p.classList.toggle('active', p.id === `view-${view}`);
     });
-    if (view === 'ex') renderExercisePresets();
-    if (view === 'trend') renderChart();
+    if (view === 'ex') renderExerciseCards();
+    if (view === 'trend') { renderChart(); renderCompareChart(); }
   }
 
-  // ── 아빠가 짠 주간 식단: 요일 칩 → 미리보기(딸·아빠 공통) → 오늘(선택 날짜) 식단에 적용 ──
-  //    아빠(dad)만 '식단 수정'으로 그 요일의 아침·점심·저녁을 편집해 profiles.weekPlan(key: "weekPlan")으로 저장합니다.
-  let weekSelected = null;      // 0=일 … 6=토 (기본값: 현재 보고 있는 날짜의 요일)
-  let weekSyncedDate = null;    // currentDate가 바뀌면 weekSelected를 그 날짜의 요일로 맞춤
-  let weekEditing = false;      // 아빠 전용 편집 영역 열림 상태 (딸 모드에서는 항상 false)
-  let weekEditorSlot = 'breakfast';
-
-  const slotLabelOf = id => (MEAL_SLOTS.find(s => s.id === id) || {}).label || id;
-
-  function applyWeekPlan(wday, btn) {
-    const day = getWeekDayPlan(wday);
-    const meals = [];
-    MEAL_SLOTS.forEach(slot => {
-      (day[slot.id] || []).forEach(it => meals.push({ name: it.name, kcal: it.kcal, slot: slot.id }));
-    });
-    if (!meals.length) { toast('이 요일은 아직 식단이 비어 있어요'); return; }
-    const cur = getOrBlank(currentRole, currentDate);
-    if (cur.meals.length > 0 && (!btn || btn.dataset.confirm !== '1')) {
-      // 기존 식단이 있으면 버튼을 한 번 더 누르게 해서 실수로 바뀌지 않게 합니다. (미니앱·크롬 모두 동작)
-      if (btn) {
-        btn.dataset.confirm = '1';
-        btn.textContent = '한 번 더 누르면 바뀌어요';
-      }
-      toast('한 번 더 누르면 기존 식단이 이 요일 식단으로 바뀌어요');
-      return;
-    }
-    cur.meals = meals;
-    writeEntry(currentRole, currentDate, cur);
-    buzz(14);
-    const roleLabel = currentRole === 'daughter' ? '딸' : '아빠';
-    toast(`${WEEK_FULL[wday]} 식단을 ${roleLabel} ${fmtShort(currentDate)} 식단에 채웠어요`);
-    loadAll();
-  }
-
-  function renderWeekPreview() {
-    const box = document.getElementById('week-preview');
-    if (!box) return;
-    document.querySelectorAll('#week-bar .week-chip').forEach(b => {
-      b.setAttribute('aria-pressed', String(weekSelected !== null && Number(b.dataset.wday) === weekSelected));
-    });
-    box.textContent = '';
-    if (weekSelected === null) { box.hidden = true; return; }
-    box.hidden = false;
-
-    const day = getWeekDayPlan(weekSelected);
-    const total = MEAL_SLOTS.reduce((s, slot) => s + sumKcal(day[slot.id] || []), 0);
-
-    const head = document.createElement('div');
-    head.className = 'week-preview-head';
-    const title = document.createElement('span');
-    title.className = 'week-preview-title';
-    title.textContent = `${WEEK_FULL[weekSelected]} · 아빠가 짠 식단`;
-    const totEl = document.createElement('span');
-    totEl.className = 'caption';
-    totEl.textContent = `하루 ${total.toLocaleString()} kcal`;
-    head.append(title, totEl);
-    box.append(head);
-
-    MEAL_SLOTS.forEach(slot => {
-      const items = day[slot.id] || [];
-      const row = document.createElement('div');
-      row.className = 'week-row';
-      const lab = document.createElement('span');
-      lab.className = 'week-row-label';
-      lab.textContent = slot.label;
-      const nm = document.createElement('span');
-      nm.className = 'week-row-name';
-      if (items.length) {
-        nm.textContent = items.map(it => it.name).join(' + ');
-      } else {
-        nm.textContent = '아직 비어 있어요';
-        nm.style.color = 'var(--quiet)';
-      }
-      const kc = document.createElement('span');
-      kc.className = 'week-row-kcal';
-      kc.textContent = `${sumKcal(items).toLocaleString()} kcal`;
-      row.append(lab, nm, kc);
-      box.append(row);
-    });
-
-    const note = document.createElement('span');
-    note.className = 'week-note';
-    const roleLabel = currentRole === 'daughter' ? '딸' : '아빠';
-    note.textContent = `적용하면 ${roleLabel}의 ${fmtShort(currentDate)} 식단(아침·점심·저녁)이 이 구성으로 바뀌어요. 간식은 고백방에서 원할 때 추가하세요.`;
-    box.append(note);
-
-    const actions = document.createElement('div');
-    actions.className = 'week-preview-actions';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'week-apply';
-    btn.className = 'primary-btn week-apply-btn';
-    btn.textContent = '오늘 식단에 적용';
-    btn.addEventListener('click', () => applyWeekPlan(weekSelected, btn));
-    actions.append(btn);
-
-    // '식단 수정' 토글은 아빠에게만 생성 (딸 모드 DOM에는 편집 버튼이 존재하지 않음)
-    if (currentRole === 'dad') {
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.id = 'week-edit-toggle';
-      editBtn.className = 'sec-btn week-edit-btn';
-      editBtn.setAttribute('aria-pressed', String(weekEditing));
-      editBtn.textContent = '식단 수정';
-      editBtn.addEventListener('click', () => {
-        weekEditing = !weekEditing;
-        buzz(8);
-        renderWeekSection();
-        if (weekEditing) {
-          const ed = document.getElementById('week-editor');
-          if (ed && ed.scrollIntoView) ed.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        }
-      });
-      actions.append(editBtn);
-    }
-    box.append(actions);
-  }
-
-  function buildWeekPresets(box) {
-    const el = box.querySelector('[data-we-presets]');
-    if (!el) return;
-    el.textContent = '';
-    WEEK_FOOD_PRESETS.forEach(([name, kcal]) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'preset-chip';
-      b.append(document.createTextNode(name));
-      const sp = document.createElement('span');
-      sp.textContent = `${kcal}`;
-      b.append(sp);
-      b.addEventListener('click', () => addWeekFood(name, kcal));
-      el.append(b);
-    });
-  }
-
-  function addWeekFood(name, kcal) {
-    if (currentRole !== 'dad' || weekSelected === null) return;
-    const plan = editableWeekPlan();
-    const day = plan[WEEK_DAY_KEYS[weekSelected]];
-    if (!day) return;
-    day[weekEditorSlot].push({ name, kcal: Number(kcal) || 0 });
-    saveWeekPlan(plan);
-    buzz(14);
-    toast(`${WEEK_FULL[weekSelected]} ${slotLabelOf(weekEditorSlot)}에 추가했어요`);
-    renderWeekSection();
-  }
-
-  function deleteWeekFood(slot, idx) {
-    if (currentRole !== 'dad' || weekSelected === null) return;
-    const plan = editableWeekPlan();
-    const day = plan[WEEK_DAY_KEYS[weekSelected]];
-    const arr = day && day[slot];
-    if (!arr || idx < 0 || idx >= arr.length) return;
-    const removed = arr.splice(idx, 1)[0];
-    saveWeekPlan(plan);
-    buzz(8);
-    toast(`${removed.name} 삭제했어요`);
-    renderWeekSection();
-  }
-
-  function handleWeekAdd() {
-    if (currentRole !== 'dad' || weekSelected === null) return;
-    const box = document.getElementById('week-editor');
-    if (!box) return;
-    const nameEl = box.querySelector('[data-we-name]');
-    const kcalEl = box.querySelector('[data-we-kcal]');
-    if (!nameEl || !kcalEl) return;
-    const nm = nameEl.value.trim();
-    const kc = parseInt(kcalEl.value, 10);
-    if (!nm || !kc || kc <= 0) { toast('메뉴와 칼로리를 입력해 주세요'); return; }
-    const plan = editableWeekPlan();
-    const day = plan[WEEK_DAY_KEYS[weekSelected]];
-    if (!day) return;
-    day[weekEditorSlot].push({ name: nm, kcal: kc });
-    saveWeekPlan(plan);
-    nameEl.value = '';
-    kcalEl.value = '';
-    buzz(14);
-    toast(`${WEEK_FULL[weekSelected]} ${slotLabelOf(weekEditorSlot)}에 추가했어요`);
-    renderWeekSection();
-  }
-
-  function disarmWeekReset(box) {
-    const b = box && box.querySelector('[data-we-reset]');
-    if (!b) return;
-    delete b.dataset.confirm;
-    b.classList.remove('is-armed');
-    b.textContent = '기본 식단으로 되돌리기';
-  }
-
-  function handleWeekReset(btn) {
-    if (currentRole !== 'dad' || weekSelected === null) return;
-    if (btn.dataset.confirm !== '1') {
-      // 두 번 누르기 확인: 처음 누르면 안내만 바뀌고, 다시 누르면 기본 식단으로 되돌립니다.
-      btn.dataset.confirm = '1';
-      btn.classList.add('is-armed');
-      btn.textContent = '한 번 더 누르면 이번 주가 기본 식단으로 돌아가요';
-      return;
-    }
-    saveWeekPlan(normalizeWeekPlan(defaultWeekPlan()));
-    buzz(14);
-    toast('기본 식단으로 되돌렸어요');
-    renderWeekSection();
-  }
-
-  function renderWeekEditor() {
-    const box = document.getElementById('week-editor');
-    if (!box) return;
-    if (currentRole !== 'dad' || !weekEditing || weekSelected === null) {
-      box.hidden = true;
-      if (box.firstChild) box.textContent = '';
-      delete box.dataset.day;
-      return;
-    }
-
-    if (box.dataset.day !== String(weekSelected) || !box.firstElementChild) {
-      box.textContent = '';
-      const tpl = document.getElementById('week-editor-tpl');
-      if (!tpl) return;
-      box.append(tpl.content.cloneNode(true));
-      box.dataset.day = String(weekSelected);
-      buildWeekPresets(box);
-      box.querySelectorAll('[data-we-slot]').forEach(b => {
-        b.addEventListener('click', () => {
-          if (!MEAL_SLOT_IDS.includes(b.dataset.weSlot)) return;
-          weekEditorSlot = b.dataset.weSlot;
-          buzz(8);
-          renderWeekEditor();
-        });
-      });
-      const addBtn = box.querySelector('[data-we-add]');
-      if (addBtn) addBtn.addEventListener('click', handleWeekAdd);
-      box.querySelectorAll('[data-we-name], [data-we-kcal]').forEach(inp => {
-        inp.addEventListener('keydown', e => {
-          if (e.key === 'Enter') { e.preventDefault(); handleWeekAdd(); }
-        });
-      });
-      const closeBtn = box.querySelector('[data-we-close]');
-      if (closeBtn) closeBtn.addEventListener('click', () => {
-        weekEditing = false;
-        buzz(8);
-        renderWeekSection();
-      });
-      const resetBtn = box.querySelector('[data-we-reset]');
-      if (resetBtn) resetBtn.addEventListener('click', () => handleWeekReset(resetBtn));
-    }
-    box.hidden = false;
-
-    const plan = editableWeekPlan();
-    const day = plan[WEEK_DAY_KEYS[weekSelected]] || { breakfast: [], lunch: [], dinner: [] };
-    const items = day[weekEditorSlot] || [];
-
-    const tEl = box.querySelector('[data-we-title]');
-    if (tEl) tEl.textContent = `${WEEK_FULL[weekSelected]} 식단 편집`;
-    box.querySelectorAll('[data-we-slot]').forEach(b => {
-      b.setAttribute('aria-pressed', String(b.dataset.weSlot === weekEditorSlot));
-    });
-    const badge = box.querySelector('[data-we-badge]');
-    if (badge) badge.textContent = `${sumKcal(items).toLocaleString()} kcal`;
-
-    const list = box.querySelector('[data-we-list]');
-    if (list) {
-      list.textContent = '';
-      if (!items.length) {
-        const p = document.createElement('div');
-        p.className = 'caption';
-        p.style.padding = '2px';
-        p.textContent = '아직 비어 있어요. 아래 프리셋을 누르거나 직접 추가해 보세요.';
-        list.append(p);
-      } else {
-        items.forEach((it, idx) => {
-          const row = document.createElement('div');
-          row.className = 'item-row';
-          const info = document.createElement('div');
-          info.className = 'item-info';
-          const nm = document.createElement('span');
-          nm.className = 'item-name';
-          nm.textContent = it.name;
-          info.append(nm);
-          const right = document.createElement('div');
-          right.className = 'item-right';
-          const kc = document.createElement('span');
-          kc.className = 'item-kcal';
-          kc.textContent = `${Number(it.kcal || 0).toLocaleString()} kcal`;
-          const del = document.createElement('button');
-          del.type = 'button';
-          del.className = 'del-btn';
-          del.textContent = '×';
-          del.setAttribute('aria-label', '삭제');
-          del.addEventListener('click', () => deleteWeekFood(weekEditorSlot, idx));
-          right.append(kc, del);
-          row.append(info, right);
-          list.append(row);
-        });
-      }
-    }
-    disarmWeekReset(box);
-  }
-
-  function renderWeekSection() {
-    if (weekSyncedDate !== currentDate) {
-      weekSyncedDate = currentDate;
-      weekSelected = parseDate(currentDate).getDay();
-    }
-    if (currentRole !== 'dad') weekEditing = false;
-    renderWeekPreview();
-    renderWeekEditor();
-  }
-
-  document.querySelectorAll('#week-bar .week-chip').forEach(b => {
-    const day = Number(b.dataset.wday);
-    if (day === new Date().getDay()) b.classList.add('is-today');
+  document.querySelectorAll('#food-day-bar .day-chip').forEach(b => {
     b.addEventListener('click', () => {
-      weekSelected = day;
+      const wd = Number(b.dataset.wday);
+      if (!FOOD_PLANS[wd]) return;
+      foodSelected = wd;
       buzz(8);
-      renderWeekSection();
+      renderFood();
     });
   });
-
-  // ── 식단: 끼니(아침/점심/저녁) 선택 칩 + 끼니별 프리셋 ──
-  let mealSlot = sessionStorage.getItem('wd_meal_slot') || 'breakfast';
-  if (!MEAL_SLOT_IDS.includes(mealSlot)) mealSlot = 'breakfast';
-  function setMealSlot(slot) {
-    if (!MEAL_SLOT_IDS.includes(slot)) return;
-    mealSlot = slot;
-    sessionStorage.setItem('wd_meal_slot', slot);
-    document.querySelectorAll('#meal-slot-picker .slot-chip').forEach(b => {
-      b.setAttribute('aria-pressed', String(b.dataset.slot === slot));
-    });
-  }
-  document.querySelectorAll('#meal-slot-picker .slot-chip').forEach(b => {
-    b.addEventListener('click', () => { setMealSlot(b.dataset.slot); buzz(8); });
+  MEAL_SLOTS.forEach(slot => {
+    document.getElementById(`food-${slot.id}-check`).addEventListener('click', () => toggleMealEaten(slot.id));
   });
-  setMealSlot(mealSlot);
-
-  MEAL_SLOTS.forEach(buildMealPresets);
+  WORKOUT_TYPES.forEach(t => {
+    document.getElementById(`ex-card-${t.key}`).addEventListener('click', () => toggleWorkout(t.key));
+  });
   buildSnackPresets();
-
-  document.getElementById('meal-add').addEventListener('click', () => {
-    const nm = document.getElementById('meal-name').value.trim();
-    const kc = parseInt(document.getElementById('meal-kcal').value, 10);
-    if (!nm || !kc || kc <= 0) { toast('메뉴와 칼로리를 입력해 주세요'); return; }
-    const cur = getOrBlank(currentRole, currentDate);
-    cur.meals.push({ name: nm, kcal: kc, slot: mealSlot });
-    writeEntry(currentRole, currentDate, cur);
-    document.getElementById('meal-name').value = '';
-    document.getElementById('meal-kcal').value = '';
-    const slotLabel = (MEAL_SLOTS.find(s => s.id === mealSlot) || {}).label || '';
-    buzz(14); toast(`${slotLabel}에 추가했어요`); loadAll();
-  });
-
-  // ── 운동: 직접 입력 (분 기본 30, kcal 비우면 MET × 체중으로 자동 계산) ──
-  function updateExKcalHint() {
-    const nm = document.getElementById('ex-name').value.trim();
-    const mins = parseFloat(document.getElementById('ex-mins').value);
-    document.getElementById('ex-kcal').placeholder = String(autoExKcal(nm, Number.isFinite(mins) && mins > 0 ? mins : 30));
-  }
-  document.getElementById('ex-name').addEventListener('input', updateExKcalHint);
-  document.getElementById('ex-mins').addEventListener('input', updateExKcalHint);
-  document.getElementById('ex-add').addEventListener('click', () => {
-    const nm = document.getElementById('ex-name').value.trim();
-    const minsRaw = parseFloat(document.getElementById('ex-mins').value);
-    const mins = Math.round(Number.isFinite(minsRaw) && minsRaw > 0 ? minsRaw : 30);
-    const kcRaw = document.getElementById('ex-kcal').value.trim();
-    if (!nm) { toast('운동명을 입력해 주세요'); return; }
-    let kc = kcRaw === '' ? NaN : parseInt(kcRaw, 10);
-    if (!Number.isFinite(kc) || kc <= 0) kc = autoExKcal(nm, mins);
-    const cur = getOrBlank(currentRole, currentDate);
-    cur.workouts.push({ name: nm, mins, kcal: kc });
-    writeEntry(currentRole, currentDate, cur);
-    document.getElementById('ex-name').value = '';
-    document.getElementById('ex-mins').value = '30';
-    document.getElementById('ex-kcal').value = '';
-    updateExKcalHint();
-    buzz(14); toast(`${nm} ${mins}분 추가 (+${kc} kcal)`); loadAll();
-  });
 
   document.getElementById('snack-add').addEventListener('click', () => {
     const nm = document.getElementById('snack-name').value.trim();
@@ -2789,7 +2632,15 @@ body {
   document.getElementById('save-btn').addEventListener('click', () => saveToday(false));
 
   document.querySelectorAll('[data-chart]').forEach(b => {
-    b.addEventListener('click', () => { chartRole = b.dataset.chart; renderChart(); });
+    b.addEventListener('click', () => { chartRole = b.dataset.chart; renderChart(); renderCompareChart(); renderHistory(); });
+  });
+  document.querySelectorAll('[data-cmp]').forEach(b => {
+    b.addEventListener('click', () => {
+      cmpMode = (b.dataset.cmp === 'percent' || b.dataset.cmp === 'weight') ? b.dataset.cmp : 'change';
+      sessionStorage.setItem('wd_cmp_mode', cmpMode);
+      buzz(8);
+      renderCompareChart();
+    });
   });
 
   // Profile modal (goal / birthYear / sex)
@@ -2820,6 +2671,7 @@ body {
     buzz(14); toast('설정을 저장했어요'); loadAll();
   });
 
+  applyRoleLock();
   switchView(currentView);
   loadAll();
 
@@ -2833,7 +2685,7 @@ body {
   // 공유 링크의 기준 주소 = 지금 페이지가 열린 주소 (배포 위치가 바뀌어도 링크가 맞아요)
   const SHARE_BASE = (location.protocol === 'http:' || location.protocol === 'https:')
     ? location.origin + location.pathname.replace(/index\.html$/i, '')
-    : 'https://thdwnsrl83.github.io/winter-diet-challenge/';
+    : 'https://thdwnsrl83.github.io/mochi-ai-friend/winter-diet-challenge/';
   const PULL_INTERVAL_MS = 25000;
   const SYNC_LABELS = { off: '미연동', syncing: '동기화 중', ok: '완료', error: '오류' };
 
@@ -2959,17 +2811,6 @@ body {
       }
     });
 
-    // 아빠가 짠 주간 식단(profiles.weekPlan): 저장한 적 없는 기기(딸)는 시트 값을 따르고, 로컬이 더 최신이면 올림
-    const remoteWeek = normalizeWeekPlan(serverProfiles.weekPlan);
-    const localWeek = readWeekPlan();
-    const rwAt = remoteWeek ? (remoteWeek.updatedAt || '') : '';
-    const lwAt = localWeek ? (localWeek.updatedAt || '') : '';
-    if (remoteWeek && (!localWeek || rwAt > lwAt)) {
-      if (!localWeek || JSON.stringify(localWeek) !== JSON.stringify(remoteWeek)) changed = true;
-      localStorage.setItem(WEEK_PLAN_KEY, JSON.stringify(remoteWeek));
-    } else if (localWeek && lwAt && lwAt > rwAt) {
-      queuePost({ type: 'profile', key: 'weekPlan', value: localWeek });
-    }
     return changed;
   }
 
@@ -3045,8 +2886,9 @@ body {
   const syncTestResult = document.getElementById('sync-test-result');
   const syncSharePreview = document.getElementById('sync-share-preview');
 
-  function shareLinkFor(url) {
-    return `${SHARE_BASE}?api=${encodeURIComponent(url)}`;
+  function shareLinkFor(url, role) {
+    const base = `${SHARE_BASE}?api=${encodeURIComponent(url)}`;
+    return role ? `${base}&role=${role}` : base;
   }
 
   function refreshSyncModal() {
@@ -3054,7 +2896,16 @@ body {
     syncTestResult.textContent = '';
     syncTestResult.dataset.state = '';
     if (syncUrl) {
-      syncSharePreview.textContent = shareLinkFor(syncUrl);
+      syncSharePreview.textContent = '';
+      [['딸 전용', shareLinkFor(syncUrl, 'daughter')], ['아빠 전용', shareLinkFor(syncUrl, 'dad')]].forEach(([lab, link]) => {
+        const row = document.createElement('div');
+        const l = document.createElement('strong');
+        l.textContent = lab;
+        const a = document.createElement('span');
+        a.textContent = link;
+        row.append(l, a);
+        syncSharePreview.append(row);
+      });
       syncSharePreview.style.display = 'block';
     } else {
       syncSharePreview.textContent = '';
@@ -3105,8 +2956,13 @@ body {
 
   document.getElementById('sync-share').addEventListener('click', async () => {
     if (!syncUrl) { toast('먼저 웹앱 주소를 저장해 주세요'); return; }
-    const ok = await copyText(shareLinkFor(syncUrl));
-    toast(ok ? '공유 링크를 복사했어요 — 카톡에 붙여넣기!' : '복사 실패 — 아래 링크를 길게 눌러 복사해 주세요');
+    const ok = await copyText(shareLinkFor(syncUrl, 'daughter'));
+    toast(ok ? '딸 전용 링크를 복사했어요 — 카톡에 붙여넣기!' : '복사 실패 — 아래 링크를 길게 눌러 복사해 주세요');
+  });
+  document.getElementById('sync-share-dad').addEventListener('click', async () => {
+    if (!syncUrl) { toast('먼저 웹앱 주소를 저장해 주세요'); return; }
+    const ok = await copyText(shareLinkFor(syncUrl, 'dad'));
+    toast(ok ? '아빠 전용 링크를 복사했어요 — 카톡에 붙여넣기!' : '복사 실패 — 아래 링크를 길게 눌러 복사해 주세요');
   });
 
   // 열 때 · 탭 복귀 · 온라인 복귀 · 25초마다(화면 보일 때만) 자동 pull
