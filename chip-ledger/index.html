@@ -192,48 +192,119 @@ h1, h2, h3, p { margin: 0; }
 .sec-title { font-size: 1rem; font-weight: 800; letter-spacing: -0.01em; }
 .sec-meta { font-size: 12px; color: var(--quiet); white-space: nowrap; }
 
-/* ── kiosk (tab 1) ── */
-.kiosk-grid {
-  display: grid;
-  grid-template-columns: minmax(178px, .66fr) minmax(320px, 1.08fr) minmax(300px, .98fr);
-  gap: 12px;
-  align-items: stretch;
-}
-.k-step {
-  background: var(--card);
-  border-radius: var(--r-card);
-  padding: 12px 14px 14px;
+/* ── kiosk wizard (tab 1) ── */
+#paneKiosk { overflow-x: clip; }
+.wz-steps {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 4px;
+  flex-wrap: wrap;
+  background: var(--card);
+  border-radius: 16px;
+  padding: 6px 8px;
+  margin-bottom: 10px;
   box-shadow: var(--shadow);
 }
-.step-head { display: flex; align-items: center; gap: 8px; min-height: 26px; }
-.step-num {
+.wz-step {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: .95rem;
+  font-weight: 800;
+  color: var(--faint);
+  white-space: nowrap;
+  transition: background .15s ease, color .15s ease, transform .1s ease;
+}
+.wz-n {
   width: 24px;
   height: 24px;
   border-radius: 999px;
+  background: var(--fill-2);
+  color: var(--quiet);
+  font-size: .78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background .15s ease, color .15s ease;
+}
+.wz-step.active { background: var(--key); color: var(--on-key); box-shadow: 0 4px 12px rgb(0 0 0 / .16); }
+.wz-step.active .wz-n { background: var(--on-key); color: var(--key); }
+.wz-step.done { background: var(--fill); color: var(--text); cursor: pointer; }
+.wz-step.done .wz-n { background: var(--ok); color: var(--card); }
+.wz-step.done:active { transform: scale(.97); }
+.wz-sep { color: var(--faint); font-size: .9rem; font-weight: 800; line-height: 1; }
+.wz-sep.done { color: var(--ok); }
+
+.stage {
+  background: var(--card);
+  border-radius: 24px;
+  padding: 16px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: calc(100vh - 170px);
+  min-height: calc(100dvh - 170px);
+  box-shadow: var(--shadow);
+  will-change: transform, opacity;
+}
+.stage.anim-fwd { animation: stageFwd .26s cubic-bezier(.2, .75, .3, 1); }
+.stage.anim-back { animation: stageBack .26s cubic-bezier(.2, .75, .3, 1); }
+@keyframes stageFwd { from { opacity: 0; transform: translateX(44px); } to { opacity: 1; transform: none; } }
+@keyframes stageBack { from { opacity: 0; transform: translateX(-44px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .stage.anim-fwd, .stage.anim-back, .who-btn.picked, .done-check { animation: none !important; }
+}
+
+.stage-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 40px; }
+.back-btn {
+  appearance: none;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  border-radius: 999px;
+  height: 40px;
+  padding: 0 15px;
+  font-size: .95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform .08s ease, background .12s ease;
+}
+.back-btn:active { transform: scale(.95); background: var(--fill); }
+.stage-title-row { display: flex; align-items: center; gap: 8px; }
+.step-head { display: flex; align-items: center; gap: 8px; min-height: 26px; min-width: 0; }
+.step-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
   background: var(--key);
   color: var(--on-key);
-  font-size: .8rem;
+  font-size: .86rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
-.step-head h2 { font-size: 1.06rem; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
-.step-hint { margin-left: auto; font-size: .72rem; color: var(--quiet); font-weight: 700; white-space: nowrap; }
+.step-head h2 { font-size: 1.32rem; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
 .text-btn {
   margin-left: auto;
   appearance: none;
   border: 0;
   background: transparent;
   color: var(--quiet);
-  font-size: .78rem;
-  font-weight: 700;
-  padding: 4px 6px;
+  font-size: .86rem;
+  font-weight: 800;
+  padding: 6px 8px;
   border-radius: 8px;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -241,72 +312,145 @@ h1, h2, h3, p { margin: 0; }
 }
 .text-btn:disabled { opacity: .35; text-decoration: none; }
 
-/* 1. 누가? */
-.who-grid { display: flex; flex-direction: column; gap: 8px; flex: 1; }
-.who-btn {
-  appearance: none;
-  border: 1.5px solid var(--line);
-  background: var(--fill);
-  border-radius: 16px;
-  min-height: 58px;
-  padding: 8px 12px;
-  display: flex;
+.who-badge {
+  margin-left: auto;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  flex: 1;
-  font-size: 1.32rem;
-  font-weight: 800;
+  gap: 7px;
+  height: 40px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--kc) 14%, var(--card));
+  border: 1.5px solid color-mix(in srgb, var(--kc) 38%, transparent);
   color: var(--text);
-  text-align: left;
-  transition: transform .1s ease, background .12s ease, border-color .12s ease, color .12s ease;
+  font-size: 1.05rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
-.who-btn:active { transform: scale(.97); }
-.who-dot {
+.who-badge-dot {
   width: 14px;
   height: 14px;
   border-radius: 999px;
   background: var(--kc);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--kc) 20%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--kc) 22%, transparent);
   flex-shrink: 0;
 }
-.who-name { letter-spacing: .02em; white-space: nowrap; }
-.who-check { margin-left: auto; font-size: 1.15rem; opacity: 0; transform: scale(.6); transition: opacity .12s, transform .12s; }
+.sum-line {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-size: .94rem;
+  font-weight: 800;
+  color: var(--quiet);
+  line-height: 1.35;
+}
+.sum-line b { color: var(--text); font-weight: 800; }
+.sum-line .sum-who { font-size: 1.02rem; }
+.sum-line .sum-need { color: var(--text); white-space: nowrap; }
+.sum-line .chg { color: var(--low); }
+.sum-line .pin-who-dot { flex-shrink: 0; }
+
+.stage-foot {
+  margin-top: auto;
+  position: sticky;
+  bottom: calc(4px + env(safe-area-inset-bottom));
+  z-index: 5;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  background: var(--card);
+  padding-top: 4px;
+}
+.stage-foot .cta { margin-top: 0; }
+
+/* 1. 누가 사나요? */
+.who-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0 4px; text-align: center; }
+.who-title { display: flex; align-items: center; gap: 10px; }
+.who-title .step-num { width: 34px; height: 34px; font-size: 1rem; }
+.who-title h2 { font-size: clamp(1.55rem, 3.2vw, 2.3rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.who-sub { font-size: .92rem; font-weight: 700; color: var(--quiet); }
+.who-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; flex: 1; }
+.who-btn {
+  appearance: none;
+  border: 2px solid color-mix(in srgb, var(--kc) 34%, transparent);
+  background: color-mix(in srgb, var(--kc) 11%, var(--card));
+  border-radius: 24px;
+  min-height: 170px;
+  padding: 16px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 1.7rem;
+  font-weight: 800;
+  color: var(--text);
+  text-align: center;
+  transition: transform .1s ease, background .13s ease, border-color .13s ease, color .13s ease, box-shadow .13s ease;
+}
+.who-btn:active { transform: scale(.96); }
+.who-btn.picked { animation: whoPick .2s ease; }
+@keyframes whoPick { 0% { transform: scale(1); } 45% { transform: scale(1.05); } 100% { transform: scale(1); } }
+.who-ava {
+  width: clamp(52px, 6.2vw, 84px);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: var(--kc);
+  color: var(--kon);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(1.3rem, 2.4vw, 2rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--kc) 36%, transparent);
+  flex-shrink: 0;
+  transition: background .13s ease, color .13s ease, box-shadow .13s ease;
+}
+.who-name { letter-spacing: .02em; white-space: nowrap; line-height: 1.1; }
+.who-check { font-size: 1.15rem; opacity: 0; transform: scale(.6); transition: opacity .12s, transform .12s; line-height: 1; }
 .who-btn.on {
   background: var(--kc);
   border-color: var(--kc);
   color: var(--kon);
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--kc) 35%, transparent);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--kc) 40%, transparent);
 }
-.who-btn.on .who-dot { background: var(--kon); box-shadow: none; }
+.who-btn.on .who-ava { background: var(--kon); color: var(--kc); box-shadow: none; }
 .who-btn.on .who-check { opacity: 1; transform: none; }
 
-/* 2. 무엇을? */
-.items { display: flex; flex-direction: column; gap: 7px; }
+/* 2. 무엇을 사나요? */
+.what-grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr); gap: 14px; align-items: stretch; flex: 1; }
+.items { display: flex; flex-direction: column; gap: 8px; }
 .item-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 10px;
-  border-radius: 14px;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 18px;
   background: var(--fill);
   border: 1.5px solid transparent;
+  flex: 1;
   transition: border-color .12s, background .12s;
 }
 .item-row.on { border-color: var(--key); background: var(--card); }
-.item-ico { font-size: 1.45rem; line-height: 1; width: 28px; text-align: center; flex-shrink: 0; }
-.item-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
-.item-name { font-size: .98rem; font-weight: 800; line-height: 1.2; white-space: nowrap; }
-.item-unit { font-size: .72rem; color: var(--quiet); font-weight: 600; white-space: nowrap; }
+.item-ico { font-size: 1.8rem; line-height: 1; width: 34px; text-align: center; flex-shrink: 0; }
+.item-txt { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
+.item-name { font-size: 1.12rem; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.item-unit { font-size: .8rem; color: var(--quiet); font-weight: 600; white-space: nowrap; }
 .item-row.on .item-unit { color: var(--key); font-weight: 800; }
-.stepper { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.stepper { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .step-btn {
   appearance: none;
-  width: 42px;
-  height: 42px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   border: 1.5px solid var(--line);
   background: var(--card);
-  font-size: 1.5rem;
+  font-size: 1.75rem;
   font-weight: 700;
   line-height: 1;
   padding: 0;
@@ -319,36 +463,36 @@ h1, h2, h3, p { margin: 0; }
 .step-btn.plus { background: var(--key); color: var(--on-key); border-color: var(--key); }
 .step-btn:active:not(:disabled) { transform: scale(.9); }
 .step-btn:disabled { opacity: .3; }
-.step-val { min-width: 58px; text-align: center; font-size: 1.05rem; font-weight: 800; white-space: nowrap; }
+.step-val { min-width: 66px; text-align: center; font-size: 1.22rem; font-weight: 800; white-space: nowrap; }
 
 /* 간식 */
-.snack-box { background: var(--fill); border-radius: 16px; padding: 8px 9px 9px; display: flex; flex-direction: column; gap: 6px; }
+.snack-box { background: var(--fill); border-radius: 18px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .snack-head { display: flex; align-items: center; gap: 8px; }
-.snack-box .item-ico { font-size: 1.3rem; }
-.snack-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+.snack-head .item-ico { font-size: 1.7rem; }
+.snack-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .qp {
   appearance: none;
   border: 1px solid var(--line);
   background: var(--card);
-  border-radius: 10px;
-  height: 36px;
-  font-size: .9rem;
+  border-radius: 12px;
+  height: 44px;
+  font-size: 1rem;
   font-weight: 800;
   color: var(--text);
   padding: 0;
   transition: transform .08s, background .1s, color .1s;
 }
 .qp:active { transform: scale(.94); background: var(--key); color: var(--on-key); }
-.snack-custom { display: flex; gap: 5px; }
+.snack-custom { display: flex; gap: 6px; }
 .snack-custom input {
   flex: 1;
   min-width: 0;
-  height: 40px;
+  height: 46px;
   border: 1.5px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--card);
-  padding: 0 10px;
-  font-size: .92rem;
+  padding: 0 12px;
+  font-size: 1rem;
   font-weight: 700;
   appearance: textfield;
   -moz-appearance: textfield;
@@ -362,55 +506,55 @@ h1, h2, h3, p { margin: 0; }
   background: var(--key);
   color: var(--on-key);
   font-weight: 800;
-  font-size: .9rem;
-  border-radius: 10px;
-  padding: 0 14px;
-  height: 40px;
+  font-size: 1rem;
+  border-radius: 12px;
+  padding: 0 18px;
+  height: 46px;
   flex-shrink: 0;
   transition: transform .08s;
 }
 .add-btn:active { transform: scale(.95); }
-.snack-msg { font-size: .76rem; font-weight: 700; color: var(--bad); margin: -2px 2px 0; }
-.snack-list { display: flex; flex-wrap: wrap; gap: 5px; min-height: 30px; align-items: center; }
-.snack-empty { font-size: .76rem; color: var(--faint); font-weight: 600; }
+.snack-msg { font-size: .82rem; font-weight: 700; color: var(--bad); margin: -3px 2px 0; }
+.snack-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 36px; align-items: center; }
+.snack-empty { font-size: .86rem; color: var(--faint); font-weight: 600; }
 .snack-chip {
   appearance: none;
   border: 1.5px solid var(--line);
   background: var(--card);
   border-radius: 999px;
-  height: 30px;
-  padding: 0 10px;
-  font-size: .82rem;
+  height: 36px;
+  padding: 0 12px;
+  font-size: .95rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   white-space: nowrap;
   transition: transform .08s;
 }
-.snack-chip .x { color: var(--bad); font-size: .95rem; font-weight: 800; line-height: 1; }
+.snack-chip .x { color: var(--bad); font-size: 1.05rem; font-weight: 800; line-height: 1; }
 .snack-chip:active { transform: scale(.95); }
 
 .need-strip {
-  margin-top: auto;
+  flex: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   background: var(--key);
   color: var(--on-key);
-  border-radius: 14px;
-  padding: 8px 12px;
+  border-radius: 18px;
+  padding: 10px 16px;
+  min-height: 62px;
+  min-width: 0;
 }
-.need-lab { display: flex; flex-direction: column; font-size: .76rem; font-weight: 700; opacity: .88; min-width: 0; }
-.need-lab small { font-size: .86rem; font-weight: 800; opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
-.need-val { font-size: 1.45rem; font-weight: 800; white-space: nowrap; letter-spacing: -0.01em; }
+.need-lab { display: flex; flex-direction: column; font-size: .84rem; font-weight: 700; opacity: .88; min-width: 0; }
+.need-lab small { font-size: .92rem; font-weight: 800; opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.need-val { font-size: 1.7rem; font-weight: 800; white-space: nowrap; letter-spacing: -0.01em; }
 
 /* 3. 어떤 칩? */
-.chip-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 4px; justify-items: center; }
-.chip-cell { grid-column: span 2; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
-.chip-cell:nth-child(4) { grid-column: 2 / span 2; }
-.chip-cell:nth-child(5) { grid-column: 4 / span 2; }
+.chip-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 6px; justify-items: center; padding: 6px 0 2px; flex: 1; align-content: center; }
+.chip-cell { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
 
 .chip--black { --face: #1f2937; --edge: #f8fafc; --ring: #1f2937; --ink: #f8fafc; --inner: rgb(255 255 255 / .32); }
 .chip--white { --face: #f8fafc; --edge: #94a3b8; --ring: #475569; --ink: #0f172a; --inner: rgb(15 23 42 / .22); }
@@ -429,10 +573,10 @@ h1, h2, h3, p { margin: 0; }
   position: relative;
   appearance: none;
   width: 100%;
-  max-width: 104px;
+  max-width: 130px;
   aspect-ratio: 1 / 1;
   border-radius: 50%;
-  border: 5px dashed var(--edge);
+  border: 6px dashed var(--edge);
   background:
     radial-gradient(circle at 34% 28%, rgb(255 255 255 / .22), rgb(255 255 255 / 0) 46%),
     var(--face);
@@ -449,26 +593,26 @@ h1, h2, h3, p { margin: 0; }
 .chip::before {
   content: "";
   position: absolute;
-  inset: 8px;
+  inset: 10px;
   border-radius: 50%;
   border: 2px solid var(--inner);
   pointer-events: none;
 }
-.chip-val { position: relative; z-index: 1; font-size: clamp(1.1rem, 1.7vw, 1.5rem); font-weight: 800; letter-spacing: -0.02em; }
+.chip-val { position: relative; z-index: 1; font-size: clamp(1.05rem, 2.3vw, 1.9rem); font-weight: 800; letter-spacing: -0.02em; }
 .chip:active { transform: scale(.92); }
 .chip.has { box-shadow: 0 0 0 3px var(--ring), 0 0 0 7px color-mix(in srgb, var(--ring) 30%, transparent), 0 7px 14px rgb(15 23 42 / .2); }
 .chip-badge {
   position: absolute;
-  top: -5px;
-  right: -7px;
-  min-width: 30px;
-  height: 30px;
+  top: -6px;
+  right: -8px;
+  min-width: 32px;
+  height: 32px;
   padding: 0 7px;
   border-radius: 999px;
   background: var(--key);
   color: var(--on-key);
   border: 2.5px solid var(--card);
-  font-size: .95rem;
+  font-size: 1.02rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -478,15 +622,17 @@ h1, h2, h3, p { margin: 0; }
 }
 .chip-badge.pop { animation: bpop .22s ease; }
 @keyframes bpop { 0% { transform: scale(.5); } 60% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.chip-foot { display: flex; align-items: center; gap: 6px; }
+.chip-name { font-size: .86rem; font-weight: 800; color: var(--quiet); white-space: nowrap; }
 .chip-minus {
   appearance: none;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   border: 1.5px solid var(--line);
   background: var(--card);
   color: var(--quiet);
-  font-size: 1.15rem;
+  font-size: 1.3rem;
   font-weight: 700;
   line-height: 1;
   padding: 0;
@@ -498,14 +644,15 @@ h1, h2, h3, p { margin: 0; }
 .chip-minus:active:not(:disabled) { transform: scale(.9); }
 .chip-minus:disabled { opacity: .28; }
 
-/* 거슬러받을 칩 */
+/* 거슬러받을 칩 (STEP 3.5) */
 .change-box {
+  flex: 1;
   background: var(--fill);
-  border-radius: 16px;
-  padding: 10px 10px 9px;
+  border-radius: 20px;
+  padding: 14px 14px 12px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 12px;
   border: 1.5px solid transparent;
   transition: background .15s, border-color .15s;
 }
@@ -513,17 +660,17 @@ h1, h2, h3, p { margin: 0; }
 .change-box.c-more { background: var(--low-bg); border-color: color-mix(in srgb, var(--low) 30%, transparent); }
 .change-box.c-over { background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
 .change-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.change-title { font-size: .88rem; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
-.change-acts { margin-left: auto; display: flex; align-items: center; gap: 5px; }
+.change-title { font-size: 1.24rem; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
+.change-acts { margin-left: auto; display: flex; align-items: center; gap: 6px; }
 .mini-btn {
   appearance: none;
   border: 1px solid var(--line);
   background: var(--card);
   color: var(--text);
-  height: 30px;
-  padding: 0 10px;
+  height: 38px;
+  padding: 0 14px;
   border-radius: 999px;
-  font-size: .76rem;
+  font-size: .86rem;
   font-weight: 800;
   white-space: nowrap;
   transition: transform .08s, opacity .12s;
@@ -531,16 +678,16 @@ h1, h2, h3, p { margin: 0; }
 .mini-btn:active:not(:disabled) { transform: scale(.94); }
 .mini-btn:disabled { opacity: .35; }
 .mini-btn.accent { background: var(--key); color: var(--on-key); border-color: var(--key); }
-.change-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px 2px; justify-items: center; padding-top: 3px; }
-.change-cell { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; width: 100%; }
+.change-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 4px; justify-items: center; align-content: center; padding-top: 6px; flex: 1; }
+.change-cell { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; width: 100%; }
 .cchip {
   position: relative;
   appearance: none;
   width: 100%;
-  max-width: 52px;
+  max-width: 118px;
   aspect-ratio: 1 / 1;
   border-radius: 50%;
-  border: 3px dashed var(--edge);
+  border: 4px dashed var(--edge);
   background:
     radial-gradient(circle at 34% 28%, rgb(255 255 255 / .22), rgb(255 255 255 / 0) 46%),
     var(--face);
@@ -549,26 +696,34 @@ h1, h2, h3, p { margin: 0; }
   align-items: center;
   justify-content: center;
   padding: 0;
-  box-shadow: 0 0 0 2px var(--ring), 0 4px 9px rgb(15 23 42 / .2);
+  box-shadow: 0 0 0 3px var(--ring), 0 6px 12px rgb(15 23 42 / .2);
   transition: transform .08s ease, box-shadow .12s ease;
   user-select: none;
   -webkit-user-select: none;
 }
+.cchip::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--inner);
+  pointer-events: none;
+}
 .cchip:active { transform: scale(.9); }
-.cchip.has { box-shadow: 0 0 0 2px var(--ring), 0 0 0 5px color-mix(in srgb, var(--ring) 32%, transparent), 0 4px 9px rgb(15 23 42 / .2); }
-.cchip-val { position: relative; z-index: 1; font-size: .78rem; font-weight: 800; letter-spacing: -0.03em; }
+.cchip.has { box-shadow: 0 0 0 3px var(--ring), 0 0 0 7px color-mix(in srgb, var(--ring) 32%, transparent), 0 6px 12px rgb(15 23 42 / .2); }
+.cchip-val { position: relative; z-index: 1; font-size: clamp(1rem, 2.1vw, 1.65rem); font-weight: 800; letter-spacing: -0.03em; }
 .cchip-badge {
   position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 5px;
+  top: -6px;
+  right: -6px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--key);
   color: var(--on-key);
-  border: 2px solid var(--card);
-  font-size: .68rem;
+  border: 2.5px solid var(--card);
+  font-size: .9rem;
   font-weight: 800;
   display: inline-flex;
   align-items: center;
@@ -577,17 +732,17 @@ h1, h2, h3, p { margin: 0; }
   z-index: 2;
 }
 .cchip-badge.pop { animation: bpop .22s ease; }
-.cchip-foot { display: flex; align-items: center; gap: 3px; }
-.cchip-name { font-size: .68rem; font-weight: 800; color: var(--quiet); white-space: nowrap; }
+.cchip-foot { display: flex; align-items: center; gap: 5px; }
+.cchip-name { font-size: .86rem; font-weight: 800; color: var(--quiet); white-space: nowrap; }
 .cchip-minus {
   appearance: none;
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   border: 1.5px solid var(--line);
   background: var(--card);
   color: var(--quiet);
-  font-size: .95rem;
+  font-size: 1.2rem;
   font-weight: 700;
   line-height: 1;
   padding: 0;
@@ -602,19 +757,19 @@ h1, h2, h3, p { margin: 0; }
   .chip-minus, .cchip-minus { border-color: rgb(255 255 255 / .26); background: rgb(255 255 255 / .07); color: #E8EAEE; }
 }
 .change-status { text-align: center; line-height: 1.25; }
-.change-msg { display: block; font-size: 1.04rem; font-weight: 800; letter-spacing: -0.01em; }
-.change-sub { display: block; font-size: .7rem; font-weight: 700; color: var(--quiet); margin-top: 1px; }
+.change-msg { display: block; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.01em; }
+.change-sub { display: block; font-size: .86rem; font-weight: 700; color: var(--quiet); margin-top: 2px; }
 .change-box.c-ok .change-msg { color: var(--ok); }
 .change-box.c-more .change-msg { color: var(--low); }
 .change-box.c-over .change-msg { color: var(--bad); }
 
 .compare {
   background: var(--fill);
-  border-radius: 16px;
-  padding: 10px 12px;
+  border-radius: 18px;
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   border: 1.5px solid transparent;
   transition: background .15s, border-color .15s;
 }
@@ -624,41 +779,84 @@ h1, h2, h3, p { margin: 0; }
 .cmp-nums { display: flex; align-items: center; gap: 8px; }
 .cmp-side { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .cmp-side.right { align-items: flex-end; text-align: right; }
-.cmp-lab { font-size: .72rem; font-weight: 700; color: var(--quiet); }
-.cmp-side b { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
-.cmp-side small { font-size: .72rem; color: var(--quiet); font-weight: 600; min-height: 14px; }
-.cmp-arrow { font-size: .72rem; font-weight: 800; color: var(--faint); padding: 0 2px; }
-.cmp-track { height: 9px; border-radius: 999px; background: var(--fill-2); overflow: hidden; }
+.cmp-lab { font-size: .82rem; font-weight: 700; color: var(--quiet); }
+.cmp-side b { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; line-height: 1.15; }
+.cmp-side small { font-size: .78rem; color: var(--quiet); font-weight: 600; min-height: 14px; }
+.cmp-arrow { font-size: .78rem; font-weight: 800; color: var(--faint); padding: 0 2px; }
+.cmp-track { height: 10px; border-radius: 999px; background: var(--fill-2); overflow: hidden; }
 .compare.ok .cmp-track, .compare.short .cmp-track, .compare.over .cmp-track { background: color-mix(in srgb, var(--text) 14%, transparent); }
 .cmp-track i { display: block; height: 100%; border-radius: 999px; width: 0; background: var(--faint); transition: width .2s ease, background .15s; }
 .compare.ok .cmp-track i { background: var(--ok); }
 .compare.short .cmp-track i { background: var(--bad); }
 .compare.over .cmp-track i { background: var(--low); }
-.cmp-status { text-align: center; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
+.cmp-status { text-align: center; font-size: 1.45rem; font-weight: 800; letter-spacing: -0.01em; }
 .compare.ok .cmp-status { color: var(--ok); }
 .compare.short .cmp-status { color: var(--bad); }
 .compare.over .cmp-status { color: var(--low); }
-.compare:not(.ok):not(.short):not(.over) .cmp-status { color: var(--quiet); font-size: .86rem; font-weight: 700; }
+.compare:not(.ok):not(.short):not(.over) .cmp-status { color: var(--quiet); font-size: .95rem; font-weight: 700; }
 
 .cta {
   appearance: none;
   border: 0;
-  border-radius: 16px;
-  min-height: 58px;
-  padding: 0 16px;
+  border-radius: 18px;
+  min-height: 62px;
+  padding: 0 22px;
   margin-top: auto;
-  font-size: 1.22rem;
+  font-size: 1.3rem;
   font-weight: 800;
   letter-spacing: -0.01em;
   background: var(--fill-2);
   color: var(--faint);
   transition: transform .1s ease, background .15s ease, box-shadow .15s, color .15s;
+  white-space: nowrap;
 }
 .cta.is-ready { background: var(--key); color: var(--on-key); box-shadow: 0 8px 20px rgb(0 0 0 / .18); }
 .cta.is-short { background: var(--warn-bg); color: var(--warn); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--warn) 45%, transparent); }
 .cta:active:not(:disabled) { transform: scale(.98); }
 .cta:disabled { cursor: default; }
-.cta-hint { text-align: center; font-size: .78rem; font-weight: 700; color: var(--quiet); margin-top: -2px; }
+.cta.cta-xl { min-height: 68px; font-size: 1.42rem; }
+
+/* 완료 (STEP DONE) */
+.stage-done { justify-content: center; }
+.done-wrap { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 10px 0 6px; }
+.done-check {
+  width: clamp(86px, 11vw, 124px);
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+  background: var(--ok);
+  color: var(--card);
+  font-size: clamp(3rem, 7vw, 4.6rem);
+  font-weight: 800;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 12px color-mix(in srgb, var(--ok) 16%, transparent), 0 12px 28px color-mix(in srgb, var(--ok) 38%, transparent);
+  animation: donePop .42s cubic-bezier(.2, 1.4, .4, 1);
+}
+@keyframes donePop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+.done-title { font-size: clamp(1.7rem, 3.6vw, 2.5rem); font-weight: 800; letter-spacing: -0.02em; }
+.done-card { background: var(--fill); border-radius: 18px; padding: 14px 20px; display: flex; flex-direction: column; gap: 6px; align-items: center; max-width: 100%; }
+.done-items { font-size: clamp(1.05rem, 2vw, 1.35rem); font-weight: 800; }
+.done-change { font-size: .95rem; font-weight: 800; color: var(--low); background: var(--low-bg); padding: 3px 12px; border-radius: 999px; }
+.done-change.short { color: var(--warn); background: var(--warn-bg); }
+.done-wait { font-size: 1rem; font-weight: 700; color: var(--quiet); }
+.done-wait b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--key);
+  color: var(--on-key);
+  font-size: .95rem;
+  margin-right: 3px;
+  vertical-align: 1px;
+}
+.done-acts { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; max-width: 380px; margin-top: 4px; }
+.done-acts .cta { width: 100%; }
+.done-ledger { height: 42px; padding: 0 18px; font-size: .9rem; }
 
 /* ── ledger (tab 2) ── */
 #paneLedger { display: flex; flex-direction: column; gap: 12px; }
@@ -1004,12 +1202,19 @@ h1, h2, h3, p { margin: 0; }
 }
 
 /* ── responsive ── */
-@media (max-width: 980px) and (min-width: 641px) {
-  .kiosk-grid { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
-  .step-who { grid-column: 1 / -1; }
-  .who-grid { flex-direction: row; }
-  .who-btn { justify-content: center; padding: 8px 10px; min-height: 58px; }
-  .who-btn .who-check { margin-left: 0; }
+@media (max-width: 980px) and (min-width: 601px) {
+  .who-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .who-btn { grid-column: span 2; min-height: 150px; }
+  .who-btn:nth-child(4) { grid-column: 2 / span 2; }
+  .who-btn:nth-child(5) { grid-column: 4 / span 2; }
+}
+@media (max-width: 760px) {
+  .what-grid { grid-template-columns: 1fr; }
+  .stage { min-height: calc(100vh - 250px); min-height: calc(100dvh - 250px); }
+  .items { flex: initial; }
+  .item-row { min-height: 62px; }
+  .stage-foot { flex-direction: column; gap: 8px; align-items: stretch; }
+  .need-lab small { max-width: 190px; }
 }
 @media (max-width: 860px) {
   .ledger-top { grid-template-columns: 1fr; }
@@ -1021,13 +1226,54 @@ h1, h2, h3, p { margin: 0; }
   .top-actions { order: 2; }
   .tabs { order: 3; width: 100%; margin-left: 0; }
   .tab { flex: 1; padding: 9px 8px; font-size: .95rem; }
-  .kiosk-grid { grid-template-columns: 1fr; }
-  .who-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 6px; }
-  .who-btn { grid-column: span 2; min-height: 52px; padding: 6px 8px; font-size: 1.08rem; gap: 6px; justify-content: center; }
-  .who-btn:nth-child(4) { grid-column: 2 / span 2; }
-  .who-btn:nth-child(5) { grid-column: 4 / span 2; }
-  .who-btn .who-check { margin-left: 0; font-size: .9rem; }
-  .need-lab small { max-width: 150px; }
+  .wz-steps { padding: 5px 4px; gap: 1px 2px; }
+  .wz-step { padding: 5px 8px; font-size: .84rem; gap: 4px; }
+  .wz-n { width: 20px; height: 20px; font-size: .7rem; }
+  .wz-sep { display: none; }
+  .stage { border-radius: 20px; padding: 12px 12px 12px; gap: 10px; min-height: calc(100vh - 240px); min-height: calc(100dvh - 240px); }
+  .step-head h2 { font-size: 1.12rem; }
+  .step-head .step-num { width: 24px; height: 24px; font-size: .78rem; }
+  .who-title .step-num { width: 28px; height: 28px; font-size: .86rem; }
+  .who-grid { grid-template-columns: 1fr; gap: 8px; }
+  .who-btn { flex-direction: row; justify-content: flex-start; padding: 0 18px 0 12px; gap: 14px; min-height: 64px; font-size: 1.5rem; border-radius: 20px; }
+  .who-ava { width: 44px; font-size: 1.2rem; }
+  .who-check { margin-left: auto; }
+  .stage-top { gap: 8px; }
+  .back-btn { height: 38px; padding: 0 13px; font-size: .9rem; }
+  .sum-line { font-size: .86rem; }
+  .who-badge { height: 38px; font-size: .98rem; }
+  .step-btn { width: 46px; height: 46px; font-size: 1.6rem; }
+  .step-val { min-width: 56px; font-size: 1.1rem; }
+  .item-name { font-size: 1.02rem; }
+  .item-ico { font-size: 1.55rem; width: 28px; }
+  .qp { height: 42px; font-size: .95rem; }
+  .snack-custom input, .add-btn { height: 44px; }
+  .need-val { font-size: 1.45rem; }
+  .chip-grid { gap: 12px 2px; padding: 2px 0 0; }
+  .chip { border-width: 4px; }
+  .chip::before { inset: 6px; border-width: 1.5px; }
+  .chip-badge { min-width: 24px; height: 24px; font-size: .82rem; top: -5px; right: -4px; }
+  .chip-cell { gap: 5px; }
+  .chip-name { font-size: .74rem; }
+  .chip-minus { width: 26px; height: 26px; font-size: 1.05rem; }
+  .chip-foot { gap: 3px; }
+  .cmp-side b { font-size: 1.35rem; }
+  .cmp-status { font-size: 1.2rem; }
+  .cta { min-height: 58px; font-size: 1.18rem; padding: 0 16px; }
+  .cta.cta-xl { min-height: 62px; font-size: 1.3rem; }
+  .change-box { padding: 12px 10px 10px; gap: 8px; }
+  .change-title { font-size: 1.1rem; }
+  .mini-btn { height: 36px; padding: 0 12px; font-size: .82rem; }
+  .change-chips { gap: 12px 2px; }
+  .change-cell { gap: 5px; }
+  .cchip { border-width: 3px; }
+  .cchip::before { inset: 5px; border-width: 1.5px; }
+  .cchip-badge { min-width: 24px; height: 24px; font-size: .82rem; top: -5px; right: -4px; }
+  .cchip-name { font-size: .74rem; }
+  .cchip-minus { width: 26px; height: 26px; font-size: 1.05rem; }
+  .cchip-foot { gap: 3px; }
+  .change-msg { font-size: 1.25rem; }
+  .done-title { font-size: 1.55rem; }
   .date-field { width: 150px; }
   .date-label { width: 100%; margin-left: 0; text-align: right; font-size: .9rem; }
   .rec-time { width: 40px; font-size: .86rem; }
@@ -1050,19 +1296,28 @@ h1, h2, h3, p { margin: 0; }
   </header>
 
   <main id="paneKiosk" role="tabpanel" aria-labelledby="tabKiosk">
-    <div class="kiosk-grid">
-      <section class="k-step step-who" aria-label="1단계 누가 사나요">
-        <div class="step-head"><span class="step-num">1</span><h2>누가 사나요?</h2></div>
-        <div class="who-grid" id="whoGrid"></div>
-      </section>
+    <nav class="wz-steps" id="wzSteps" aria-label="진행 단계"></nav>
 
-      <section class="k-step step-what" aria-label="2단계 무엇을 사나요">
-        <div class="step-head"><span class="step-num">2</span><h2>무엇을 사나요?</h2><span class="step-hint">여러 개 담기 OK</span></div>
+    <section class="stage stage-who" id="stageWho" aria-label="1단계 누가 사나요?">
+      <div class="who-head">
+        <div class="who-title"><span class="step-num">1</span><h2>누가 사나요?</h2></div>
+        <span class="who-sub">이름을 누르면 다음으로 넘어가요</span>
+      </div>
+      <div class="who-grid" id="whoGrid"></div>
+    </section>
+
+    <section class="stage" id="stageWhat" aria-label="2단계 무엇을 사나요?" hidden>
+      <div class="stage-top">
+        <button type="button" class="back-btn" id="btnBackWhat">← 이전</button>
+        <div class="step-head"><span class="step-num">2</span><h2>무엇을 사나요?</h2></div>
+        <span class="who-badge" id="whatWhoBadge" data-k="0"><span class="who-badge-dot" aria-hidden="true"></span><b id="whatWhoName"></b></span>
+      </div>
+      <div class="what-grid">
         <div class="items" id="itemsList"></div>
         <div class="snack-box">
           <div class="snack-head">
             <span class="item-ico" aria-hidden="true">🍪</span>
-            <div class="item-txt"><span class="item-name">간식</span><span class="item-unit">100 ~ 3,000칩 · 여러 개 담기</span></div>
+            <div class="item-txt"><span class="item-name">간식</span><span class="item-unit">100 ~ 3,000칩 · 여러 개 담기 OK</span></div>
           </div>
           <div class="snack-quick" id="snackQuick"></div>
           <div class="snack-custom">
@@ -1072,42 +1327,85 @@ h1, h2, h3, p { margin: 0; }
           <div class="snack-msg" id="snackMsg" hidden></div>
           <div class="snack-list" id="snackList"></div>
         </div>
+      </div>
+      <div class="stage-foot">
         <div class="need-strip">
           <div class="need-lab">필요한 칩 합계<small id="needDetail">담은 것 없음</small></div>
           <div class="need-val" id="needTotal">0 칩</div>
         </div>
-      </section>
+        <button type="button" class="cta" id="btnNextWhat" disabled>살 것을 먼저 골라 주세요</button>
+      </div>
+    </section>
 
-      <section class="k-step step-pay" aria-label="3단계 어떤 칩을 냈나요">
-        <div class="step-head"><span class="step-num">3</span><h2>어떤 칩을 냈나요?</h2><button type="button" class="text-btn" id="btnClearChips" disabled>전체 비우기</button></div>
-        <div class="chip-grid" id="chipGrid"></div>
-        <div class="compare" id="compareBox" aria-live="polite">
-          <div class="cmp-nums">
-            <div class="cmp-side"><span class="cmp-lab">낸 칩 합계</span><b id="paidAmt">0 칩</b><small id="paidCnt">0개</small></div>
-            <div class="cmp-arrow" aria-hidden="true">vs</div>
-            <div class="cmp-side right"><span class="cmp-lab">필요한 칩</span><b id="needAmt">0 칩</b><small>&nbsp;</small></div>
-          </div>
-          <div class="cmp-track"><i id="cmpFill"></i></div>
-          <div class="cmp-status" id="cmpStatus">살 것을 고르면 칩을 계산할게요</div>
+    <section class="stage" id="stagePay" aria-label="3단계 어떤 칩을 냈나요?" hidden>
+      <div class="stage-top">
+        <button type="button" class="back-btn" id="btnBackPay">← 이전</button>
+        <div class="sum-line" id="paySummary">
+          <span class="pin-who-dot" id="payWhoDot" data-k="0" aria-hidden="true"></span>
+          <b class="sum-who" id="payWhoName"></b>
+          <span class="sum-sep" aria-hidden="true">·</span>
+          <span class="sum-items" id="payItems"></span>
+          <b class="sum-need" id="payNeed"></b>
         </div>
-        <div class="change-box" id="changeBox" hidden>
-          <div class="change-head">
-            <span class="change-title">거슬러받을 칩</span>
-            <div class="change-acts">
-              <button type="button" class="mini-btn" id="btnClearChange" disabled>비우기</button>
-              <button type="button" class="mini-btn accent" id="btnAutoChange">자동 추천</button>
-            </div>
-          </div>
-          <div class="change-chips" id="changeGrid"></div>
-          <div class="change-status" id="changeStatus" aria-live="polite">
-            <span class="change-msg" id="changeMsg"></span>
-            <small class="change-sub" id="changeSub"></small>
+      </div>
+      <div class="stage-title-row">
+        <div class="step-head"><span class="step-num">3</span><h2>어떤 칩을 냈나요?</h2></div>
+        <button type="button" class="text-btn" id="btnClearChips" disabled>전체 비우기</button>
+      </div>
+      <div class="chip-grid" id="chipGrid"></div>
+      <div class="compare" id="compareBox" aria-live="polite">
+        <div class="cmp-nums">
+          <div class="cmp-side"><span class="cmp-lab">낸 칩 합계</span><b id="paidAmt">0 칩</b><small id="paidCnt">0개</small></div>
+          <div class="cmp-arrow" aria-hidden="true">vs</div>
+          <div class="cmp-side right"><span class="cmp-lab">필요한 칩</span><b id="needAmt">0 칩</b><small>&nbsp;</small></div>
+        </div>
+        <div class="cmp-track"><i id="cmpFill"></i></div>
+        <div class="cmp-status" id="cmpStatus">살 것을 고르면 칩을 계산할게요</div>
+      </div>
+      <div class="stage-foot">
+        <button type="button" class="cta cta-xl" id="btnPayNext" disabled>살 것을 먼저 골라 주세요</button>
+      </div>
+    </section>
+
+    <section class="stage" id="stageChange" aria-label="거슬러받을 칩" hidden>
+      <div class="stage-top">
+        <button type="button" class="back-btn" id="btnBackChange">← 이전</button>
+        <div class="sum-line" id="changeSummary"></div>
+      </div>
+      <div class="change-box" id="changeBox">
+        <div class="change-head">
+          <h2 class="change-title">거슬러받을 칩</h2>
+          <div class="change-acts">
+            <button type="button" class="mini-btn" id="btnClearChange" disabled>비우기</button>
+            <button type="button" class="mini-btn accent" id="btnAutoChange">자동 추천</button>
           </div>
         </div>
-        <div class="cta-hint" id="ctaHint" hidden></div>
-        <button type="button" class="cta" id="btnRecord" disabled>장부에 기록하기</button>
-      </section>
-    </div>
+        <div class="change-chips" id="changeGrid"></div>
+        <div class="change-status" id="changeStatus" aria-live="polite">
+          <span class="change-msg" id="changeMsg"></span>
+          <small class="change-sub" id="changeSub"></small>
+        </div>
+      </div>
+      <div class="stage-foot">
+        <button type="button" class="cta cta-xl is-ready" id="btnRecord">장부에 기록하기</button>
+      </div>
+    </section>
+
+    <section class="stage stage-done" id="stageDone" aria-label="기록 완료" hidden>
+      <div class="done-wrap">
+        <div class="done-check" aria-hidden="true">✓</div>
+        <h2 class="done-title" id="doneTitle"></h2>
+        <div class="done-card">
+          <div class="done-items" id="doneItems"></div>
+          <div class="done-change" id="doneChange" hidden></div>
+        </div>
+        <div class="done-wait"><b id="doneCount">3</b>초 후 처음 화면으로 돌아가요</div>
+        <div class="done-acts">
+          <button type="button" class="cta is-ready" id="btnDoneHome">바로 처음으로</button>
+          <button type="button" class="mini-btn done-ledger" id="btnDoneLedger">장부 보기</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <main id="paneLedger" role="tabpanel" aria-labelledby="tabLedger" hidden>
@@ -1270,6 +1568,8 @@ h1, h2, h3, p { margin: 0; }
   var toastTimer = 0;
   var knownToday = '';
   var P = { mode: '', who: '', target: '', step: 1, first: '', buf: '', error: '', onOk: null };
+  var W = { step: 'who', done: null, whoTimer: 0, doneTimer: 0, doneLeft: 0, anim: '' };
+  var STEP_ORDER = { who: 0, what: 1, pay: 2, change: 3, done: 4 };
 
   /* ─────────── tiny helpers ─────────── */
   function $(id) { return document.getElementById(id); }
@@ -1570,7 +1870,9 @@ h1, h2, h3, p { margin: 0; }
     var wh = '';
     KIDS.forEach(function (name, i) {
       wh += '<button type="button" class="who-btn" data-who="' + name + '" data-k="' + i + '" aria-pressed="false">' +
-        '<span class="who-dot"></span><span class="who-name">' + name + '</span><span class="who-check" aria-hidden="true">✓</span>' +
+        '<span class="who-ava" aria-hidden="true">' + name.charAt(1) + '</span>' +
+        '<span class="who-name">' + name + '</span>' +
+        '<span class="who-check" aria-hidden="true">✓</span>' +
         '</button>';
     });
     el.whoGrid.innerHTML = wh;
@@ -1602,7 +1904,10 @@ h1, h2, h3, p { margin: 0; }
           '<span class="chip-val">' + c.value + '</span>' +
           '<span class="chip-badge" data-badge="' + i + '" hidden>0</span>' +
         '</button>' +
-        '<button type="button" class="chip-minus" data-minus="' + i + '" aria-label="' + c.name + ' ' + c.value + '칩 1개 빼기" disabled>−</button>' +
+        '<div class="chip-foot">' +
+          '<span class="chip-name">' + c.name + '</span>' +
+          '<button type="button" class="chip-minus" data-minus="' + i + '" aria-label="' + c.name + ' ' + c.value + '칩 1개 빼기" disabled>−</button>' +
+        '</div>' +
       '</div>';
     });
     el.chipGrid.innerHTML = ch;
@@ -1636,13 +1941,131 @@ h1, h2, h3, p { margin: 0; }
     D.cminus = [].slice.call(el.changeGrid.querySelectorAll('.cchip-minus'));
   }
 
+  /* ─────────── kiosk wizard (단계 전환) ─────────── */
+  function kioskNeeded() { return calcNeeded(draft.minutes, draft.snacks); }
+  function kioskPaid() { return calcPaid(draft.chips); }
+  function kioskDue() {
+    var n = kioskNeeded(), p = kioskPaid();
+    return (n > 0 && p > n) ? p - n : 0;
+  }
+  function stageHasChange() {
+    if (W.step === 'change') return true;
+    if (W.step === 'pay' && kioskDue() > 0) return true;
+    if (W.step === 'done' && W.done && W.done.changeSum > 0) return true;
+    return false;
+  }
+  function stageEl(step) {
+    if (step === 'who') return el.stageWho;
+    if (step === 'what') return el.stageWhat;
+    if (step === 'pay') return el.stagePay;
+    if (step === 'change') return el.stageChange;
+    if (step === 'done') return el.stageDone;
+    return null;
+  }
+  function renderWzSteps() {
+    var defs = [
+      { key: 'who', n: '1', lab: '이름' },
+      { key: 'what', n: '2', lab: '살 것' },
+      { key: 'pay', n: '3', lab: '낼 칩' }
+    ];
+    if (stageHasChange()) defs.push({ key: 'change', n: '↩', lab: '거스름돈' });
+    defs.push({ key: 'done', n: '✓', lab: '완료' });
+    var curIdx = STEP_ORDER[W.step];
+    var h = '';
+    defs.forEach(function (d, i) {
+      var idx = STEP_ORDER[d.key];
+      var isCur = d.key === W.step;
+      var isPast = idx < curIdx;
+      var cls = 'wz-step' + (isCur ? ' active' : isPast ? ' done' : '');
+      var inner = '<span class="wz-n" aria-hidden="true">' + d.n + '</span><span class="wz-lab">' + d.lab + '</span>';
+      if (isPast && W.step !== 'done') {
+        h += '<button type="button" class="' + cls + '" data-wzback="' + d.key + '" aria-label="' + d.lab + ' 단계로 돌아가기">' + inner + '</button>';
+      } else {
+        h += '<span class="' + cls + '"' + (isCur ? ' aria-current="step"' : '') + '>' + inner + '</span>';
+      }
+      if (i < defs.length - 1) h += '<span class="wz-sep' + (idx < curIdx ? ' done' : '') + '" aria-hidden="true">›</span>';
+    });
+    el.wzSteps.innerHTML = h;
+  }
+  function goStep(next) {
+    if (W.whoTimer) { clearTimeout(W.whoTimer); W.whoTimer = 0; }
+    if (next !== 'done') stopDoneTimer();
+    if (next === 'what' && !draft.who) return;
+    if (next === 'pay' && !(draft.who && kioskNeeded() > 0)) return;
+    if (next === 'change' && kioskDue() <= 0) next = 'pay';
+    if (!stageEl(next) || next === W.step) return;
+    var cur = STEP_ORDER[W.step], nx = STEP_ORDER[next];
+    W.anim = nx >= cur ? 'fwd' : 'back';
+    W.step = next;
+    renderWizard();
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  function renderWizard() {
+    var step = W.step;
+    el.stageWho.hidden = step !== 'who';
+    el.stageWhat.hidden = step !== 'what';
+    el.stagePay.hidden = step !== 'pay';
+    el.stageChange.hidden = step !== 'change';
+    el.stageDone.hidden = step !== 'done';
+    renderKiosk();
+    var panel = stageEl(step);
+    if (panel && W.anim) {
+      panel.classList.remove('anim-fwd', 'anim-back');
+      void panel.offsetWidth;
+      panel.classList.add(W.anim === 'back' ? 'anim-back' : 'anim-fwd');
+      W.anim = '';
+    }
+  }
+  function stopDoneTimer() {
+    if (W.doneTimer) { clearInterval(W.doneTimer); W.doneTimer = 0; }
+  }
+  function startDoneTimer() {
+    stopDoneTimer();
+    W.doneLeft = 3;
+    el.doneCount.textContent = '3';
+    var end = Date.now() + 3000;
+    W.doneTimer = setInterval(function () {
+      var left = Math.ceil((end - Date.now()) / 1000);
+      if (left <= 0) { stopDoneTimer(); goHomeFresh(); return; }
+      if (el.doneCount.textContent !== String(left)) el.doneCount.textContent = String(left);
+    }, 120);
+  }
+  function goHomeFresh() {
+    stopDoneTimer();
+    if (W.whoTimer) { clearTimeout(W.whoTimer); W.whoTimer = 0; }
+    resetDraft();
+    W.done = null;
+    W.anim = W.step === 'who' ? '' : 'back';
+    W.step = 'who';
+    renderWizard();
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  function goLedgerFromDone() {
+    stopDoneTimer();
+    resetDraft();
+    W.done = null;
+    W.step = 'who';
+    W.anim = '';
+    renderWizard();
+    switchTab('ledger');
+  }
+
   /* ─────────── kiosk render ─────────── */
   function renderKiosk() {
+    renderWho();
+    renderWhat();
+    renderPay();
+    renderDone();
+    renderWzSteps();
+  }
+  function renderWho() {
     D.whoBtns.forEach(function (b, i) {
       var on = draft.who === KIDS[i];
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+  }
+  function renderWhat() {
     TIME_ITEMS.forEach(function (it, i) {
       var m = draft.minutes[i];
       D.rows[i].classList.toggle('on', m > 0);
@@ -1652,7 +2075,23 @@ h1, h2, h3, p { margin: 0; }
       D.plusBtns[i].disabled = m >= MAX_STEPS * STEP_MIN;
     });
     renderSnacks();
-    renderPay();
+    renderNeedBar();
+    el.whatWhoBadge.hidden = !draft.who;
+    el.whatWhoBadge.setAttribute('data-k', String(Math.max(0, KIDS.indexOf(draft.who))));
+    el.whatWhoName.textContent = draft.who || '';
+  }
+  function renderNeedBar() {
+    var needed = kioskNeeded();
+    el.needTotal.textContent = fmt(needed) + ' 칩';
+    var sum = itemsSummary({ minutes: draft.minutes, snacks: draft.snacks });
+    el.needDetail.textContent = sum || '담은 것 없음';
+    el.needDetail.title = sum || '';
+    var ready = needed > 0;
+    var b = el.btnNextWhat;
+    b.disabled = !ready;
+    b.classList.toggle('is-ready', ready);
+    b.textContent = ready ? '다음 →' : '살 것을 먼저 골라 주세요';
+    b.setAttribute('aria-label', ready ? '다음 — ' + fmt(needed) + '칩' : '살 것을 먼저 골라 주세요');
   }
   function renderPay() {
     reconcileChange();
@@ -1660,6 +2099,11 @@ h1, h2, h3, p { margin: 0; }
     renderCompare();
     renderChange();
     renderRecordBtn();
+    var needed = kioskNeeded();
+    el.payWhoDot.setAttribute('data-k', String(Math.max(0, KIDS.indexOf(draft.who))));
+    el.payWhoName.textContent = draft.who || '—';
+    el.payItems.textContent = itemsSummary({ minutes: draft.minutes, snacks: draft.snacks }) || '살 것 없음';
+    el.payNeed.textContent = '(' + fmt(needed) + '칩)';
   }
   function renderSnacks() {
     if (!draft.snacks.length) {
@@ -1696,12 +2140,11 @@ h1, h2, h3, p { margin: 0; }
     }
   }
   function renderChange() {
-    var needed = calcNeeded(draft.minutes, draft.snacks);
-    var paid = calcPaid(draft.chips);
+    var needed = kioskNeeded();
+    var paid = kioskPaid();
     var due = (needed > 0 && paid > needed) ? paid - needed : 0;
-    var show = due > 0;
-    el.changeBox.hidden = !show;
-    if (!show) return;
+    if (due <= 0) return;
+    el.changeSummary.textContent = '낼 칩 ' + fmt(paid) + ' − 필요 ' + fmt(needed) + ' = 거스름돈 ' + fmt(due) + ' 칩';
     var sum = calcChangeSum(draft.change);
     CHIP_TYPES.forEach(function (c, i) {
       var n = draft.change[i];
@@ -1722,12 +2165,8 @@ h1, h2, h3, p { margin: 0; }
     el.changeSub.textContent = '거슬러받을 칩 ' + fmt(sum) + ' / ' + fmt(due) + ' 칩';
   }
   function renderCompare() {
-    var needed = calcNeeded(draft.minutes, draft.snacks);
-    var paid = calcPaid(draft.chips);
-    el.needTotal.textContent = fmt(needed) + ' 칩';
-    var sum = itemsSummary({ minutes: draft.minutes, snacks: draft.snacks });
-    el.needDetail.textContent = sum || '담은 것 없음';
-    el.needDetail.title = sum || '';
+    var needed = kioskNeeded();
+    var paid = kioskPaid();
     el.paidAmt.textContent = fmt(paid) + ' 칩';
     el.paidCnt.textContent = sumArr(draft.chips) + '개';
     el.needAmt.textContent = fmt(needed) + ' 칩';
@@ -1749,21 +2188,50 @@ h1, h2, h3, p { margin: 0; }
     el.cmpFill.style.width = pct + '%';
   }
   function renderRecordBtn() {
-    var needed = calcNeeded(draft.minutes, draft.snacks);
-    var paid = calcPaid(draft.chips);
-    var ready = !!(draft.who && needed > 0);
-    var b = el.btnRecord;
-    b.disabled = !ready;
-    b.classList.toggle('is-ready', ready && paid >= needed);
-    b.classList.toggle('is-short', ready && paid < needed);
-    b.setAttribute('aria-label', ready
-      ? '장부에 기록하기 — ' + draft.who + ', 필요한 ' + fmt(needed) + '칩, 낸 칩 ' + fmt(paid) + '칩'
-      : '장부에 기록하기');
-    var hint = '';
-    if (!draft.who) hint = '1단계에서 이름을 골라 주세요';
-    else if (needed <= 0) hint = '2단계에서 살 것을 골라 주세요';
-    el.ctaHint.textContent = hint;
-    el.ctaHint.hidden = !hint;
+    var needed = kioskNeeded();
+    var paid = kioskPaid();
+    var b = el.btnPayNext;
+    b.classList.remove('is-ready', 'is-short');
+    b.disabled = false;
+    if (needed <= 0) {
+      b.disabled = true;
+      b.textContent = '살 것을 먼저 골라 주세요';
+      b.setAttribute('aria-label', '살 것을 먼저 골라 주세요');
+    } else if (paid > needed) {
+      b.textContent = '다음 · 거슬러받을 칩 →';
+      b.classList.add('is-ready');
+      b.setAttribute('aria-label', '다음 — 거스름돈 ' + fmt(paid - needed) + '칩 거슬러받기');
+    } else if (paid === needed) {
+      b.textContent = '장부에 기록하기';
+      b.classList.add('is-ready');
+      b.setAttribute('aria-label', '장부에 기록하기 — ' + (draft.who || '') + ', ' + fmt(needed) + '칩 딱 맞음');
+    } else {
+      b.textContent = '그래도 기록하기';
+      b.classList.add('is-short');
+      b.setAttribute('aria-label', '그래도 기록하기 — ' + fmt(needed - paid) + '칩 부족');
+    }
+    var rb = el.btnRecord;
+    rb.disabled = !(draft.who && needed > 0);
+    rb.textContent = '장부에 기록하기';
+  }
+  function renderDone() {
+    var d = W.done;
+    if (!d) return;
+    el.doneTitle.textContent = d.who + '님, 기록 완료! 🎉';
+    el.doneItems.textContent = (d.summary ? d.summary + ' · ' : '') + fmt(d.needed) + '칩';
+    var extra = '', cls = 'done-change';
+    if (d.changeSum > 0) {
+      var parts = [];
+      CHIP_TYPES.forEach(function (c, i) { if (d.changeArr[i] > 0) parts.push(c.name + '×' + d.changeArr[i]); });
+      extra = '거스름돈 ' + parts.join(' ');
+      cls += ' chg';
+    } else if (d.paid < d.needed) {
+      extra = '낸 칩 ' + fmt(d.paid) + '칩 · ' + fmt(d.needed - d.paid) + '칩 부족';
+      cls += ' short';
+    }
+    el.doneChange.hidden = !extra;
+    el.doneChange.textContent = extra;
+    el.doneChange.className = cls;
   }
   function popBadge(i) {
     var b = D.badges[i];
@@ -1810,6 +2278,16 @@ h1, h2, h3, p { margin: 0; }
     draft.change = [0, 0, 0, 0, 0];
     el.snackInput.value = '';
     snackMessage('');
+  }
+  function onPayNext() {
+    var needed = kioskNeeded();
+    if (!draft.who || needed <= 0) return;
+    if (kioskPaid() > needed) {
+      goStep('change');
+      buzz(8);
+      return;
+    }
+    onRecordClick();
   }
   function onRecordClick() {
     var needed = calcNeeded(draft.minutes, draft.snacks);
@@ -1866,13 +2344,21 @@ h1, h2, h3, p { margin: 0; }
       pushedOnce[rec.id] = true;
       queuePost({ action: 'add', record: rec });
     }
-    var who = rec.who, need = rec.needed;
+    var changeArr = normChangeArr(rec.change);
+    W.done = {
+      who: rec.who,
+      needed: rec.needed,
+      paid: rec.paid,
+      summary: itemsSummary(rec),
+      changeSum: calcChangeSum(changeArr),
+      changeArr: changeArr
+    };
     resetDraft();
     S.date = rec.date;
     S.dateTouched = false;
-    renderKiosk();
     renderLedger();
-    showToast(who + ' · ' + fmt(need) + '칩 기록 완료! 🎉');
+    goStep('done');
+    startDoneTimer();
     buzz(20);
   }
 
@@ -2221,6 +2707,14 @@ h1, h2, h3, p { margin: 0; }
     el.paneKiosk.hidden = !onKiosk;
     el.paneLedger.hidden = onKiosk;
     if (!onKiosk) {
+      if (W.step === 'done') {
+        stopDoneTimer();
+        resetDraft();
+        W.done = null;
+        W.step = 'who';
+        W.anim = '';
+        renderKiosk();
+      }
       var t0 = todayStr();
       if (!parseYMD(S.date) || S.date > t0 || (!S.dateTouched && S.date !== t0)) S.date = t0;
       renderLedger();
@@ -2371,15 +2865,43 @@ h1, h2, h3, p { margin: 0; }
       });
     });
 
-    /* kiosk */
+    /* kiosk wizard */
+    el.wzSteps.addEventListener('click', function (ev) {
+      var b = closest(ev.target, '[data-wzback]');
+      if (!b) return;
+      var to = b.getAttribute('data-wzback');
+      if (to === 'who' || to === 'what' || to === 'pay' || to === 'change') {
+        goStep(to);
+        buzz(5);
+      }
+    });
+    el.btnBackWhat.addEventListener('click', function () { goStep('who'); buzz(5); });
+    el.btnBackPay.addEventListener('click', function () { goStep('what'); buzz(5); });
+    el.btnBackChange.addEventListener('click', function () { goStep('pay'); buzz(5); });
+    el.btnNextWhat.addEventListener('click', function () {
+      if (!draft.who || kioskNeeded() <= 0) return;
+      goStep('pay');
+      buzz(8);
+    });
+    el.btnPayNext.addEventListener('click', onPayNext);
+    el.btnDoneHome.addEventListener('click', function () { buzz(6); goHomeFresh(); });
+    el.btnDoneLedger.addEventListener('click', function () { buzz(6); goLedgerFromDone(); });
     el.whoGrid.addEventListener('click', function (ev) {
       var b = closest(ev.target, '.who-btn');
       if (!b) return;
       var name = b.getAttribute('data-who');
       if (KIDS.indexOf(name) < 0) return;
+      if (W.whoTimer) { clearTimeout(W.whoTimer); W.whoTimer = 0; }
       draft.who = name;
-      renderKiosk();
+      renderWho();
+      D.whoBtns.forEach(function (x) { x.classList.remove('picked'); });
+      b.classList.add('picked');
       buzz(8);
+      // 한 번 탭하면 선택 애니메이션 뒤 곧바로 STEP 2로 자동 전환
+      W.whoTimer = setTimeout(function () {
+        W.whoTimer = 0;
+        if (W.step === 'who' && draft.who === name) goStep('what');
+      }, 190);
     });
     el.itemsList.addEventListener('click', function (ev) {
       var b = closest(ev.target, '.step-btn');
@@ -2445,6 +2967,7 @@ h1, h2, h3, p { margin: 0; }
         draft.change[i]++;
         renderChange();
         renderRecordBtn();
+        renderWzSteps();
         popChangeBadge(i);
         buzz(6);
       } else if (sub && !sub.disabled) {
@@ -2453,6 +2976,7 @@ h1, h2, h3, p { margin: 0; }
         draft.change[j]--;
         renderChange();
         renderRecordBtn();
+        popChangeBadge(j);
         buzz(5);
       }
     });
@@ -2496,10 +3020,14 @@ h1, h2, h3, p { margin: 0; }
   /* ─────────── boot ─────────── */
   var EL_IDS = [
     'tabKiosk', 'tabLedger', 'paneKiosk', 'paneLedger', 'syncChip', 'btnSettings',
-    'whoGrid', 'itemsList', 'snackQuick', 'snackInput', 'btnAddSnack', 'snackMsg', 'snackList',
-    'needDetail', 'needTotal', 'chipGrid', 'btnClearChips', 'compareBox', 'paidAmt', 'paidCnt',
-    'needAmt', 'cmpFill', 'cmpStatus', 'changeBox', 'changeGrid', 'changeStatus', 'changeMsg', 'changeSub',
-    'btnClearChange', 'btnAutoChange', 'ctaHint', 'btnRecord',
+    'wzSteps', 'stageWho', 'stageWhat', 'stagePay', 'stageChange', 'stageDone',
+    'whoGrid', 'btnBackWhat', 'whatWhoBadge', 'whatWhoName', 'itemsList', 'snackQuick', 'snackInput', 'btnAddSnack', 'snackMsg', 'snackList',
+    'needDetail', 'needTotal', 'btnNextWhat',
+    'btnBackPay', 'payWhoDot', 'payWhoName', 'payItems', 'payNeed', 'btnClearChips', 'chipGrid', 'compareBox', 'paidAmt', 'paidCnt',
+    'needAmt', 'cmpFill', 'cmpStatus', 'btnPayNext',
+    'btnBackChange', 'changeSummary', 'changeBox', 'changeGrid', 'changeStatus', 'changeMsg', 'changeSub',
+    'btnClearChange', 'btnAutoChange', 'btnRecord',
+    'doneTitle', 'doneItems', 'doneChange', 'doneCount', 'btnDoneHome', 'btnDoneLedger',
     'datePrev', 'datePicker', 'dateNext', 'btnToday', 'dateLabel', 'tubTitle', 'tubList', 'tubTotal', 'tubTotalCnt',
     'personList', 'recordsCount', 'recordsList',
     'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
