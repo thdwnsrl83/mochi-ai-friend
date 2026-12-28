@@ -366,6 +366,10 @@ h1, h2, h3, p { margin: 0; }
   padding-top: 4px;
 }
 .stage-foot .cta { margin-top: 0; }
+@media (min-width: 761px) {
+  .stage-foot > .cta { flex: 1 1 0; }
+  .stage-foot > .need-strip { flex: 1.1 1 0; }
+}
 
 /* 1. 누가 사나요? */
 .who-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 6px 0 4px; text-align: center; }
@@ -1209,14 +1213,14 @@ h1, h2, h3, p { margin: 0; }
   .who-btn:nth-child(5) { grid-column: 4 / span 2; }
 }
 @media (max-width: 760px) {
-  .what-grid { grid-template-columns: 1fr; }
   .stage { min-height: calc(100vh - 250px); min-height: calc(100dvh - 250px); }
-  .items { flex: initial; }
-  .item-row { min-height: 62px; }
   .stage-foot { flex-direction: column; gap: 8px; align-items: stretch; }
   .need-lab small { max-width: 190px; }
 }
 @media (max-width: 860px) {
+  .what-grid { grid-template-columns: 1fr; }
+  .items { flex: initial; }
+  .item-row { min-height: 62px; }
   .ledger-top { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
@@ -2104,6 +2108,7 @@ h1, h2, h3, p { margin: 0; }
     el.payWhoName.textContent = draft.who || '—';
     el.payItems.textContent = itemsSummary({ minutes: draft.minutes, snacks: draft.snacks }) || '살 것 없음';
     el.payNeed.textContent = '(' + fmt(needed) + '칩)';
+    renderWzSteps();
   }
   function renderSnacks() {
     if (!draft.snacks.length) {
