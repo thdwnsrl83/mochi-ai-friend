@@ -2193,11 +2193,16 @@ body {
   // ── 월~일 추천 식단: 요일 칩 → 미리보기 → 오늘(선택 날짜) 식단에 적용 ──
   let weekSelected = null;
 
-  function applyWeekPlan(plan) {
+  function applyWeekPlan(plan, btn) {
     const cur = getOrBlank(currentRole, currentDate);
-    if (cur.meals.length > 0) {
-      const ok = window.confirm(`이 날짜에 이미 식단 기록 ${cur.meals.length}개가 있어요. ${plan.label}요일 추천 식단으로 바꿀까요? (간식 기록은 그대로 남아요)`);
-      if (!ok) return;
+    if (cur.meals.length > 0 && (!btn || btn.dataset.confirm !== '1')) {
+      // 기존 식단이 있으면 버튼을 한 번 더 누르게 해서 실수로 바뀌지 않게 합니다. (미니앱·크롬 모두 동작)
+      if (btn) {
+        btn.dataset.confirm = '1';
+        btn.textContent = `한 번 더 누르면 ${plan.label}요일 식단으로 바뀌어요`;
+      }
+      toast('한 번 더 누르면 기존 식단이 추천 식단으로 바뀌어요');
+      return;
     }
     cur.meals = plan.meals.map(m => ({ name: m.name, kcal: m.kcal, slot: m.slot }));
     writeEntry(currentRole, currentDate, cur);
@@ -2257,7 +2262,7 @@ body {
     btn.id = 'week-apply';
     btn.className = 'primary-btn week-apply-btn';
     btn.textContent = '오늘 식단에 적용';
-    btn.addEventListener('click', () => applyWeekPlan(plan));
+    btn.addEventListener('click', () => applyWeekPlan(plan, btn));
     box.append(btn);
   }
 
