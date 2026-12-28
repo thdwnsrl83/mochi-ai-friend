@@ -515,6 +515,11 @@ body {
   color: var(--quiet);
   text-decoration: line-through;
 }
+.check-row[aria-checked="false"] .chk-box svg,
+.meal-check[aria-checked="false"] .chk-box svg,
+.ex-card[aria-checked="false"] .chk-box svg {
+  opacity: 0;
+}
 
 .primary-btn {
   appearance: none;
