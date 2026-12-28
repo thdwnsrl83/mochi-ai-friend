@@ -1530,19 +1530,20 @@ body {
     } catch (_) { return null; }
   }
 
-  function getOrBlank(role, date) {
-    return readEntry(role, date) || {
-      height: null, weight: null, checks: [false,false,false,false,false],
-      note: '', meals: [], workouts: [], snacks: [], updatedAt: ''
-    };
-  }
-
   function getSeedEntry(role, date) {
     if (role !== SEED_ENTRY.role || date !== SEED_ENTRY.date) return null;
     return {
       height: SEED_ENTRY.height, weight: SEED_ENTRY.weight,
       checks: [false,false,false,false,false], note: '',
       meals: [], workouts: [], snacks: [], updatedAt: ''
+    };
+  }
+
+  function getOrBlank(role, date) {
+    // 저장된 기록이 없으면 씨앗(딸 2026-12-28: 161cm·63.0kg)을 기본값으로 시작해, 첫 저장 때 함께 기록됩니다.
+    return readEntry(role, date) || getSeedEntry(role, date) || {
+      height: null, weight: null, checks: [false,false,false,false,false],
+      note: '', meals: [], workouts: [], snacks: [], updatedAt: ''
     };
   }
 
