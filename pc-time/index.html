@@ -88,7 +88,7 @@ body {
   padding: max(14px, env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom));
   line-height: 1.4;
 }
-button, input, select { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
 .wrap {
@@ -314,10 +314,10 @@ button { cursor: pointer; }
   background: var(--fill);
   border-radius: 14px;
   padding: 11px 12px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 10px;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 .rec-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .rec-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -344,126 +344,13 @@ button { cursor: pointer; }
   padding: 2px 7px;
   border-radius: 999px;
 }
-.rec-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.rec-dur { font-size: 14.5px; font-weight: 800; white-space: nowrap; }
-.rec-actions { display: flex; gap: 4px; }
-.text-btn {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: var(--quiet);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 6px;
-  border-radius: 8px;
-}
-.text-btn:active { background: var(--fill-2); }
-.text-btn.danger { color: var(--bad); }
+.rec-dur { font-size: 14.5px; font-weight: 800; white-space: nowrap; flex-shrink: 0; }
 .empty {
   text-align: center;
   color: var(--faint);
   font-size: 13px;
   padding: 18px 0 12px;
 }
-
-/* edit row */
-.rec.editing { display: flex; flex-direction: column; gap: 10px; grid-template-columns: none; }
-.rec-edit-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.rec-edit-grid label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11.5px; color: var(--quiet); font-weight: 600; }
-.rec-edit-grid select,
-.rec-edit-grid input[type="time"] {
-  border: 0;
-  border-radius: 10px;
-  background: var(--card);
-  height: 40px;
-  padding: 0 10px;
-  font-size: 14.5px;
-  font-weight: 600;
-  width: 100%;
-  min-width: 0;
-}
-.rec-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
-
-/* ── manual form ── */
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.lab { font-size: 12px; font-weight: 600; color: var(--quiet); padding-left: 2px; }
-.field select,
-.field input[type="time"] {
-  width: 100%;
-  min-width: 0;
-  height: 46px;
-  border: 0;
-  border-radius: var(--r-in);
-  background: var(--fill);
-  padding: 0 12px;
-  font-size: 15.5px;
-  font-weight: 600;
-}
-.field select:disabled,
-.field input:disabled { opacity: .45; }
-.time-row { display: flex; gap: 6px; }
-.time-row input[type="time"] { flex: 1; min-width: 0; }
-.now-btn {
-  appearance: none;
-  border: 0;
-  background: var(--fill-2);
-  color: var(--text);
-  font-size: 12.5px;
-  font-weight: 700;
-  border-radius: var(--r-in);
-  padding: 0 11px;
-  height: 46px;
-  flex-shrink: 0;
-  transition: transform 120ms ease-out;
-}
-.now-btn:active { transform: scale(.95); }
-.now-btn:disabled { opacity: .4; }
-
-.manual-status {
-  font-size: 13px;
-  color: var(--quiet);
-  background: var(--fill);
-  border-radius: var(--r-in);
-  padding: 10px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.manual-status strong { color: var(--text); }
-.manual-status.live { background: var(--ok-bg); color: var(--ok); }
-.manual-status.live strong { color: var(--ok); }
-.manual-status.hidden { display: none; }
-.link-btn {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
-  text-decoration: underline;
-  padding: 2px 0;
-}
-.duration-preview {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.duration-preview.hidden { display: none; }
-.duration-preview span { font-weight: 500; color: var(--quiet); font-size: 12.5px; }
 
 /* ── modal ── */
 .modal-backdrop {
@@ -551,7 +438,6 @@ button { cursor: pointer; }
 .toast[hidden] { display: none; }
 
 @media (max-width: 360px) {
-  .form-grid, .rec-edit-grid { grid-template-columns: 1fr; }
   .pc-grid { gap: 6px; }
 }
 </style>
@@ -597,59 +483,12 @@ button { cursor: pointer; }
     </div>
     <div class="records" id="recordsList"></div>
   </section>
-
-  <section class="card">
-    <div class="sec-head">
-      <h2 class="sec-title">직접 입력</h2>
-      <span class="sec-meta" id="manualDateLabel"></span>
-    </div>
-    <div class="form-grid">
-      <label class="field">
-        <span class="lab">PC</span>
-        <select id="selPc">
-          <option value="">PC 선택</option>
-          <option value="PC 1">PC 1</option>
-          <option value="PC 2">PC 2</option>
-          <option value="PC 3">PC 3</option>
-        </select>
-      </label>
-      <label class="field">
-        <span class="lab">사용자</span>
-        <select id="selUser">
-          <option value="">이름 선택</option>
-          <option value="이산">이산</option>
-          <option value="이서">이서</option>
-          <option value="이설">이설</option>
-          <option value="이수">이수</option>
-          <option value="이솔">이솔</option>
-        </select>
-      </label>
-    </div>
-    <div class="form-grid">
-      <div class="field">
-        <span class="lab">시작시간</span>
-        <div class="time-row">
-          <input type="time" id="inpStart" aria-label="시작시간">
-          <button class="now-btn" id="btnStartNow">지금</button>
-        </div>
-      </div>
-      <div class="field">
-        <span class="lab">종료시간</span>
-        <div class="time-row">
-          <input type="time" id="inpEnd" aria-label="종료시간">
-          <button class="now-btn" id="btnEndNow">지금</button>
-        </div>
-      </div>
-    </div>
-    <div class="manual-status" id="manualStatus"></div>
-    <div class="duration-preview hidden" id="durationPreview"></div>
-  </section>
 </div>
 
 <div class="modal-backdrop" id="settingsModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-label="동기화 설정">
     <h3>동기화 설정</h3>
-    <p>구글 시트에 연결하려면 Apps Script 웹앱 주소(<b>…/exec</b>)를 붙여넣고 [연결 테스트] → [저장]을 누르세요. 비워 두면 이 기기(브라우저)에만 저장됩니다.</p>
+    <p>구글 시트에 연결하려면 Apps Script 웹앱 주소(<b>…/exec</b>)를 붙여넣고 [연결 테스트] → [저장]을 누르세요. 이 화면은 조회 표시 전용이라 기록을 수정하거나 시트에 쓰지 않습니다.</p>
     <input type="url" id="inpApi" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
     <div class="ping-result" id="pingResult"></div>
     <div class="modal-actions">
@@ -678,17 +517,11 @@ button { cursor: pointer; }
 
   var LS_SESSIONS = 'pc_time_sessions_v1';
   var LS_API = 'pc_sync_url';
-  var LS_OUTBOX = 'pc_time_outbox_v1';
-  var LS_PENDING = 'pc_time_pending_v1';
 
   var S = {
     sessions: [],
     api: '',
     date: '',
-    pendingId: null,
-    pendingShown: null,
-    editingId: null,
-    outbox: [],
     syncState: 'local', // local | ok | err
     lastSyncAt: 0,
     lastLiveAt: 0
@@ -719,21 +552,6 @@ button { cursor: pointer; }
     var h = Number(m[1]), mm = Number(m[2]);
     if (h > 23 || mm > 59) return null;
     return h * 60 + mm;
-  }
-  function nowHM() {
-    var d = new Date();
-    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  }
-  function nowIso() { return new Date().toISOString(); }
-  function newId() {
-    return 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
-  }
-  function calcMinutes(startHM, endHM) {
-    var s = hmToMin(startHM), e = hmToMin(endHM);
-    if (s === null || e === null) return 0;
-    var m = e - s;
-    if (m < 0) m += 1440;
-    return m;
   }
   function fmtDuration(mins) {
     mins = Math.max(0, Math.round(Number(mins) || 0));
@@ -788,19 +606,12 @@ button { cursor: pointer; }
     return !isNaN(seen) && nowMs - seen > 180000;
   }
 
-  /* ─────────── storage ─────────── */
+  /* ─────────── storage (읽기 표시용 캐시만) ─────────── */
   function loadLocal() {
     try {
       var a = JSON.parse(localStorage.getItem(LS_SESSIONS) || '[]');
       S.sessions = Array.isArray(a) ? a : [];
     } catch (e) { S.sessions = []; }
-    try {
-      var o = JSON.parse(localStorage.getItem(LS_OUTBOX) || '[]');
-      S.outbox = Array.isArray(o) ? o : [];
-    } catch (e2) { S.outbox = []; }
-    try {
-      S.pendingId = localStorage.getItem(LS_PENDING) || null;
-    } catch (e3) { S.pendingId = null; }
     try {
       var u = new URLSearchParams(location.search).get('api');
       if (u) { S.api = u; localStorage.setItem(LS_API, u); }
@@ -810,54 +621,8 @@ button { cursor: pointer; }
   function saveSessions() {
     try { localStorage.setItem(LS_SESSIONS, JSON.stringify(S.sessions)); } catch (e) {}
   }
-  function saveOutbox() {
-    try { localStorage.setItem(LS_OUTBOX, JSON.stringify(S.outbox)); } catch (e) {}
-  }
-  function savePending() {
-    try {
-      if (S.pendingId) localStorage.setItem(LS_PENDING, S.pendingId);
-      else localStorage.removeItem(LS_PENDING);
-    } catch (e) {}
-  }
 
-  function findSession(id) {
-    for (var i = 0; i < S.sessions.length; i++) if (S.sessions[i].id === id) return S.sessions[i];
-    return null;
-  }
-  function upsertLocal(session) {
-    for (var i = 0; i < S.sessions.length; i++) {
-      if (S.sessions[i].id === session.id) { S.sessions[i] = session; saveSessions(); return; }
-    }
-    S.sessions.push(session);
-    saveSessions();
-  }
-  function removeLocal(id) {
-    S.sessions = S.sessions.filter(function (s) { return s.id !== id; });
-    saveSessions();
-  }
-  // 같은 PC에 다른 '사용 중' 세션이 있으면 로컬에서도 마감 처리 (서버에서도 start/upsert가 동일하게 처리)
-  function closeOtherActive(pc, exceptId, endHM) {
-    var now = nowIso();
-    S.sessions.forEach(function (s) {
-      if (s.pc === pc && s.id !== exceptId && isActive(s)) {
-        var end = endHM || s.endTime || hmFromIso(s.lastSeen) || nowHM();
-        var mins = calcMinutes(s.startTime, end);
-        s.endTime = end;
-        s.minutes = mins;
-        s.status = 'done';
-        s.updatedAt = now;
-      }
-    });
-    saveSessions();
-  }
-  function hmFromIso(iso) {
-    var t = Date.parse(iso || '');
-    if (isNaN(t)) return '';
-    var d = new Date(t);
-    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  }
-
-  /* ─────────── api ─────────── */
+  /* ─────────── api (pull 전용) ─────────── */
   function apiGet(action, params) {
     var u = S.api;
     if (!u) return Promise.reject(new Error('no api url'));
@@ -872,55 +637,15 @@ button { cursor: pointer; }
     return fetch(u + q, { method: 'GET', redirect: 'follow', cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
-  function apiPost(body) {
-    if (!S.api) return Promise.reject(new Error('no api url'));
-    return fetch(S.api, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(body)
-    }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) {
-        if (j && j.ok === false) throw new Error(j.error || 'server error');
-        return j;
-      });
-  }
-
-  function queueOp(op, payload) {
-    if (!S.api) return;
-    S.outbox.push({ op: op, payload: payload, ts: nowIso() });
-    saveOutbox();
-  }
-
-  var flushing = false;
-  function flushOutbox() {
-    if (!S.api || flushing || !S.outbox.length) return Promise.resolve();
-    flushing = true;
-    var item = S.outbox[0];
-    var body = Object.assign({ action: item.op }, item.payload || {});
-    return apiPost(body).then(function () {
-      S.outbox.shift();
-      saveOutbox();
-      flushing = false;
-      return flushOutbox();
-    }).catch(function () {
-      flushing = false;
-      throw new Error('flush failed');
-    });
-  }
 
   function pullNow(manual) {
     if (!S.api) { setSyncState('local'); return Promise.resolve(); }
-    return flushOutbox().then(function () {
-      // 대기열 전송에 실패했으면(오프라인) 서버 데이터로 덮어쓰지 않고 멈춥니다.
-      return apiGet('pull', { date: S.date });
-    }).then(function (j) {
+    return apiGet('pull', { date: S.date }).then(function (j) {
       if (!j || !j.ok) throw new Error((j && j.error) || 'pull failed');
       mergeServer(j.sessions || []);
       setSyncState('ok');
       S.lastSyncAt = Date.now();
-      if (S.editingId) { renderHeader(); renderPcCards(); renderManual(); }
-      else { renderAll(); }
+      renderAll();
       if (manual) toast('동기화됐어요');
     }).catch(function () {
       setSyncState('err');
@@ -937,7 +662,6 @@ button { cursor: pointer; }
     });
     S.sessions = Object.keys(map).map(function (k) { return map[k]; });
     saveSessions();
-    if (S.pendingId && !findSession(S.pendingId)) { S.pendingId = null; savePending(); }
   }
 
   function normalizeSession(s) {
@@ -960,72 +684,12 @@ button { cursor: pointer; }
     renderSyncChip();
   }
 
-  /* ─────────── mutations ─────────── */
-  function mutateStart(pc, user, dateStr, startHM) {
-    var now = nowIso();
-    var s = {
-      id: newId(), date: dateStr, pc: pc, user: user,
-      startTime: startHM, endTime: '', minutes: 0, status: 'active',
-      lastSeen: now, updatedAt: now
-    };
-    closeOtherActive(pc, s.id, null);
-    upsertLocal(s);
-    queueOp('start', { id: s.id, pc: pc, user: user, date: dateStr, startTime: startHM });
-    S.pendingId = s.id;
-    savePending();
-    renderAll();
-    if (S.api) pullNow(false);
-    return s;
-  }
-
-  function mutateEnd(id, endHM) {
-    var s = findSession(id);
-    if (!s) return null;
-    var mins = calcMinutes(s.startTime, endHM);
-    s.endTime = endHM;
-    s.minutes = mins;
-    s.status = 'done';
-    s.updatedAt = nowIso();
-    upsertLocal(s);
-    queueOp('end', { id: s.id, endTime: endHM });
-    if (S.pendingId === id) { S.pendingId = null; savePending(); }
-    renderAll();
-    if (S.api) pullNow(false);
-    return s;
-  }
-
-  function mutateCancelActive(id) {
-    removeLocal(id);
-    queueOp('delete', { id: id });
-    if (S.pendingId === id) { S.pendingId = null; savePending(); }
-    renderAll();
-    if (S.api) pullNow(false);
-  }
-
-  function mutateUpsert(session) {
-    upsertLocal(session);
-    queueOp('upsert', { session: session });
-    renderAll();
-    if (S.api) pullNow(false);
-  }
-
-  function mutateDelete(id) {
-    removeLocal(id);
-    queueOp('delete', { id: id });
-    if (S.pendingId === id) { S.pendingId = null; savePending(); }
-    if (S.editingId === id) S.editingId = null;
-    renderAll();
-    if (S.api) pullNow(false);
-  }
-
   /* ─────────── rendering ─────────── */
   var el = {};
   function grabEls() {
     ['topToday', 'syncChip', 'btnSettings', 'liveUpdated', 'pcGrid',
       'btnPrevDay', 'btnNextDay', 'datePicker', 'btnToday',
       'totalsTitle', 'totalsList', 'recordsTitle', 'recordsCount', 'recordsList',
-      'manualDateLabel', 'selPc', 'selUser', 'inpStart', 'btnStartNow', 'inpEnd', 'btnEndNow',
-      'manualStatus', 'durationPreview',
       'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
       'toast'
     ].forEach(function (id) { el[id] = $(id); });
@@ -1093,7 +757,6 @@ button { cursor: pointer; }
     var label = fmtDateLabel(S.date);
     el.totalsTitle.textContent = (isToday ? '오늘' : label) + ' 누적 사용시간';
     el.recordsTitle.textContent = (isToday ? '오늘' : label) + ' 사용 기록';
-    el.manualDateLabel.textContent = label + ' 기록';
 
     var nowMs = Date.now();
     var list = sessionsForDate(S.date);
@@ -1106,7 +769,7 @@ button { cursor: pointer; }
       totals[s.user] += sessionMinutes(s, nowMs);
     });
     var maxTotal = Math.max.apply(null, PEOPLE.map(function (p) { return totals[p]; }).concat([1]));
-    el.totalsList.innerHTML = PEOPLE.map(function (p, i) {
+    el.totalsList.innerHTML = PEOPLE.map(function (p) {
       var t = totals[p];
       var pct = Math.round(t / maxTotal * 100);
       return '<div class="total-row ' + personClass(p) + '">' +
@@ -1116,7 +779,7 @@ button { cursor: pointer; }
       '</div>';
     }).join('');
 
-    // records
+    // records (조회 전용)
     var sorted = list.slice().sort(function (a, b) {
       var k = String(a.startTime).localeCompare(String(b.startTime));
       if (k !== 0) return k;
@@ -1127,17 +790,14 @@ button { cursor: pointer; }
       el.recordsList.innerHTML = '<div class="empty">이 날의 사용 기록이 없어요.</div>';
       return;
     }
-    el.recordsList.innerHTML = sorted.map(function (s) {
-      if (S.editingId === s.id) return editRowHtml(s);
-      return recRowHtml(s, nowMs);
-    }).join('');
+    el.recordsList.innerHTML = sorted.map(function (s) { return recRowHtml(s, nowMs); }).join('');
   }
 
   function recRowHtml(s, nowMs) {
     var live = isActive(s);
     var mins = sessionMinutes(s, nowMs);
     var range = esc(s.startTime) + ' ~ ' + (live ? '사용 중' : esc(s.endTime));
-    return '<div class="rec ' + personClass(s.user) + '" data-id="' + esc(s.id) + '">' +
+    return '<div class="rec ' + personClass(s.user) + '">' +
       '<div class="rec-main">' +
         '<div class="rec-top">' +
           '<span class="rec-pc">' + esc(s.pc) + '</span>' +
@@ -1146,90 +806,20 @@ button { cursor: pointer; }
         '</div>' +
         '<div class="rec-range">' + range + '</div>' +
       '</div>' +
-      '<div class="rec-side">' +
-        '<span class="rec-dur">' + fmtDuration(mins) + '</span>' +
-        '<span class="rec-actions">' +
-          '<button class="text-btn" data-act="edit">수정</button>' +
-          '<button class="text-btn danger" data-act="del">삭제</button>' +
-        '</span>' +
-      '</div>' +
+      '<span class="rec-dur">' + fmtDuration(mins) + '</span>' +
     '</div>';
-  }
-
-  function optionsHtml(arr, selected) {
-    return arr.map(function (v) {
-      return '<option value="' + esc(v) + '"' + (v === selected ? ' selected' : '') + '>' + esc(v) + '</option>';
-    }).join('');
-  }
-
-  function editRowHtml(s) {
-    return '<div class="rec editing ' + personClass(s.user) + '" data-id="' + esc(s.id) + '">' +
-      '<div class="rec-edit-grid">' +
-        '<label><span>PC</span><select data-f="pc">' + optionsHtml(PCS, s.pc) + '</select></label>' +
-        '<label><span>사용자</span><select data-f="user">' + optionsHtml(PEOPLE, s.user) + '</select></label>' +
-        '<label><span>시작시간</span><input type="time" data-f="start" value="' + esc(s.startTime) + '"></label>' +
-        '<label><span>종료시간</span><input type="time" data-f="end" value="' + esc(s.endTime || '') + '"></label>' +
-      '</div>' +
-      '<div class="rec-edit-actions">' +
-        '<button class="btn" data-act="cancel">취소</button>' +
-        '<button class="btn primary" data-act="save">저장</button>' +
-      '</div>' +
-    '</div>';
-  }
-
-  /* ── manual form ── */
-  function renderManual() {
-    var pending = S.pendingId ? findSession(S.pendingId) : null;
-    if (S.pendingId && !pending) { S.pendingId = null; savePending(); }
-
-    var busy = !!pending;
-    el.selPc.disabled = busy;
-    el.selUser.disabled = busy;
-    el.inpStart.disabled = busy;
-    el.btnStartNow.disabled = busy;
-    el.inpEnd.disabled = !busy;
-    el.btnEndNow.disabled = !busy;
-
-    if (busy) {
-      el.manualStatus.className = 'manual-status live';
-      el.manualStatus.innerHTML = '<span><strong>' + esc(pending.pc) + ' · ' + esc(pending.user) + '</strong> 사용 중 · ' +
-        esc(pending.startTime) + ' 시작 (' + esc(fmtDateLabel(pending.date)) + ')</span>' +
-        '<button class="link-btn" data-act="cancel-start">시작 취소</button>';
-      if (S.pendingShown !== pending.id) { el.inpEnd.value = ''; S.pendingShown = pending.id; }
-      el.durationPreview.classList.remove('hidden');
-      var liveMin = sessionMinutes(pending, Date.now());
-      el.durationPreview.innerHTML = '지금까지 <span>·</span> ' + fmtDuration(liveMin) + ' <span>(종료시간을 입력하면 자동 계산돼요)</span>';
-    } else {
-      if (S.pendingShown) { S.pendingShown = null; el.inpEnd.value = ''; }
-      el.manualStatus.className = 'manual-status';
-      el.manualStatus.innerHTML = '<span>PC와 이름을 고른 뒤 <strong>시작시간</strong>을 넣으면 바로 저장돼요. 끝나면 <strong>종료시간</strong>을 넣으세요.</span>';
-      var sMin = hmToMin(el.inpStart.value), eMin = hmToMin(el.inpEnd.value);
-      if (sMin !== null && eMin !== null) {
-        el.durationPreview.classList.remove('hidden');
-        el.durationPreview.innerHTML = '사용시간 <span>·</span> ' + fmtDuration(calcMinutes(el.inpStart.value, el.inpEnd.value));
-      } else {
-        el.durationPreview.classList.add('hidden');
-        el.durationPreview.innerHTML = '';
-      }
-    }
   }
 
   function renderAll() {
     renderHeader();
     renderPcCards();
     renderDateStuff();
-    renderManual();
   }
 
   function renderLive() {
     renderHeader();
     renderPcCards();
-    // 기록을 수정하는 중에는 목록을 다시 그리지 않는다 (입력 중인 값이 날아가지 않게)
-    if (!S.editingId) renderDateStuff();
-    var pending = S.pendingId ? findSession(S.pendingId) : null;
-    if (pending) {
-      el.durationPreview.innerHTML = '지금까지 <span>·</span> ' + fmtDuration(sessionMinutes(pending, Date.now())) + ' <span>(종료시간을 입력하면 자동 계산돼요)</span>';
-    }
+    renderDateStuff();
   }
 
   /* ─────────── toast ─────────── */
@@ -1242,70 +832,8 @@ button { cursor: pointer; }
   }
 
   /* ─────────── actions ─────────── */
-  function handleManualStart() {
-    var pc = el.selPc.value, user = el.selUser.value, start = el.inpStart.value;
-    if (!pc) { toast('PC를 먼저 선택하세요'); return; }
-    if (!user) { toast('이름을 먼저 선택하세요'); return; }
-    if (!start || hmToMin(start) === null) { toast('시작시간을 입력하세요'); return; }
-    mutateStart(pc, user, S.date, start);
-    el.inpStart.value = '';
-    el.selPc.value = '';
-    el.selUser.value = '';
-    toast(user + ' · ' + start + ' 시작 저장');
-  }
-
-  function handleManualEnd() {
-    var pending = S.pendingId ? findSession(S.pendingId) : null;
-    if (!pending) { toast('먼저 시작시간을 입력하세요'); return; }
-    var end = el.inpEnd.value;
-    if (!end || hmToMin(end) === null) { toast('종료시간을 입력하세요'); return; }
-    var s = mutateEnd(pending.id, end);
-    el.inpEnd.value = '';
-    if (s) toast(s.user + ' · ' + fmtDuration(s.minutes) + ' 저장');
-  }
-
-  function onRecordsClick(ev) {
-    var btn = ev.target.closest ? ev.target.closest('[data-act]') : null;
-    if (!btn) return;
-    var row = btn.closest('.rec');
-    if (!row) return;
-    var id = row.getAttribute('data-id');
-    var act = btn.getAttribute('data-act');
-    var s = findSession(id);
-    if (act === 'edit') { S.editingId = id; renderDateStuff(); return; }
-    if (act === 'cancel') { S.editingId = null; renderDateStuff(); return; }
-    if (act === 'del') {
-      if (!s) return;
-      if (!confirm(s.pc + ' · ' + s.user + ' ' + s.startTime + ' 기록을 삭제할까요?')) return;
-      mutateDelete(id);
-      toast('삭제했어요');
-      return;
-    }
-    if (act === 'save') {
-      if (!s) return;
-      var pc = row.querySelector('[data-f="pc"]').value;
-      var user = row.querySelector('[data-f="user"]').value;
-      var start = row.querySelector('[data-f="start"]').value;
-      var end = row.querySelector('[data-f="end"]').value;
-      if (!start || hmToMin(start) === null) { toast('시작시간을 입력하세요'); return; }
-      var updated = normalizeSession({
-        id: s.id, date: s.date, pc: pc, user: user, startTime: start,
-        endTime: end || '', minutes: end ? calcMinutes(start, end) : 0,
-        status: end ? 'done' : 'active',
-        lastSeen: nowIso(), updatedAt: nowIso()
-      });
-      if (isActive(updated)) closeOtherActive(updated.pc, updated.id, null);
-      mutateUpsert(updated);
-      S.editingId = null;
-      renderDateStuff();
-      toast(end ? (user + ' · ' + fmtDuration(updated.minutes) + ' 수정됨') : '사용 중으로 수정됨');
-      return;
-    }
-  }
-
   function shiftDate(n) {
     S.date = addDaysStr(S.date, n);
-    S.editingId = null;
     renderAll();
     if (S.api) pullNow(false);
   }
@@ -1348,8 +876,6 @@ button { cursor: pointer; }
       var url = el.inpApi.value.trim();
       S.api = url;
       try { if (url) localStorage.setItem(LS_API, url); else localStorage.removeItem(LS_API); } catch (e) {}
-      S.outbox = [];
-      saveOutbox();
       closeSettings();
       if (S.api) {
         setSyncState('ok');
@@ -1364,10 +890,8 @@ button { cursor: pointer; }
     el.btnClearApi.addEventListener('click', function () {
       S.api = '';
       try { localStorage.removeItem(LS_API); } catch (e) {}
-      S.outbox = [];
-      saveOutbox();
       el.inpApi.value = '';
-      el.pingResult.textContent = '연결을 해제했어요. 이 기기에만 저장됩니다.';
+      el.pingResult.textContent = '연결을 해제했어요.';
       el.pingResult.className = 'ping-result';
       setSyncState('local');
       renderAll();
@@ -1389,42 +913,15 @@ button { cursor: pointer; }
     el.btnToday.addEventListener('click', function () {
       if (S.date === todayStr()) return;
       S.date = todayStr();
-      S.editingId = null;
       renderAll();
       if (S.api) pullNow(false);
     });
     el.datePicker.addEventListener('change', function () {
       if (el.datePicker.value) {
         S.date = el.datePicker.value;
-        S.editingId = null;
         renderAll();
         if (S.api) pullNow(false);
       }
-    });
-
-    el.recordsList.addEventListener('click', onRecordsClick);
-
-    el.selPc.addEventListener('change', renderManual);
-    el.selUser.addEventListener('change', renderManual);
-    el.inpStart.addEventListener('change', handleManualStart);
-    el.inpEnd.addEventListener('change', handleManualEnd);
-    el.btnStartNow.addEventListener('click', function () {
-      el.inpStart.value = nowHM();
-      handleManualStart();
-    });
-    el.btnEndNow.addEventListener('click', function () {
-      el.inpEnd.value = nowHM();
-      handleManualEnd();
-    });
-
-    el.manualStatus.addEventListener('click', function (ev) {
-      var btn = ev.target.closest ? ev.target.closest('[data-act="cancel-start"]') : null;
-      if (!btn) return;
-      if (!S.pendingId) return;
-      var s = findSession(S.pendingId);
-      if (s && !confirm(s.startTime + ' 시작 기록을 취소할까요?')) return;
-      mutateCancelActive(S.pendingId);
-      toast('시작 기록을 취소했어요');
     });
   }
 
@@ -1433,7 +930,6 @@ button { cursor: pointer; }
     grabEls();
     loadLocal();
     if (!S.date) S.date = todayStr();
-    if (S.pendingId && !findSession(S.pendingId)) { S.pendingId = null; savePending(); }
     bindEvents();
     S.syncState = S.api ? 'ok' : 'local';
     renderAll();
