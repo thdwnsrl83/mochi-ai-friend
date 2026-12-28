@@ -1,0 +1,1453 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>PC 사용시간</title>
+<meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PC 사용시간">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23111214'/%3E%3Crect x='12' y='16' width='40' height='26' rx='4' fill='none' stroke='%23fff' stroke-width='4'/%3E%3Cpath d='M22 50h20M32 42v8' stroke='%23fff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+:root {
+  --ground: #F6F7F9;
+  --card: #FFFFFF;
+  --fill: #F2F3F5;
+  --fill-2: #E9EBEF;
+  --line: #E4E6EA;
+  --text: #111214;
+  --quiet: #6B7078;
+  --faint: #9AA0A8;
+  --key: #111214;
+  --on-key: #FFFFFF;
+
+  --ok: #12805C;
+  --ok-bg: #E6F4EE;
+  --warn: #B26B00;
+  --warn-bg: #FEF3DC;
+  --bad: #C43235;
+  --bad-bg: #FDE8E8;
+  --low: #2563EB;
+  --low-bg: #E8F0FE;
+
+  --p0: #E11D48;
+  --p1: #2563EB;
+  --p2: #C2740A;
+  --p3: #12805C;
+  --p4: #7C3AED;
+
+  --r-card: 20px;
+  --r-in: 12px;
+  --shadow: 0 1px 2px rgb(0 0 0 / .04), 0 6px 20px rgb(0 0 0 / .05);
+  --shadow-float: 0 10px 34px rgb(0 0 0 / .22);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #101114;
+    --card: #1B1D22;
+    --fill: rgb(255 255 255 / .07);
+    --fill-2: rgb(255 255 255 / .12);
+    --line: rgb(255 255 255 / .10);
+    --text: #F4F5F7;
+    --quiet: #B0B5BF;
+    --faint: #777D88;
+    --key: #F4F5F7;
+    --on-key: #111214;
+
+    --ok: #4AD2A1;
+    --ok-bg: rgb(74 210 161 / .14);
+    --warn: #F5B84B;
+    --warn-bg: rgb(245 184 75 / .14);
+    --bad: #FF6B6E;
+    --bad-bg: rgb(255 107 110 / .14);
+    --low: #6BA3FF;
+    --low-bg: rgb(107 163 255 / .14);
+
+    --p0: #FB7185;
+    --p1: #60A5FA;
+    --p2: #F5B84B;
+    --p3: #4AD2A1;
+    --p4: #A78BFA;
+    --shadow: none;
+  }
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: var(--ground);
+  color: var(--text);
+  font-family: Pretendard, "Apple SD Gothic Neo", system-ui, -apple-system, "Malgun Gothic", sans-serif;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  -webkit-tap-highlight-color: transparent;
+  padding: max(14px, env(safe-area-inset-top)) 14px calc(40px + env(safe-area-inset-bottom));
+  line-height: 1.4;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+.wrap {
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ── top bar ── */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 4px 2px;
+}
+.title { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.sub { font-size: 12.5px; color: var(--quiet); margin-top: 2px; }
+.top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.sync-chip::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--faint);
+}
+.sync-chip.ok { color: var(--ok); background: var(--ok-bg); }
+.sync-chip.ok::before { background: var(--ok); }
+.sync-chip.err { color: var(--bad); background: var(--bad-bg); }
+.sync-chip.err::before { background: var(--bad); }
+.gear-btn {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 19px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: var(--shadow);
+  transition: transform 120ms ease-out;
+}
+.gear-btn:active { transform: scale(.94); }
+
+/* ── cards ── */
+.card {
+  background: var(--card);
+  border-radius: var(--r-card);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  box-shadow: var(--shadow);
+}
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+}
+.sec-title { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.sec-meta { font-size: 12px; color: var(--quiet); }
+
+/* ── PC live cards ── */
+.pc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pc-card {
+  background: var(--fill);
+  border-radius: 16px;
+  padding: 12px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  min-height: 86px;
+  border: 1.5px solid transparent;
+  transition: background 150ms ease;
+}
+.pc-card.busy {
+  background: color-mix(in srgb, var(--c) 11%, var(--card));
+  border-color: color-mix(in srgb, var(--c) 38%, transparent);
+}
+.pc-name { font-size: 12px; font-weight: 700; color: var(--quiet); letter-spacing: .02em; }
+.pc-user {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--c, var(--text));
+  white-space: nowrap;
+}
+.pc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--c, var(--faint));
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, #999) 22%, transparent);
+}
+.pc-idle { font-size: 13.5px; font-weight: 600; color: var(--faint); margin-top: 2px; }
+.pc-time { font-size: 12px; color: var(--quiet); line-height: 1.35; }
+.pc-elapsed { font-weight: 700; color: var(--c, var(--quiet)); }
+
+.p0 { --c: var(--p0); }
+.p1 { --c: var(--p1); }
+.p2 { --c: var(--p2); }
+.p3 { --c: var(--p3); }
+.p4 { --c: var(--p4); }
+
+/* ── date bar ── */
+.date-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.nav-btn {
+  appearance: none;
+  border: 0;
+  background: var(--fill);
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 22px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 120ms ease-out;
+}
+.nav-btn:active { transform: scale(.94); }
+.date-field { flex: 1; min-width: 0; }
+.date-field input[type="date"] {
+  width: 100%;
+  height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--fill);
+  padding: 0 12px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+.today-btn {
+  appearance: none;
+  border: 0;
+  background: var(--key);
+  color: var(--on-key);
+  font-size: 12.5px;
+  font-weight: 700;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 12px;
+  flex-shrink: 0;
+  transition: transform 120ms ease-out, opacity 150ms ease;
+}
+.today-btn:active { transform: scale(.95); }
+.today-btn.is-today { opacity: .38; pointer-events: none; }
+
+/* ── totals ── */
+.totals { display: flex; flex-direction: column; gap: 3px; }
+.total-row {
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+  padding: 7px 0;
+}
+.total-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.total-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--c); flex-shrink: 0; }
+.total-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  overflow: hidden;
+  grid-column: 2;
+  grid-row: 1;
+}
+.total-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--c);
+  width: 0;
+  transition: width 300ms ease;
+  min-width: 0;
+}
+.total-time { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.total-time.zero { color: var(--faint); font-weight: 600; }
+
+/* ── records ── */
+.records { display: flex; flex-direction: column; gap: 8px; }
+.rec {
+  background: var(--fill);
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
+}
+.rec-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rec-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rec-pc {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--fill-2);
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.rec-user { display: inline-flex; align-items: center; gap: 5px; font-size: 14.5px; font-weight: 700; }
+.rec-user .total-dot { width: 7px; height: 7px; }
+.rec-range { font-size: 12.5px; color: var(--quiet); }
+.badge-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ok);
+  background: var(--ok-bg);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.rec-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.rec-dur { font-size: 14.5px; font-weight: 800; white-space: nowrap; }
+.rec-actions { display: flex; gap: 4px; }
+.text-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+.text-btn:active { background: var(--fill-2); }
+.text-btn.danger { color: var(--bad); }
+.empty {
+  text-align: center;
+  color: var(--faint);
+  font-size: 13px;
+  padding: 18px 0 12px;
+}
+
+/* edit row */
+.rec.editing { display: flex; flex-direction: column; gap: 10px; grid-template-columns: none; }
+.rec-edit-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.rec-edit-grid label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11.5px; color: var(--quiet); font-weight: 600; }
+.rec-edit-grid select,
+.rec-edit-grid input[type="time"] {
+  border: 0;
+  border-radius: 10px;
+  background: var(--card);
+  height: 40px;
+  padding: 0 10px;
+  font-size: 14.5px;
+  font-weight: 600;
+  width: 100%;
+  min-width: 0;
+}
+.rec-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ── manual form ── */
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.lab { font-size: 12px; font-weight: 600; color: var(--quiet); padding-left: 2px; }
+.field select,
+.field input[type="time"] {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  border: 0;
+  border-radius: var(--r-in);
+  background: var(--fill);
+  padding: 0 12px;
+  font-size: 15.5px;
+  font-weight: 600;
+}
+.field select:disabled,
+.field input:disabled { opacity: .45; }
+.time-row { display: flex; gap: 6px; }
+.time-row input[type="time"] { flex: 1; min-width: 0; }
+.now-btn {
+  appearance: none;
+  border: 0;
+  background: var(--fill-2);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  border-radius: var(--r-in);
+  padding: 0 11px;
+  height: 46px;
+  flex-shrink: 0;
+  transition: transform 120ms ease-out;
+}
+.now-btn:active { transform: scale(.95); }
+.now-btn:disabled { opacity: .4; }
+
+.manual-status {
+  font-size: 13px;
+  color: var(--quiet);
+  background: var(--fill);
+  border-radius: var(--r-in);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.manual-status strong { color: var(--text); }
+.manual-status.live { background: var(--ok-bg); color: var(--ok); }
+.manual-status.live strong { color: var(--ok); }
+.manual-status.hidden { display: none; }
+.link-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  padding: 2px 0;
+}
+.duration-preview {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.duration-preview.hidden { display: none; }
+.duration-preview span { font-weight: 500; color: var(--quiet); font-size: 12.5px; }
+
+/* ── modal ── */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / .45);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 50;
+  padding: 0;
+}
+.modal-backdrop[hidden] { display: none; }
+@media (min-width: 640px) {
+  .modal-backdrop { align-items: center; padding: 20px; }
+}
+.modal {
+  background: var(--card);
+  width: 100%;
+  max-width: 520px;
+  border-radius: 22px 22px 0 0;
+  padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: var(--shadow-float);
+}
+@media (min-width: 640px) {
+  .modal { border-radius: 22px; padding-bottom: 20px; }
+}
+.modal h3 { margin: 0; font-size: 17px; font-weight: 800; }
+.modal p { margin: 0; font-size: 12.5px; color: var(--quiet); line-height: 1.5; }
+.modal input[type="url"], .modal input[type="text"] {
+  width: 100%;
+  height: 46px;
+  border: 0;
+  border-radius: var(--r-in);
+  background: var(--fill);
+  padding: 0 12px;
+  font-size: 13.5px;
+}
+.modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn {
+  appearance: none;
+  border: 0;
+  border-radius: var(--r-in);
+  background: var(--fill);
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+  min-height: 44px;
+  padding: 0 14px;
+  flex: 1;
+  white-space: nowrap;
+  transition: transform 120ms ease-out;
+}
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--key); color: var(--on-key); }
+.btn.danger { color: var(--bad); }
+.btn:disabled { opacity: .5; }
+.ping-result { font-size: 12.5px; font-weight: 600; min-height: 18px; color: var(--quiet); }
+.ping-result.ok { color: var(--ok); }
+.ping-result.err { color: var(--bad); }
+
+/* ── toast ── */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: rgb(17 18 20 / .92);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 11px 16px;
+  border-radius: 999px;
+  z-index: 80;
+  max-width: calc(100vw - 32px);
+  text-align: center;
+  box-shadow: var(--shadow-float);
+}
+@media (prefers-color-scheme: dark) {
+  .toast { background: rgb(244 245 247 / .95); color: #111214; }
+}
+.toast[hidden] { display: none; }
+
+@media (max-width: 360px) {
+  .form-grid, .rec-edit-grid { grid-template-columns: 1fr; }
+  .pc-grid { gap: 6px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div>
+      <h1 class="title">PC 사용시간</h1>
+      <div class="sub" id="topToday">오늘</div>
+    </div>
+    <div class="top-actions">
+      <span class="sync-chip" id="syncChip">로컬 모드</span>
+      <button class="gear-btn" id="btnSettings" aria-label="동기화 설정">⚙</button>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="sec-head">
+      <h2 class="sec-title">실시간 PC 현황</h2>
+      <span class="sec-meta" id="liveUpdated">방금 전</span>
+    </div>
+    <div class="pc-grid" id="pcGrid"></div>
+  </section>
+
+  <section class="card">
+    <div class="date-bar">
+      <button class="nav-btn" id="btnPrevDay" aria-label="이전 날">‹</button>
+      <div class="date-field"><input type="date" id="datePicker" aria-label="날짜 선택"></div>
+      <button class="nav-btn" id="btnNextDay" aria-label="다음 날">›</button>
+      <button class="today-btn" id="btnToday">오늘</button>
+    </div>
+    <div class="sec-head">
+      <h2 class="sec-title" id="totalsTitle">오늘 누적 사용시간</h2>
+    </div>
+    <div class="totals" id="totalsList"></div>
+  </section>
+
+  <section class="card">
+    <div class="sec-head">
+      <h2 class="sec-title" id="recordsTitle">오늘 사용 기록</h2>
+      <span class="sec-meta" id="recordsCount"></span>
+    </div>
+    <div class="records" id="recordsList"></div>
+  </section>
+
+  <section class="card">
+    <div class="sec-head">
+      <h2 class="sec-title">직접 입력</h2>
+      <span class="sec-meta" id="manualDateLabel"></span>
+    </div>
+    <div class="form-grid">
+      <label class="field">
+        <span class="lab">PC</span>
+        <select id="selPc">
+          <option value="">PC 선택</option>
+          <option value="PC 1">PC 1</option>
+          <option value="PC 2">PC 2</option>
+          <option value="PC 3">PC 3</option>
+        </select>
+      </label>
+      <label class="field">
+        <span class="lab">사용자</span>
+        <select id="selUser">
+          <option value="">이름 선택</option>
+          <option value="이산">이산</option>
+          <option value="이서">이서</option>
+          <option value="이설">이설</option>
+          <option value="이수">이수</option>
+          <option value="이솔">이솔</option>
+        </select>
+      </label>
+    </div>
+    <div class="form-grid">
+      <div class="field">
+        <span class="lab">시작시간</span>
+        <div class="time-row">
+          <input type="time" id="inpStart" aria-label="시작시간">
+          <button class="now-btn" id="btnStartNow">지금</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="lab">종료시간</span>
+        <div class="time-row">
+          <input type="time" id="inpEnd" aria-label="종료시간">
+          <button class="now-btn" id="btnEndNow">지금</button>
+        </div>
+      </div>
+    </div>
+    <div class="manual-status" id="manualStatus"></div>
+    <div class="duration-preview hidden" id="durationPreview"></div>
+  </section>
+</div>
+
+<div class="modal-backdrop" id="settingsModal" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="동기화 설정">
+    <h3>동기화 설정</h3>
+    <p>구글 시트에 연결하려면 Apps Script 웹앱 주소(<b>…/exec</b>)를 붙여넣고 [연결 테스트] → [저장]을 누르세요. 비워 두면 이 기기(브라우저)에만 저장됩니다.</p>
+    <input type="url" id="inpApi" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
+    <div class="ping-result" id="pingResult"></div>
+    <div class="modal-actions">
+      <button class="btn" id="btnPing">연결 테스트</button>
+      <button class="btn primary" id="btnSaveApi">저장</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="btnShare">공유 링크 복사</button>
+      <button class="btn danger" id="btnClearApi">연결 해제</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="btnCloseSettings">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ─────────── consts / state ─────────── */
+  var PEOPLE = ['이산', '이서', '이설', '이수', '이솔'];
+  var PCS = ['PC 1', 'PC 2', 'PC 3'];
+
+  var LS_SESSIONS = 'pc_time_sessions_v1';
+  var LS_API = 'pc_sync_url';
+  var LS_OUTBOX = 'pc_time_outbox_v1';
+  var LS_PENDING = 'pc_time_pending_v1';
+
+  var S = {
+    sessions: [],
+    api: '',
+    date: '',
+    pendingId: null,
+    pendingShown: null,
+    editingId: null,
+    outbox: [],
+    syncState: 'local', // local | ok | err
+    lastSyncAt: 0,
+    lastLiveAt: 0
+  };
+
+  var PULL_EVERY = 15000;
+  var LIVE_EVERY = 15000;
+
+  /* ─────────── tiny helpers ─────────── */
+  function $(id) { return document.getElementById(id); }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function parseYMD(str) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str || '');
+    if (!m) return null;
+    return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  }
+  function todayStr() { return ymd(new Date()); }
+  function addDaysStr(str, n) {
+    var d = parseYMD(str);
+    if (!d) return str;
+    d.setDate(d.getDate() + n);
+    return ymd(d);
+  }
+  function hmToMin(t) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
+    if (!m) return null;
+    var h = Number(m[1]), mm = Number(m[2]);
+    if (h > 23 || mm > 59) return null;
+    return h * 60 + mm;
+  }
+  function nowHM() {
+    var d = new Date();
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function nowIso() { return new Date().toISOString(); }
+  function newId() {
+    return 'm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+  }
+  function calcMinutes(startHM, endHM) {
+    var s = hmToMin(startHM), e = hmToMin(endHM);
+    if (s === null || e === null) return 0;
+    var m = e - s;
+    if (m < 0) m += 1440;
+    return m;
+  }
+  function fmtDuration(mins) {
+    mins = Math.max(0, Math.round(Number(mins) || 0));
+    var h = Math.floor(mins / 60), m = mins % 60;
+    if (h === 0) return m + '분';
+    if (m === 0) return h + '시간';
+    return h + '시간 ' + m + '분';
+  }
+  var WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  function fmtDateLabel(dateStr) {
+    var d = parseYMD(dateStr);
+    if (!d) return dateStr;
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + WEEKDAYS[d.getDay()] + ')';
+  }
+  function personIdx(name) {
+    var i = PEOPLE.indexOf(name);
+    return i < 0 ? -1 : i;
+  }
+  function personClass(name) {
+    var i = personIdx(name);
+    return i < 0 ? '' : 'p' + i;
+  }
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function isActive(s) { return !s.endTime && s.status !== 'done'; }
+  function startMsOf(s) {
+    var dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s.date || '');
+    var hm = hmToMin(s.startTime);
+    if (!dm || hm === null) return null;
+    return new Date(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), Math.floor(hm / 60), hm % 60, 0, 0).getTime();
+  }
+  function isLoggerSession(s) { return /^pc-/.test(s.id || ''); }
+  // Minutes of a session for display/totals.
+  function sessionMinutes(s, nowMs) {
+    if (!isActive(s)) return Math.max(0, Math.round(Number(s.minutes) || 0));
+    var start = startMsOf(s);
+    if (start === null) return 0;
+    if (isLoggerSession(s)) {
+      // PC 로거가 1분마다 heartbeat를 보낸다. 신호가 3분 넘게 끊기면 마지막 신호 시각까지만 인정.
+      var seen = Date.parse(s.lastSeen || '');
+      if (!isNaN(seen) && nowMs - seen > 180000) {
+        return Math.max(0, Math.floor((seen - start) / 60000));
+      }
+    }
+    return Math.max(0, Math.floor((nowMs - start) / 60000));
+  }
+  function isStaleLogger(s, nowMs) {
+    if (!isActive(s) || !isLoggerSession(s)) return false;
+    var seen = Date.parse(s.lastSeen || '');
+    return !isNaN(seen) && nowMs - seen > 180000;
+  }
+
+  /* ─────────── storage ─────────── */
+  function loadLocal() {
+    try {
+      var a = JSON.parse(localStorage.getItem(LS_SESSIONS) || '[]');
+      S.sessions = Array.isArray(a) ? a : [];
+    } catch (e) { S.sessions = []; }
+    try {
+      var o = JSON.parse(localStorage.getItem(LS_OUTBOX) || '[]');
+      S.outbox = Array.isArray(o) ? o : [];
+    } catch (e2) { S.outbox = []; }
+    try {
+      S.pendingId = localStorage.getItem(LS_PENDING) || null;
+    } catch (e3) { S.pendingId = null; }
+    try {
+      var u = new URLSearchParams(location.search).get('api');
+      if (u) { S.api = u; localStorage.setItem(LS_API, u); }
+      else { S.api = localStorage.getItem(LS_API) || ''; }
+    } catch (e4) { S.api = ''; }
+  }
+  function saveSessions() {
+    try { localStorage.setItem(LS_SESSIONS, JSON.stringify(S.sessions)); } catch (e) {}
+  }
+  function saveOutbox() {
+    try { localStorage.setItem(LS_OUTBOX, JSON.stringify(S.outbox)); } catch (e) {}
+  }
+  function savePending() {
+    try {
+      if (S.pendingId) localStorage.setItem(LS_PENDING, S.pendingId);
+      else localStorage.removeItem(LS_PENDING);
+    } catch (e) {}
+  }
+
+  function findSession(id) {
+    for (var i = 0; i < S.sessions.length; i++) if (S.sessions[i].id === id) return S.sessions[i];
+    return null;
+  }
+  function upsertLocal(session) {
+    for (var i = 0; i < S.sessions.length; i++) {
+      if (S.sessions[i].id === session.id) { S.sessions[i] = session; saveSessions(); return; }
+    }
+    S.sessions.push(session);
+    saveSessions();
+  }
+  function removeLocal(id) {
+    S.sessions = S.sessions.filter(function (s) { return s.id !== id; });
+    saveSessions();
+  }
+  // 같은 PC에 다른 '사용 중' 세션이 있으면 로컬에서도 마감 처리 (서버에서도 start/upsert가 동일하게 처리)
+  function closeOtherActive(pc, exceptId, endHM) {
+    var now = nowIso();
+    S.sessions.forEach(function (s) {
+      if (s.pc === pc && s.id !== exceptId && isActive(s)) {
+        var end = endHM || s.endTime || hmFromIso(s.lastSeen) || nowHM();
+        var mins = calcMinutes(s.startTime, end);
+        s.endTime = end;
+        s.minutes = mins;
+        s.status = 'done';
+        s.updatedAt = now;
+      }
+    });
+    saveSessions();
+  }
+  function hmFromIso(iso) {
+    var t = Date.parse(iso || '');
+    if (isNaN(t)) return '';
+    var d = new Date(t);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  /* ─────────── api ─────────── */
+  function apiGet(action, params) {
+    var u = S.api;
+    if (!u) return Promise.reject(new Error('no api url'));
+    var q = '?action=' + encodeURIComponent(action);
+    if (params) {
+      Object.keys(params).forEach(function (k) {
+        if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
+          q += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+        }
+      });
+    }
+    return fetch(u + q, { method: 'GET', redirect: 'follow', cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  function apiPost(body) {
+    if (!S.api) return Promise.reject(new Error('no api url'));
+    return fetch(S.api, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        if (j && j.ok === false) throw new Error(j.error || 'server error');
+        return j;
+      });
+  }
+
+  function queueOp(op, payload) {
+    if (!S.api) return;
+    S.outbox.push({ op: op, payload: payload, ts: nowIso() });
+    saveOutbox();
+  }
+
+  var flushing = false;
+  function flushOutbox() {
+    if (!S.api || flushing || !S.outbox.length) return Promise.resolve();
+    flushing = true;
+    var item = S.outbox[0];
+    var body = Object.assign({ action: item.op }, item.payload || {});
+    return apiPost(body).then(function () {
+      S.outbox.shift();
+      saveOutbox();
+      flushing = false;
+      return flushOutbox();
+    }).catch(function () {
+      flushing = false;
+      throw new Error('flush failed');
+    });
+  }
+
+  function pullNow(manual) {
+    if (!S.api) { setSyncState('local'); return Promise.resolve(); }
+    return flushOutbox().then(function () {
+      // 대기열 전송에 실패했으면(오프라인) 서버 데이터로 덮어쓰지 않고 멈춥니다.
+      return apiGet('pull', { date: S.date });
+    }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.error) || 'pull failed');
+      mergeServer(j.sessions || []);
+      setSyncState('ok');
+      S.lastSyncAt = Date.now();
+      renderAll();
+      if (manual) toast('동기화됐어요');
+    }).catch(function () {
+      setSyncState('err');
+    });
+  }
+
+  function mergeServer(list) {
+    var cutoff = addDaysStr(todayStr(), -30);
+    var kept = S.sessions.filter(function (s) { return s.date < cutoff && !isActive(s); });
+    var map = {};
+    kept.forEach(function (s) { map[s.id] = s; });
+    list.forEach(function (s) {
+      if (s && s.id) map[s.id] = normalizeSession(s);
+    });
+    S.sessions = Object.keys(map).map(function (k) { return map[k]; });
+    saveSessions();
+    if (S.pendingId && !findSession(S.pendingId)) { S.pendingId = null; savePending(); }
+  }
+
+  function normalizeSession(s) {
+    return {
+      id: String(s.id || ''),
+      date: String(s.date || ''),
+      pc: String(s.pc || ''),
+      user: String(s.user || ''),
+      startTime: String(s.startTime || ''),
+      endTime: String(s.endTime || ''),
+      minutes: Number(s.minutes) || 0,
+      status: s.status || (s.endTime ? 'done' : 'active'),
+      lastSeen: s.lastSeen || '',
+      updatedAt: s.updatedAt || ''
+    };
+  }
+
+  function setSyncState(st) {
+    S.syncState = st;
+    renderSyncChip();
+  }
+
+  /* ─────────── mutations ─────────── */
+  function mutateStart(pc, user, dateStr, startHM) {
+    var now = nowIso();
+    var s = {
+      id: newId(), date: dateStr, pc: pc, user: user,
+      startTime: startHM, endTime: '', minutes: 0, status: 'active',
+      lastSeen: now, updatedAt: now
+    };
+    closeOtherActive(pc, s.id, null);
+    upsertLocal(s);
+    queueOp('start', { id: s.id, pc: pc, user: user, date: dateStr, startTime: startHM });
+    S.pendingId = s.id;
+    savePending();
+    renderAll();
+    if (S.api) pullNow(false);
+    return s;
+  }
+
+  function mutateEnd(id, endHM) {
+    var s = findSession(id);
+    if (!s) return null;
+    var mins = calcMinutes(s.startTime, endHM);
+    s.endTime = endHM;
+    s.minutes = mins;
+    s.status = 'done';
+    s.updatedAt = nowIso();
+    upsertLocal(s);
+    queueOp('end', { id: s.id, endTime: endHM });
+    if (S.pendingId === id) { S.pendingId = null; savePending(); }
+    renderAll();
+    if (S.api) pullNow(false);
+    return s;
+  }
+
+  function mutateCancelActive(id) {
+    removeLocal(id);
+    queueOp('delete', { id: id });
+    if (S.pendingId === id) { S.pendingId = null; savePending(); }
+    renderAll();
+    if (S.api) pullNow(false);
+  }
+
+  function mutateUpsert(session) {
+    upsertLocal(session);
+    queueOp('upsert', { session: session });
+    renderAll();
+    if (S.api) pullNow(false);
+  }
+
+  function mutateDelete(id) {
+    removeLocal(id);
+    queueOp('delete', { id: id });
+    if (S.pendingId === id) { S.pendingId = null; savePending(); }
+    if (S.editingId === id) S.editingId = null;
+    renderAll();
+    if (S.api) pullNow(false);
+  }
+
+  /* ─────────── rendering ─────────── */
+  var el = {};
+  function grabEls() {
+    ['topToday', 'syncChip', 'btnSettings', 'liveUpdated', 'pcGrid',
+      'btnPrevDay', 'btnNextDay', 'datePicker', 'btnToday',
+      'totalsTitle', 'totalsList', 'recordsTitle', 'recordsCount', 'recordsList',
+      'manualDateLabel', 'selPc', 'selUser', 'inpStart', 'btnStartNow', 'inpEnd', 'btnEndNow',
+      'manualStatus', 'durationPreview',
+      'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
+      'toast'
+    ].forEach(function (id) { el[id] = $(id); });
+  }
+
+  function renderSyncChip() {
+    var c = el.syncChip;
+    c.classList.remove('ok', 'err');
+    if (S.syncState === 'ok') { c.textContent = '연결됨'; c.classList.add('ok'); }
+    else if (S.syncState === 'err') { c.textContent = '연결 실패'; c.classList.add('err'); }
+    else if (S.api) { c.textContent = '연결 중…'; }
+    else { c.textContent = '로컬 모드'; }
+  }
+
+  function renderHeader() {
+    var now = new Date();
+    el.topToday.textContent = (now.getMonth() + 1) + '월 ' + now.getDate() + '일 ' + WEEKDAYS[now.getDay()] + '요일 · ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes());
+    renderSyncChip();
+  }
+
+  function activeByPc() {
+    var map = {};
+    S.sessions.forEach(function (s) {
+      if (!isActive(s)) return;
+      var cur = map[s.pc];
+      if (!cur || String(s.startTime).localeCompare(String(cur.startTime)) > 0) map[s.pc] = s;
+    });
+    return map;
+  }
+
+  function renderPcCards() {
+    var nowMs = Date.now();
+    var map = activeByPc();
+    var html = PCS.map(function (pc) {
+      var s = map[pc];
+      if (!s) {
+        return '<div class="pc-card">' +
+          '<div class="pc-name">' + esc(pc) + '</div>' +
+          '<div class="pc-idle">비어 있음</div>' +
+        '</div>';
+      }
+      var mins = sessionMinutes(s, nowMs);
+      var stale = isStaleLogger(s, nowMs);
+      return '<div class="pc-card busy ' + personClass(s.user) + '">' +
+        '<div class="pc-name">' + esc(pc) + '</div>' +
+        '<div class="pc-user"><span class="pc-dot"></span>' + esc(s.user) + '</div>' +
+        '<div class="pc-time">' + esc(s.startTime) + '~ · <span class="pc-elapsed">' + fmtDuration(mins) + '째</span>' +
+          (stale ? '<br>신호 끊김' : '') + '</div>' +
+      '</div>';
+    }).join('');
+    el.pcGrid.innerHTML = html;
+    var stamp = new Date();
+    el.liveUpdated.textContent = '업데이트 ' + pad2(stamp.getHours()) + ':' + pad2(stamp.getMinutes()) + ':' + pad2(stamp.getSeconds());
+    S.lastLiveAt = nowMs;
+  }
+
+  function sessionsForDate(dateStr) {
+    return S.sessions.filter(function (s) { return s.date === dateStr; });
+  }
+
+  function renderDateStuff() {
+    var isToday = S.date === todayStr();
+    el.datePicker.value = S.date;
+    el.btnToday.classList.toggle('is-today', isToday);
+    var label = fmtDateLabel(S.date);
+    el.totalsTitle.textContent = (isToday ? '오늘' : label) + ' 누적 사용시간';
+    el.recordsTitle.textContent = (isToday ? '오늘' : label) + ' 사용 기록';
+    el.manualDateLabel.textContent = label + ' 기록';
+
+    var nowMs = Date.now();
+    var list = sessionsForDate(S.date);
+
+    // totals
+    var totals = {};
+    PEOPLE.forEach(function (p) { totals[p] = 0; });
+    list.forEach(function (s) {
+      if (totals[s.user] === undefined) return;
+      totals[s.user] += sessionMinutes(s, nowMs);
+    });
+    var maxTotal = Math.max.apply(null, PEOPLE.map(function (p) { return totals[p]; }).concat([1]));
+    el.totalsList.innerHTML = PEOPLE.map(function (p, i) {
+      var t = totals[p];
+      var pct = Math.round(t / maxTotal * 100);
+      return '<div class="total-row ' + personClass(p) + '">' +
+        '<span class="total-name"><span class="total-dot"></span>' + esc(p) + '</span>' +
+        '<span class="total-bar"><span class="total-fill" style="width:' + (t > 0 ? Math.max(4, pct) : 0) + '%"></span></span>' +
+        '<span class="total-time' + (t > 0 ? '' : ' zero') + '">' + (t > 0 ? fmtDuration(t) : '0분') + '</span>' +
+      '</div>';
+    }).join('');
+
+    // records
+    var sorted = list.slice().sort(function (a, b) {
+      var k = String(a.startTime).localeCompare(String(b.startTime));
+      if (k !== 0) return k;
+      return String(a.pc).localeCompare(String(b.pc));
+    });
+    el.recordsCount.textContent = sorted.length ? sorted.length + '건' : '';
+    if (!sorted.length) {
+      el.recordsList.innerHTML = '<div class="empty">이 날의 사용 기록이 없어요.</div>';
+      return;
+    }
+    el.recordsList.innerHTML = sorted.map(function (s) {
+      if (S.editingId === s.id) return editRowHtml(s);
+      return recRowHtml(s, nowMs);
+    }).join('');
+  }
+
+  function recRowHtml(s, nowMs) {
+    var live = isActive(s);
+    var mins = sessionMinutes(s, nowMs);
+    var range = esc(s.startTime) + ' ~ ' + (live ? '사용 중' : esc(s.endTime));
+    return '<div class="rec ' + personClass(s.user) + '" data-id="' + esc(s.id) + '">' +
+      '<div class="rec-main">' +
+        '<div class="rec-top">' +
+          '<span class="rec-pc">' + esc(s.pc) + '</span>' +
+          '<span class="rec-user"><span class="total-dot"></span>' + esc(s.user) + '</span>' +
+          (live ? '<span class="badge-live">● 사용 중</span>' : '') +
+        '</div>' +
+        '<div class="rec-range">' + range + '</div>' +
+      '</div>' +
+      '<div class="rec-side">' +
+        '<span class="rec-dur">' + fmtDuration(mins) + '</span>' +
+        '<span class="rec-actions">' +
+          '<button class="text-btn" data-act="edit">수정</button>' +
+          '<button class="text-btn danger" data-act="del">삭제</button>' +
+        '</span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function optionsHtml(arr, selected) {
+    return arr.map(function (v) {
+      return '<option value="' + esc(v) + '"' + (v === selected ? ' selected' : '') + '>' + esc(v) + '</option>';
+    }).join('');
+  }
+
+  function editRowHtml(s) {
+    return '<div class="rec editing ' + personClass(s.user) + '" data-id="' + esc(s.id) + '">' +
+      '<div class="rec-edit-grid">' +
+        '<label><span>PC</span><select data-f="pc">' + optionsHtml(PCS, s.pc) + '</select></label>' +
+        '<label><span>사용자</span><select data-f="user">' + optionsHtml(PEOPLE, s.user) + '</select></label>' +
+        '<label><span>시작시간</span><input type="time" data-f="start" value="' + esc(s.startTime) + '"></label>' +
+        '<label><span>종료시간</span><input type="time" data-f="end" value="' + esc(s.endTime || '') + '"></label>' +
+      '</div>' +
+      '<div class="rec-edit-actions">' +
+        '<button class="btn" data-act="cancel">취소</button>' +
+        '<button class="btn primary" data-act="save">저장</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ── manual form ── */
+  function renderManual() {
+    var pending = S.pendingId ? findSession(S.pendingId) : null;
+    if (S.pendingId && !pending) { S.pendingId = null; savePending(); }
+
+    var busy = !!pending;
+    el.selPc.disabled = busy;
+    el.selUser.disabled = busy;
+    el.inpStart.disabled = busy;
+    el.btnStartNow.disabled = busy;
+    el.inpEnd.disabled = !busy;
+    el.btnEndNow.disabled = !busy;
+
+    if (busy) {
+      el.manualStatus.className = 'manual-status live';
+      el.manualStatus.innerHTML = '<span><strong>' + esc(pending.pc) + ' · ' + esc(pending.user) + '</strong> 사용 중 · ' +
+        esc(pending.startTime) + ' 시작 (' + esc(fmtDateLabel(pending.date)) + ')</span>' +
+        '<button class="link-btn" data-act="cancel-start">시작 취소</button>';
+      if (S.pendingShown !== pending.id) { el.inpEnd.value = ''; S.pendingShown = pending.id; }
+      el.durationPreview.classList.remove('hidden');
+      var liveMin = sessionMinutes(pending, Date.now());
+      el.durationPreview.innerHTML = '지금까지 <span>·</span> ' + fmtDuration(liveMin) + ' <span>(종료시간을 입력하면 자동 계산돼요)</span>';
+    } else {
+      if (S.pendingShown) { S.pendingShown = null; el.inpEnd.value = ''; }
+      el.manualStatus.className = 'manual-status';
+      el.manualStatus.innerHTML = '<span>PC와 이름을 고른 뒤 <strong>시작시간</strong>을 넣으면 바로 저장돼요. 끝나면 <strong>종료시간</strong>을 넣으세요.</span>';
+      var sMin = hmToMin(el.inpStart.value), eMin = hmToMin(el.inpEnd.value);
+      if (sMin !== null && eMin !== null) {
+        el.durationPreview.classList.remove('hidden');
+        el.durationPreview.innerHTML = '사용시간 <span>·</span> ' + fmtDuration(calcMinutes(el.inpStart.value, el.inpEnd.value));
+      } else {
+        el.durationPreview.classList.add('hidden');
+        el.durationPreview.innerHTML = '';
+      }
+    }
+  }
+
+  function renderAll() {
+    renderHeader();
+    renderPcCards();
+    renderDateStuff();
+    renderManual();
+  }
+
+  function renderLive() {
+    renderHeader();
+    renderPcCards();
+    renderDateStuff();
+    var pending = S.pendingId ? findSession(S.pendingId) : null;
+    if (pending) {
+      el.durationPreview.innerHTML = '지금까지 <span>·</span> ' + fmtDuration(sessionMinutes(pending, Date.now())) + ' <span>(종료시간을 입력하면 자동 계산돼요)</span>';
+    }
+  }
+
+  /* ─────────── toast ─────────── */
+  var toastTimer = null;
+  function toast(msg) {
+    el.toast.textContent = msg;
+    el.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.toast.hidden = true; }, 2200);
+  }
+
+  /* ─────────── actions ─────────── */
+  function handleManualStart() {
+    var pc = el.selPc.value, user = el.selUser.value, start = el.inpStart.value;
+    if (!pc) { toast('PC를 먼저 선택하세요'); return; }
+    if (!user) { toast('이름을 먼저 선택하세요'); return; }
+    if (!start || hmToMin(start) === null) { toast('시작시간을 입력하세요'); return; }
+    mutateStart(pc, user, S.date, start);
+    el.inpStart.value = '';
+    el.selPc.value = '';
+    el.selUser.value = '';
+    toast(user + ' · ' + start + ' 시작 저장');
+  }
+
+  function handleManualEnd() {
+    var pending = S.pendingId ? findSession(S.pendingId) : null;
+    if (!pending) { toast('먼저 시작시간을 입력하세요'); return; }
+    var end = el.inpEnd.value;
+    if (!end || hmToMin(end) === null) { toast('종료시간을 입력하세요'); return; }
+    var s = mutateEnd(pending.id, end);
+    el.inpEnd.value = '';
+    if (s) toast(s.user + ' · ' + fmtDuration(s.minutes) + ' 저장');
+  }
+
+  function onRecordsClick(ev) {
+    var btn = ev.target.closest ? ev.target.closest('[data-act]') : null;
+    if (!btn) return;
+    var row = btn.closest('.rec');
+    if (!row) return;
+    var id = row.getAttribute('data-id');
+    var act = btn.getAttribute('data-act');
+    var s = findSession(id);
+    if (act === 'edit') { S.editingId = id; renderDateStuff(); return; }
+    if (act === 'cancel') { S.editingId = null; renderDateStuff(); return; }
+    if (act === 'del') {
+      if (!s) return;
+      if (!confirm(s.pc + ' · ' + s.user + ' ' + s.startTime + ' 기록을 삭제할까요?')) return;
+      mutateDelete(id);
+      toast('삭제했어요');
+      return;
+    }
+    if (act === 'save') {
+      if (!s) return;
+      var pc = row.querySelector('[data-f="pc"]').value;
+      var user = row.querySelector('[data-f="user"]').value;
+      var start = row.querySelector('[data-f="start"]').value;
+      var end = row.querySelector('[data-f="end"]').value;
+      if (!start || hmToMin(start) === null) { toast('시작시간을 입력하세요'); return; }
+      var updated = normalizeSession({
+        id: s.id, date: s.date, pc: pc, user: user, startTime: start,
+        endTime: end || '', minutes: end ? calcMinutes(start, end) : 0,
+        status: end ? 'done' : 'active',
+        lastSeen: nowIso(), updatedAt: nowIso()
+      });
+      if (isActive(updated)) closeOtherActive(updated.pc, updated.id, null);
+      mutateUpsert(updated);
+      S.editingId = null;
+      renderDateStuff();
+      toast(end ? (user + ' · ' + fmtDuration(updated.minutes) + ' 수정됨') : '사용 중으로 수정됨');
+      return;
+    }
+  }
+
+  function shiftDate(n) {
+    S.date = addDaysStr(S.date, n);
+    S.editingId = null;
+    renderAll();
+    if (S.api) pullNow(false);
+  }
+
+  /* ─────────── settings modal ─────────── */
+  function openSettings() {
+    el.inpApi.value = S.api || '';
+    el.pingResult.textContent = '';
+    el.pingResult.className = 'ping-result';
+    el.settingsModal.hidden = false;
+  }
+  function closeSettings() { el.settingsModal.hidden = true; }
+
+  function pingApi(url) {
+    return fetch(url + '?action=ping', { method: 'GET', redirect: 'follow', cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) { if (!j || !j.ok || !j.pong) throw new Error('응답 이상'); return j; });
+  }
+
+  function bindEvents() {
+    el.btnSettings.addEventListener('click', openSettings);
+    el.btnCloseSettings.addEventListener('click', closeSettings);
+    el.settingsModal.addEventListener('click', function (ev) { if (ev.target === el.settingsModal) closeSettings(); });
+
+    el.btnPing.addEventListener('click', function () {
+      var url = el.inpApi.value.trim();
+      if (!url) { el.pingResult.textContent = '주소를 붙여넣어 주세요.'; el.pingResult.className = 'ping-result err'; return; }
+      el.pingResult.textContent = '확인 중…';
+      el.pingResult.className = 'ping-result';
+      pingApi(url).then(function () {
+        el.pingResult.textContent = '연결 성공! [저장]을 눌러 주세요.';
+        el.pingResult.className = 'ping-result ok';
+      }).catch(function (err) {
+        el.pingResult.textContent = '연결 실패: ' + (err && err.message ? err.message : '주소를 확인하세요');
+        el.pingResult.className = 'ping-result err';
+      });
+    });
+
+    el.btnSaveApi.addEventListener('click', function () {
+      var url = el.inpApi.value.trim();
+      S.api = url;
+      try { if (url) localStorage.setItem(LS_API, url); else localStorage.removeItem(LS_API); } catch (e) {}
+      S.outbox = [];
+      saveOutbox();
+      closeSettings();
+      if (S.api) {
+        setSyncState('ok');
+        pullNow(true);
+      } else {
+        setSyncState('local');
+        toast('로컬 모드로 저장했어요');
+      }
+      renderAll();
+    });
+
+    el.btnClearApi.addEventListener('click', function () {
+      S.api = '';
+      try { localStorage.removeItem(LS_API); } catch (e) {}
+      S.outbox = [];
+      saveOutbox();
+      el.inpApi.value = '';
+      el.pingResult.textContent = '연결을 해제했어요. 이 기기에만 저장됩니다.';
+      el.pingResult.className = 'ping-result';
+      setSyncState('local');
+      renderAll();
+    });
+
+    el.btnShare.addEventListener('click', function () {
+      var url = el.inpApi.value.trim() || S.api;
+      var base = location.origin + location.pathname;
+      var link = url ? base + '?api=' + encodeURIComponent(url) : base;
+      var done = function () { toast('공유 링크를 복사했어요'); };
+      var fail = function () { el.pingResult.textContent = link; el.pingResult.className = 'ping-result'; };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).then(done).catch(fail);
+      } else { fail(); }
+    });
+
+    el.btnPrevDay.addEventListener('click', function () { shiftDate(-1); });
+    el.btnNextDay.addEventListener('click', function () { shiftDate(1); });
+    el.btnToday.addEventListener('click', function () {
+      if (S.date === todayStr()) return;
+      S.date = todayStr();
+      S.editingId = null;
+      renderAll();
+      if (S.api) pullNow(false);
+    });
+    el.datePicker.addEventListener('change', function () {
+      if (el.datePicker.value) {
+        S.date = el.datePicker.value;
+        S.editingId = null;
+        renderAll();
+        if (S.api) pullNow(false);
+      }
+    });
+
+    el.recordsList.addEventListener('click', onRecordsClick);
+
+    el.selPc.addEventListener('change', renderManual);
+    el.selUser.addEventListener('change', renderManual);
+    el.inpStart.addEventListener('change', handleManualStart);
+    el.inpEnd.addEventListener('change', handleManualEnd);
+    el.btnStartNow.addEventListener('click', function () {
+      el.inpStart.value = nowHM();
+      handleManualStart();
+    });
+    el.btnEndNow.addEventListener('click', function () {
+      el.inpEnd.value = nowHM();
+      handleManualEnd();
+    });
+
+    el.manualStatus.addEventListener('click', function (ev) {
+      var btn = ev.target.closest ? ev.target.closest('[data-act="cancel-start"]') : null;
+      if (!btn) return;
+      if (!S.pendingId) return;
+      var s = findSession(S.pendingId);
+      if (s && !confirm(s.startTime + ' 시작 기록을 취소할까요?')) return;
+      mutateCancelActive(S.pendingId);
+      toast('시작 기록을 취소했어요');
+    });
+  }
+
+  /* ─────────── boot ─────────── */
+  function boot() {
+    grabEls();
+    loadLocal();
+    if (!S.date) S.date = todayStr();
+    if (S.pendingId && !findSession(S.pendingId)) { S.pendingId = null; savePending(); }
+    bindEvents();
+    S.syncState = S.api ? 'ok' : 'local';
+    renderAll();
+
+    if (S.api) pullNow(false);
+    setInterval(function () { renderLive(); }, LIVE_EVERY);
+    setInterval(function () {
+      if (!document.hidden && S.api) pullNow(false);
+    }, PULL_EVERY);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) { renderLive(); if (S.api) pullNow(false); }
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+</body>
+</html>
