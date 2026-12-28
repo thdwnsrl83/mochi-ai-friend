@@ -918,7 +918,8 @@ button { cursor: pointer; }
       mergeServer(j.sessions || []);
       setSyncState('ok');
       S.lastSyncAt = Date.now();
-      renderAll();
+      if (S.editingId) { renderHeader(); renderPcCards(); renderManual(); }
+      else { renderAll(); }
       if (manual) toast('동기화됐어요');
     }).catch(function () {
       setSyncState('err');
@@ -1222,7 +1223,8 @@ button { cursor: pointer; }
   function renderLive() {
     renderHeader();
     renderPcCards();
-    renderDateStuff();
+    // 기록을 수정하는 중에는 목록을 다시 그리지 않는다 (입력 중인 값이 날아가지 않게)
+    if (!S.editingId) renderDateStuff();
     var pending = S.pendingId ? findSession(S.pendingId) : null;
     if (pending) {
       el.durationPreview.innerHTML = '지금까지 <span>·</span> ' + fmtDuration(sessionMinutes(pending, Date.now())) + ' <span>(종료시간을 입력하면 자동 계산돼요)</span>';
