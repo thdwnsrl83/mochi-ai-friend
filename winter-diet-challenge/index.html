@@ -1895,11 +1895,13 @@ body {
     document.getElementById(`${prefix}-stat-bmr`).textContent = e.bmr ? e.bmr.toLocaleString() : '-';
     document.getElementById(`${prefix}-stat-age`).textContent = `만 ${e.age}세 추정`;
     document.getElementById(`${prefix}-stat-ex`).textContent = e.exBurn.toLocaleString();
-    const exNames = e.cur.workouts.map(w => {
-      const nm = w.name === 'running' ? '러닝' : w.name === 'strength' ? '근력' : w.name;
-      const m = Number(w.mins) || 0;
-      return m > 0 ? `${nm} ${m}분` : nm;
-    }).filter(Boolean);
+    const exNames = WORKOUT_TYPES.map(t => {
+      const w = e.cur.workouts.find(wk => wk.name === t.key);
+      if (!w) return '';
+      const m = Math.max(0, Number(w.mins) || 0);
+      const nm = t.key === 'running' ? '러닝' : t.key === 'strength' ? '근력' : t.label;
+      return m > 0 ? `${nm} ${m}분` : '';
+    }).concat(e.cur.workouts.filter(w => !WORKOUT_TYPES.some(t => t.key === w.name)).map(w => w.name)).filter(Boolean);
     document.getElementById(`${prefix}-stat-ex-sub`).textContent = exNames.length ? exNames.join(' · ') : '운동 없음';
 
     if (e.bmr === null || e.net === null) {
@@ -2149,7 +2151,9 @@ body {
       const main = document.getElementById(`ex-main-${t.key}`);
       const done = cur.workouts.find(wk => wk.name === t.key);
       const mins = done ? Math.max(0, Number(done.mins) || 0) : 0;
-      const kcal = mins > 0 ? workoutKcal(t.key, mins) : 0;
+      // 이미 저장된 운동은 저장된 kcal을 그대로 보여 줘서 아래 수지(운동 소모 합계)와 숫자가 어긋나지 않게
+      const storedKcal = done ? Number(done.kcal) : NaN;
+      const kcal = mins > 0 ? ((Number.isFinite(storedKcal) && storedKcal > 0) ? storedKcal : workoutKcal(t.key, mins)) : 0;
       card.setAttribute('aria-checked', String(mins > 0));
       val.textContent = `${mins}분`;
       meta.textContent = `${kcal.toLocaleString()} kcal`;
@@ -2349,7 +2353,7 @@ body {
       const chEl = document.getElementById(`cmp-${s.role}-change`);
       if (!s.latest) {
         numEl.textContent = '-';
-        bmiEl.textContent = 'BMI -';
+        bmiEl.textContent = '미입력';
         bmiEl.className = 'badge none cmp-bmi';
         chEl.textContent = '기록 없음';
         chEl.style.color = 'var(--faint)';
