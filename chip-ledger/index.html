@@ -1301,7 +1301,8 @@ h1, h2, h3, p { margin: 0; }
   border-radius: 16px;
   overflow: hidden;
 }
-.scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 전면 카메라 미리보기는 거울처럼 좌우 반전(화면 앞에서 바코드를 맞추기 쉽게). BarcodeDetector.detect(video)는 CSS 변환과 무관한 원본 프레임을 읽으므로 인식에는 영향 없음. */
+.scan-view video { width: 100%; height: 100%; object-fit: cover; display: block; transform: scaleX(-1); }
 .scan-frame { position: absolute; left: 50%; top: 50%; width: 76%; height: 44%; transform: translate(-50%, -50%); pointer-events: none; }
 .scan-frame .c { position: absolute; width: 26px; height: 26px; border: 0 solid #fff; filter: drop-shadow(0 0 3px rgb(0 0 0 / .65)); }
 .scan-frame .tl { top: 0; left: 0; border-top-width: 4px; border-left-width: 4px; border-top-left-radius: 12px; }
@@ -3159,7 +3160,8 @@ h1, h2, h3, p { margin: 0; }
       scanFallback('이 브라우저에서는 카메라 자동 인식을 쓸 수 없어요. 아래 칸에 바코드 번호를 직접 입력해 주세요.');
       return;
     }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+    /* 키오스크는 태블릿 앞에 앉아 쓰므로 바코드 스캔도 전면(user) 카메라. ideal이라 전면이 없는 기기는 브라우저가 기본 카메라로 자동 폴백한다. */
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'user' } }, audio: false })
       .then(function (stream) {
         if (el.scanModal.hidden || SC.view !== 'scan') { stopCameraStream(stream); return; }
         SC.stream = stream;
