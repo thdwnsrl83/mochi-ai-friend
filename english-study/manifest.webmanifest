@@ -1,0 +1,17 @@
+{
+  "name": "English Study Friend",
+  "short_name": "영단어 학습",
+  "description": "보고 듣고 퀴즈까지 한 번에 — 영단어 학습 카드",
+  "lang": "ko",
+  "start_url": "/mochi-ai-friend/english-study/",
+  "scope": "/mochi-ai-friend/english-study/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#E6F4F1",
+  "theme_color": "#0F766E",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
