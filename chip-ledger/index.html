@@ -10,6 +10,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="송이네 키오스크">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="application-name" content="송이네 키오스크">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='27' fill='%2316a34a' stroke='%23fff' stroke-width='6' stroke-dasharray='9 6'/%3E%3Ccircle cx='32' cy='32' r='27' fill='none' stroke='%2315803d' stroke-width='2'/%3E%3Ctext x='32' y='38' font-size='17' font-weight='800' text-anchor='middle' fill='%23fff' font-family='Arial'%3E500%3C/text%3E%3C/svg%3E">
 <style>
 :root {
@@ -221,6 +225,30 @@ h1, h2, h3, p { margin: 0; }
   transition: transform 120ms ease-out;
 }
 .gear-btn:active { transform: scale(.94); }
+.fs-btn {
+  appearance: none;
+  border: 0;
+  background: var(--card);
+  color: var(--text);
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: .84rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: var(--shadow);
+  transition: transform 120ms ease-out, background 140ms ease, color 140ms ease;
+}
+.fs-btn:active { transform: scale(.94); }
+.fs-btn.active { background: var(--key); color: var(--on-key); }
+.fs-ico { font-size: 1.05em; line-height: 1; }
+.fs-label { line-height: 1; }
 
 /* ── cards ── */
 .card {
@@ -1486,6 +1514,8 @@ h1, h2, h3, p { margin: 0; }
   .cctv-short { display: inline; }
   .sync-chip { font-size: 11px; padding: 5px 8px; gap: 4px; }
   .gear-btn { width: 36px; height: 36px; font-size: 17px; }
+  .fs-btn { width: 36px; height: 36px; padding: 0; font-size: 17px; gap: 0; }
+  .fs-btn .fs-label { display: none; }
   .tabs { order: 3; width: 100%; margin-left: 0; }
   .tab { flex: 1; padding: 9px 8px; font-size: .95rem; }
   .wz-steps { padding: 5px 4px; gap: 1px 2px; }
@@ -1572,6 +1602,7 @@ h1, h2, h3, p { margin: 0; }
     <div class="top-actions">
       <span class="cctv-badge" id="cctvBadge" title="CCTV 작동중 — 기록할 때 인증샷을 찍어요"><i class="cctv-dot" aria-hidden="true"></i><span class="cctv-long">CCTV 작동중</span><span class="cctv-short">CCTV</span></span>
       <span class="sync-chip" id="syncChip" title="동기화 상태">로컬 모드</span>
+      <button type="button" class="fs-btn" id="btnFullscreen" aria-label="전체화면" aria-pressed="false" title="전체화면"><span class="fs-ico" aria-hidden="true">⛶</span><span class="fs-label">전체화면</span></button>
       <button type="button" class="gear-btn" id="btnSettings" aria-label="동기화 설정">⚙</button>
     </div>
   </header>
@@ -4031,12 +4062,52 @@ h1, h2, h3, p { margin: 0; }
     toastTimer = setTimeout(function () { el.toast.hidden = true; }, 2600);
   }
 
+  /* ─────────── fullscreen toggle ─────────── */
+  function getFsEl() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+  function fsGuide() {
+    showToast("크롬 메뉴에서 '홈 화면에 추가'하면 전체화면으로 열려요");
+  }
+  function syncFsUi() {
+    if (!el.btnFullscreen) return;
+    var on = Boolean(getFsEl());
+    el.btnFullscreen.classList.toggle('active', on);
+    el.btnFullscreen.setAttribute('aria-pressed', on ? 'true' : 'false');
+    el.btnFullscreen.setAttribute('aria-label', on ? '전체화면 축소' : '전체화면');
+    el.btnFullscreen.setAttribute('title', on ? '축소' : '전체화면');
+    var lab = el.btnFullscreen.querySelector('.fs-label');
+    if (lab) lab.textContent = on ? '축소' : '전체화면';
+  }
+  function toggleFullscreen() {
+    try {
+      if (getFsEl()) {
+        var exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) {
+          var p = exit.call(document);
+          if (p && p.catch) p.catch(function () {});
+        }
+        return;
+      }
+      var docEl = document.documentElement;
+      var req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+      if (!req) { fsGuide(); return; }
+      var r = req.call(docEl);
+      if (r && r.catch) r.catch(function () { fsGuide(); });
+    } catch (e) {
+      fsGuide();
+    }
+  }
+
   /* ─────────── events ─────────── */
   function bindEvents() {
     el.tabKiosk.addEventListener('click', function () { switchTab('kiosk'); });
     el.tabLedger.addEventListener('click', function () { switchTab('ledger'); });
 
     el.btnSettings.addEventListener('click', openSettings);
+    el.btnFullscreen.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', syncFsUi);
+    document.addEventListener('webkitfullscreenchange', syncFsUi);
     el.btnCloseSettings.addEventListener('click', closeSettings);
     el.settingsModal.addEventListener('click', function (ev) { if (ev.target === el.settingsModal) closeSettings(); });
     el.btnCctvToggle.addEventListener('click', function () {
@@ -4269,7 +4340,7 @@ h1, h2, h3, p { margin: 0; }
 
   /* ─────────── boot ─────────── */
   var EL_IDS = [
-    'tabKiosk', 'tabLedger', 'paneKiosk', 'paneLedger', 'syncChip', 'btnSettings',
+    'tabKiosk', 'tabLedger', 'paneKiosk', 'paneLedger', 'syncChip', 'btnSettings', 'btnFullscreen',
     'cctvBadge', 'btnCctvToggle', 'cctvToggleState',
     'wzSteps', 'stageWho', 'stageWhat', 'stagePay', 'stageChange', 'stageDone',
     'whoGrid', 'btnBackWhat', 'whatWhoBadge', 'whatWhoName', 'itemsList', 'snackMsg', 'snackList',
@@ -4321,6 +4392,10 @@ h1, h2, h3, p { margin: 0; }
     S.date = knownToday;
     S.dateTouched = false;
     bindEvents();
+    syncFsUi();
+    if ('serviceWorker' in navigator) {
+      try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+    }
     S.syncState = S.api ? 'syncing' : 'local';
     renderAll();
     if (S.api) pullNow(false);

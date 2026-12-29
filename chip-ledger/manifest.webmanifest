@@ -1,0 +1,19 @@
+{
+  "name": "송이네 키오스크",
+  "short_name": "송이네 키오스크",
+  "description": "칩으로 간식과 시간을 사는 우리집 키오스크 — 누가·무엇을·어떤 칩으로",
+  "lang": "ko",
+  "id": "/mochi-ai-friend/chip-ledger/",
+  "start_url": "/mochi-ai-friend/chip-ledger/",
+  "scope": "/mochi-ai-friend/chip-ledger/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#F6F7F9",
+  "theme_color": "#F6F7F9",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
