@@ -808,6 +808,9 @@ h1, h2, h3, p { margin: 0; }
 }
 .cchip-minus:active:not(:disabled) { transform: scale(.88); }
 .cchip-minus:disabled { opacity: .28; }
+.cstock { font-size: .68rem; font-weight: 700; color: var(--quiet); line-height: 1.1; white-space: nowrap; }
+.cstock.zero { color: var(--faint); }
+.cstock.over { color: var(--warn); font-weight: 800; }
 @media (prefers-color-scheme: dark) {
   .chip-minus, .cchip-minus { border-color: rgb(255 255 255 / .26); background: rgb(255 255 255 / .07); color: #E8EAEE; }
 }
@@ -991,6 +994,58 @@ h1, h2, h3, p { margin: 0; }
 .tub-total-val { margin-left: auto; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
 .tub-total-cnt { font-size: .8rem; font-weight: 700; color: var(--quiet); white-space: nowrap; }
 
+/* ── 거스름돈 통 (준비금) ── */
+.float-card { grid-column: 1 / -1; padding: 14px 16px; gap: 10px; }
+.float-head { flex-wrap: wrap; gap: 6px 8px; }
+.float-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: .78rem;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  white-space: nowrap;
+}
+.float-badge.empty { background: var(--bad-bg); color: var(--bad); }
+.float-total { margin-left: auto; font-size: .84rem; font-weight: 800; color: var(--text); white-space: nowrap; }
+.float-total small { font-size: .72rem; font-weight: 700; color: var(--quiet); margin-left: 4px; }
+.float-edit { height: 36px; padding: 0 13px; }
+.float-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.fchip-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 4px 7px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+.fchip-cell.zero { opacity: .42; }
+.fchip {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px dashed var(--edge);
+  background:
+    radial-gradient(circle at 34% 28%, rgb(255 255 255 / .22), rgb(255 255 255 / 0) 46%),
+    var(--face);
+  color: var(--ink);
+  box-shadow: 0 0 0 2px var(--ring);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .84rem;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}
+.fchip-cnt { font-size: 1.04rem; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.fchip-cnt small { font-size: .72rem; font-weight: 700; color: var(--quiet); margin-left: 1px; }
+.fchip-name { font-size: .7rem; font-weight: 700; color: var(--quiet); white-space: nowrap; }
+
 .person-list { display: flex; flex-direction: column; gap: 8px; }
 .person-row { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 9px; border-radius: 14px; background: var(--fill); }
 .person-row.zero { opacity: .5; }
@@ -1133,6 +1188,47 @@ h1, h2, h3, p { margin: 0; }
 .ping-result { font-size: 12.5px; font-weight: 600; min-height: 18px; color: var(--quiet); word-break: break-all; }
 .ping-result.ok { color: var(--ok); }
 .ping-result.err { color: var(--bad); }
+
+/* ── 거스름돈 통 채우기/수정 모달 ── */
+.float-modal { max-width: 460px; gap: 10px; }
+.float-rows { display: flex; flex-direction: column; gap: 8px; }
+.float-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 66px;
+  align-items: center;
+  gap: 6px 8px;
+  background: var(--fill);
+  border-radius: 14px;
+  padding: 8px 10px;
+}
+.float-row-name { display: flex; flex-direction: column; font-size: .95rem; font-weight: 800; line-height: 1.15; white-space: nowrap; }
+.float-row-name small { font-size: .7rem; font-weight: 700; color: var(--quiet); }
+.modal input.float-num {
+  height: 42px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 1.1rem;
+  font-weight: 800;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+}
+.float-row-btns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.fstep {
+  appearance: none;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  border-radius: 10px;
+  height: 38px;
+  padding: 0;
+  font-size: .92rem;
+  font-weight: 800;
+  transition: transform .08s;
+}
+.fstep.minus { color: var(--bad); }
+.fstep:active { transform: scale(.95); }
+.float-modal-total { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; font-size: .84rem; font-weight: 700; color: var(--quiet); }
+.float-modal-total b { font-size: 1.3rem; font-weight: 800; color: var(--text); }
 
 /* ── PIN keypad modal ── */
 #pinModal { z-index: 60; }
@@ -1587,6 +1683,12 @@ h1, h2, h3, p { margin: 0; }
   .cchip-minus { width: 26px; height: 26px; font-size: 1.05rem; }
   .cchip-foot { gap: 3px; }
   .change-msg { font-size: 1.25rem; }
+  .float-card { padding: 12px 12px; }
+  .float-chips { gap: 5px; }
+  .fchip { width: 36px; height: 36px; border-width: 2.5px; font-size: .76rem; }
+  .fchip-cell { padding: 7px 2px 6px; }
+  .fchip-cnt { font-size: .95rem; }
+  .fchip-name { font-size: .66rem; }
   .done-title { font-size: 1.55rem; }
   .date-field { width: 150px; }
   .date-label { width: 100%; margin-left: 0; text-align: right; font-size: .9rem; }
@@ -1761,6 +1863,16 @@ h1, h2, h3, p { margin: 0; }
     </div>
 
     <div class="ledger-top">
+      <section class="card float-card" id="floatCard" aria-label="거스름돈 통">
+        <div class="sec-head float-head">
+          <h2 class="sec-title">🪙 거스름돈 통</h2>
+          <span class="float-badge" id="floatBadge" aria-live="polite" hidden></span>
+          <span class="float-total" id="floatTotal"></span>
+          <button type="button" class="mini-btn accent float-edit" id="btnFloatEdit">채우기/수정</button>
+        </div>
+        <div class="float-chips" id="floatChips"></div>
+      </section>
+
       <section class="card" aria-label="칩 통 정산">
         <div class="sec-head"><h2 class="sec-title" id="tubTitle">오늘의 칩 통 정산</h2><span class="sec-meta">저녁 통 대조용</span></div>
         <div class="tub-list" id="tubList"></div>
@@ -1927,6 +2039,19 @@ h1, h2, h3, p { margin: 0; }
   </div>
 </div>
 
+<div class="modal-backdrop" id="floatModal" hidden>
+  <div class="modal float-modal" role="dialog" aria-modal="true" aria-label="거스름돈 통 채우기/수정">
+    <h3>🪙 거스름돈 통 채우기/수정</h3>
+    <p>지금 통에 들어 있는 칩 개수를 맞춰 주세요. 저장하면 거스름돈으로 나갈 때 자동으로 빠져요.</p>
+    <div class="float-rows" id="floatRows"></div>
+    <div class="float-modal-total">통 합계 <b id="floatModalTotal">0 칩</b></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="btnFloatCancel">취소</button>
+      <button type="button" class="btn primary" id="btnFloatSave">저장</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="pinModal" hidden>
   <div class="modal pin-modal" role="dialog" aria-modal="true" aria-label="비밀번호 입력">
     <div class="pin-head">
@@ -2005,6 +2130,8 @@ h1, h2, h3, p { margin: 0; }
   var LS_PINS = 'chip_ledger_pins_v1';
   var LS_SNACKS = 'chip_ledger_snacks_v1';
   var LS_CCTV = 'chip_ledger_cctv_v1';
+  var LS_FLOAT = 'chip_ledger_float_v1';
+  var FLOAT_LOW = 3;           // 검정 100칩이 이 개수 이하면 '채우기 필요'
   var MAX_PHOTOS = 60;
   var PHOTO_MAX_LEN = 200000;
   var SELFIE_TIMEOUT = 3000;
@@ -2022,6 +2149,7 @@ h1, h2, h3, p { margin: 0; }
     pins: {},
     snacks: {},
     cctv: true,
+    float: defaultFloat(),
     master: DEFAULT_MASTER,
     date: '',
     dateTouched: false,
@@ -2045,6 +2173,7 @@ h1, h2, h3, p { margin: 0; }
   var MF = { mode: '', key: '' };
   var menuUnlocked = false;
   var pendingMenuDel = { key: '', btn: null, timer: 0 };
+  var FB = { draft: null };
 
   /* ─────────── tiny helpers ─────────── */
   function $(id) { return document.getElementById(id); }
@@ -2260,6 +2389,76 @@ h1, h2, h3, p { margin: 0; }
     });
   }
 
+  /* ─────────── 거스름돈 통 (준비금, localStorage.chip_ledger_float_v1) ─────────── */
+  function defaultFloat() {
+    return { black: 10, white: 0, blue: 0, red: 0, green: 0 };   // 최초 1회: 검정 100칩 10개 = 1,000칩
+  }
+  function normFloat(raw) {
+    var o = {};
+    var r = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+    CHIP_TYPES.forEach(function (c) {
+      var n = Math.floor(Number(r[c.key]) || 0);
+      if (!isFinite(n) || n < 0) n = 0;
+      if (n > 999) n = 999;
+      o[c.key] = n;
+    });
+    return o;
+  }
+  function loadLocalFloat() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(LS_FLOAT) || 'null'); } catch (e) { raw = null; }
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      S.float = normFloat(raw);
+    } else {
+      S.float = defaultFloat();
+      saveFloat();
+    }
+  }
+  function saveFloat() {
+    try { localStorage.setItem(LS_FLOAT, JSON.stringify(normFloat(S.float))); return true; } catch (e) { return false; }
+  }
+  function floatCount(key) {
+    var n = Math.floor(Number(S.float && S.float[key]) || 0);
+    return n > 0 ? n : 0;
+  }
+  function floatTotalCount(f) {
+    var src = f || S.float;
+    var sum = 0;
+    CHIP_TYPES.forEach(function (c) { sum += Math.max(0, Math.floor(Number(src && src[c.key]) || 0)); });
+    return sum;
+  }
+  function floatTotalChips(f) {
+    var src = f || S.float;
+    var sum = 0;
+    CHIP_TYPES.forEach(function (c) { sum += Math.max(0, Math.floor(Number(src && src[c.key]) || 0)) * c.value; });
+    return sum;
+  }
+  function floatStatus(f) {
+    var src = f || S.float;
+    var black = Math.max(0, Math.floor(Number(src && src.black) || 0));
+    if (black <= 0) return 'empty';
+    if (black <= FLOAT_LOW) return 'low';
+    return 'ok';
+  }
+  /* 거슬러 나간 칩만큼 통에서 차감 — 통보다 많이 꺼내 갔어도 0 아래로는 안 내려감 */
+  function floatDeduct(rawChange) {
+    var arr = normChangeArr(rawChange);
+    CHIP_TYPES.forEach(function (c, i) {
+      if (arr[i] > 0) S.float[c.key] = Math.max(0, floatCount(c.key) - arr[i]);
+    });
+    saveFloat();
+    return S.float;
+  }
+  /* 기록 삭제 시 그 기록의 거스름돈 개수만큼 통에 되돌림 */
+  function floatRestore(rawChange) {
+    var arr = normChangeArr(rawChange);
+    CHIP_TYPES.forEach(function (c, i) {
+      if (arr[i] > 0) S.float[c.key] = Math.min(999, floatCount(c.key) + arr[i]);
+    });
+    saveFloat();
+    return S.float;
+  }
+
   /* ─────────── PIN (기록 비밀번호, localStorage 저장) ─────────── */
   function validPin(v) { return typeof v === 'string' && /^\d{4}$/.test(v); }
   function loadLocalPins() {
@@ -2448,6 +2647,7 @@ h1, h2, h3, p { margin: 0; }
           '<span class="cchip-name">' + c.name + '</span>' +
           '<button type="button" class="cchip-minus" data-cminus="' + i + '" aria-label="' + c.name + ' ' + c.value + '칩 거슬러받기 1개 빼기" disabled>−</button>' +
         '</div>' +
+        '<span class="cstock" data-cstock="' + i + '"></span>' +
       '</div>';
     });
     el.changeGrid.innerHTML = cg;
@@ -2464,6 +2664,7 @@ h1, h2, h3, p { margin: 0; }
     D.cchipBtns = [].slice.call(el.changeGrid.querySelectorAll('.cchip'));
     D.cbadges = [].slice.call(el.changeGrid.querySelectorAll('.cchip-badge'));
     D.cminus = [].slice.call(el.changeGrid.querySelectorAll('.cchip-minus'));
+    D.cstocks = [].slice.call(el.changeGrid.querySelectorAll('.cstock'));
   }
 
   /* ─────────── kiosk wizard (단계 전환) ─────────── */
@@ -2683,6 +2884,13 @@ h1, h2, h3, p { margin: 0; }
       D.cbadges[i].textContent = n;
       D.cminus[i].disabled = n === 0;
       D.cchipBtns[i].setAttribute('aria-label', c.name + ' ' + c.value + '칩 거슬러받기 1개 (지금 ' + n + '개)');
+      /* 참고용: 거스름돈 통에 남은 개수 (0개여도 선택·저장을 막지 않음) */
+      if (D.cstocks && D.cstocks[i]) {
+        var have = floatCount(c.key);
+        D.cstocks[i].textContent = '통 ' + have + '개';
+        D.cstocks[i].classList.toggle('zero', have === 0);
+        D.cstocks[i].classList.toggle('over', n > have);
+      }
     });
     el.btnClearChange.disabled = sum === 0;
     el.changeBox.classList.remove('c-ok', 'c-more', 'c-over');
@@ -2868,6 +3076,7 @@ h1, h2, h3, p { margin: 0; }
     });
     S.records.push(rec);
     saveRecords();
+    floatDeduct(rec.change);   // 거슬러 나간 칩만큼 거스름돈 통에서 자동 차감
     if (S.api) {
       pushedOnce[rec.id] = true;
       queuePost({ action: 'add', record: rec });
@@ -3883,7 +4092,90 @@ h1, h2, h3, p { margin: 0; }
     if (open) refreshPinStates();
   }
 
+  /* ─────────── 거스름돈 통 모달 (부모님 PIN 통과 후 채우기/수정) ─────────── */
+  function buildFloatRows() {
+    var h = '';
+    CHIP_TYPES.forEach(function (c) {
+      h += '<div class="float-row">' +
+        '<span class="mini-chip chip--' + c.key + '" aria-hidden="true"></span>' +
+        '<span class="float-row-name">' + c.name + '<small>' + c.value + '칩</small></span>' +
+        '<input type="number" class="float-num" data-fnum="' + c.key + '" inputmode="numeric" min="0" max="999" step="1" aria-label="' + c.name + ' ' + c.value + '칩 개수">' +
+        '<div class="float-row-btns">' +
+          '<button type="button" class="fstep minus" data-fstep="-1" data-fkey="' + c.key + '" aria-label="' + c.name + ' ' + c.value + '칩 1개 빼기">−1</button>' +
+          '<button type="button" class="fstep" data-fstep="1" data-fkey="' + c.key + '" aria-label="' + c.name + ' ' + c.value + '칩 1개 넣기">+1</button>' +
+          '<button type="button" class="fstep" data-fstep="5" data-fkey="' + c.key + '" aria-label="' + c.name + ' ' + c.value + '칩 5개 넣기">+5</button>' +
+          '<button type="button" class="fstep" data-fstep="10" data-fkey="' + c.key + '" aria-label="' + c.name + ' ' + c.value + '칩 10개 넣기">+10</button>' +
+        '</div>' +
+      '</div>';
+    });
+    el.floatRows.innerHTML = h;
+    D.fnums = {};
+    CHIP_TYPES.forEach(function (c) {
+      D.fnums[c.key] = el.floatRows.querySelector('[data-fnum="' + c.key + '"]');
+    });
+  }
+  function renderFloatModal() {
+    var d = normFloat(FB.draft || S.float);
+    CHIP_TYPES.forEach(function (c) {
+      if (D.fnums && D.fnums[c.key]) D.fnums[c.key].value = String(d[c.key]);
+    });
+    el.floatModalTotal.textContent = fmt(floatTotalChips(d)) + ' 칩';
+  }
+  function openFloatModal() {
+    FB.draft = normFloat(S.float);
+    renderFloatModal();
+    el.floatModal.hidden = false;
+    buzz(6);
+  }
+  function closeFloatModal() {
+    el.floatModal.hidden = true;
+    FB.draft = null;
+  }
+  function floatStep(key, delta) {
+    if (!FB.draft || !Object.prototype.hasOwnProperty.call(FB.draft, key)) return;
+    FB.draft[key] = Math.max(0, Math.min(999, (Number(FB.draft[key]) || 0) + delta));
+    if (D.fnums && D.fnums[key]) D.fnums[key].value = String(FB.draft[key]);
+    el.floatModalTotal.textContent = fmt(floatTotalChips(FB.draft)) + ' 칩';
+    buzz(5);
+  }
+  function floatNumInput(key, raw) {
+    if (!FB.draft || !Object.prototype.hasOwnProperty.call(FB.draft, key)) return;
+    var n = Math.floor(Number(raw));
+    if (!isFinite(n) || n < 0) n = 0;
+    if (n > 999) n = 999;
+    FB.draft[key] = n;
+    el.floatModalTotal.textContent = fmt(floatTotalChips(FB.draft)) + ' 칩';
+  }
+  function saveFloatModal() {
+    if (!FB.draft) return;
+    S.float = normFloat(FB.draft);
+    saveFloat();
+    closeFloatModal();
+    renderLedger();
+    showToast('거스름돈 통 저장됐어요');
+    buzz(20);
+  }
+
   /* ─────────── ledger render ─────────── */
+  function renderFloatCard() {
+    if (!el.floatChips) return;
+    var f = S.float;
+    var html = '';
+    CHIP_TYPES.forEach(function (c) {
+      var n = floatCount(c.key);
+      html += '<div class="fchip-cell' + (n === 0 ? ' zero' : '') + '">' +
+        '<span class="fchip chip--' + c.key + '" aria-hidden="true">' + c.value + '</span>' +
+        '<span class="fchip-cnt">' + n + '<small>개</small></span>' +
+        '<span class="fchip-name">' + c.name + '</span>' +
+      '</div>';
+    });
+    el.floatChips.innerHTML = html;
+    el.floatTotal.innerHTML = '총 ' + fmt(floatTotalChips(f)) + '칩 <small>· ' + floatTotalCount(f) + '개</small>';
+    var st = floatStatus(f);
+    el.floatBadge.hidden = st === 'ok';
+    el.floatBadge.className = 'float-badge' + (st === 'empty' ? ' empty' : '');
+    el.floatBadge.textContent = st === 'empty' ? '⚠️ 소진' : '⚠️ 채우기 필요';
+  }
   function recordsOf(dateStr) {
     return S.records.filter(function (r) { return r.date === dateStr; });
   }
@@ -3898,6 +4190,7 @@ h1, h2, h3, p { margin: 0; }
   }
   function renderLedger() {
     clearPendingDelete();
+    renderFloatCard();
     if (!parseYMD(S.date)) S.date = todayStr();
     var today = todayStr();
     var recs = recordsOf(S.date).slice().sort(function (a, b) { return a.ts - b.ts; });
@@ -4064,7 +4357,12 @@ h1, h2, h3, p { margin: 0; }
     try { el.photoBig.removeAttribute('src'); } catch (e) {}
   }
   function doDelete(id) {
+    var rec = null;
+    for (var i = 0; i < S.records.length; i++) {
+      if (S.records[i] && S.records[i].id === id) { rec = S.records[i]; break; }
+    }
     S.records = S.records.filter(function (r) { return r.id !== id; });
+    if (rec) floatRestore(rec.change);   // 지운 기록의 거스름돈만큼 거스름돈 통 복원
     S.deleted[id] = Date.now();
     pruneDeleted();
     saveRecords();
@@ -4244,6 +4542,23 @@ h1, h2, h3, p { margin: 0; }
       openPinModal({ mode: 'set', target: target });
       buzz(6);
     });
+    el.btnFloatEdit.addEventListener('click', function () {
+      openPinModal({ mode: 'master', onOk: openFloatModal });   // 부모님 PIN(0000) 통과 후에만 열림
+      buzz(6);
+    });
+    el.floatModal.addEventListener('click', function (ev) { if (ev.target === el.floatModal) closeFloatModal(); });
+    el.btnFloatCancel.addEventListener('click', closeFloatModal);
+    el.btnFloatSave.addEventListener('click', saveFloatModal);
+    el.floatRows.addEventListener('click', function (ev) {
+      var b = closest(ev.target, '[data-fstep]');
+      if (!b) return;
+      floatStep(b.getAttribute('data-fkey'), Number(b.getAttribute('data-fstep')) || 0);
+    });
+    el.floatRows.addEventListener('input', function (ev) {
+      var inp = closest(ev.target, '[data-fnum]');
+      if (!inp) return;
+      floatNumInput(inp.getAttribute('data-fnum'), inp.value);
+    });
     document.addEventListener('keydown', function (ev) {
       if (!el.pinModal.hidden) {
         if (ev.key === 'Escape') { closePinModal(); return; }
@@ -4252,6 +4567,7 @@ h1, h2, h3, p { margin: 0; }
         return;
       }
       if (ev.key === 'Escape') {
+        if (!el.floatModal.hidden) { closeFloatModal(); return; }
         if (!el.photoModal.hidden) { closePhotoModal(); return; }
         if (!el.scanModal.hidden) { closeScanModal(); return; }
         if (!el.menuModal.hidden) { closeMenuModal(); return; }
@@ -4451,6 +4767,8 @@ h1, h2, h3, p { margin: 0; }
     'btnClearChange', 'btnAutoChange', 'btnRecord',
     'doneTitle', 'doneItems', 'doneChange', 'donePhoto', 'donePhotoImg', 'doneCount', 'btnDoneHome', 'btnDoneLedger',
     'datePrev', 'datePicker', 'dateNext', 'btnToday', 'dateLabel', 'tubTitle', 'tubList', 'tubTotal', 'tubTotalCnt',
+    'floatCard', 'floatChips', 'floatTotal', 'floatBadge', 'btnFloatEdit',
+    'floatModal', 'floatRows', 'floatModalTotal', 'btnFloatCancel', 'btnFloatSave',
     'personList', 'recordsCount', 'recordsList',
     'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
     'confirmModal', 'confirmTitle', 'confirmText', 'btnCancelShort', 'btnOkShort',
@@ -4487,7 +4805,9 @@ h1, h2, h3, p { margin: 0; }
     loadLocalPins();
     loadLocalCctv();
     loadLocalSnacks();
+    loadLocalFloat();
     buildPinUi();
+    buildFloatRows();
     knownToday = todayStr();
     S.date = knownToday;
     S.dateTouched = false;
