@@ -996,7 +996,8 @@ h1, h2, h3, p { margin: 0; }
 
 /* ── 거스름돈 통 (준비금) ── */
 .float-card { grid-column: 1 / -1; padding: 14px 16px; gap: 10px; }
-.float-head { flex-wrap: wrap; gap: 6px 8px; }
+.float-head { flex-wrap: wrap; gap: 6px 10px; }
+.float-head > * { flex-shrink: 0; }
 .float-badge {
   display: inline-flex;
   align-items: center;
@@ -1009,7 +1010,7 @@ h1, h2, h3, p { margin: 0; }
   color: var(--warn);
   white-space: nowrap;
 }
-.float-badge.empty { background: var(--bad-bg); color: var(--bad); }
+.float-badge.is-empty { background: var(--bad-bg); color: var(--bad); }
 .float-total { margin-left: auto; font-size: .84rem; font-weight: 800; color: var(--text); white-space: nowrap; }
 .float-total small { font-size: .72rem; font-weight: 700; color: var(--quiet); margin-left: 4px; }
 .float-edit { height: 36px; padding: 0 13px; }
@@ -1190,24 +1191,24 @@ h1, h2, h3, p { margin: 0; }
 .ping-result.err { color: var(--bad); }
 
 /* ── 거스름돈 통 채우기/수정 모달 ── */
-.float-modal { max-width: 460px; gap: 10px; }
-.float-rows { display: flex; flex-direction: column; gap: 8px; }
+.float-modal { max-width: 460px; gap: 8px; }
+.float-rows { display: flex; flex-direction: column; gap: 6px; }
 .float-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 66px;
   align-items: center;
-  gap: 6px 8px;
+  gap: 4px 8px;
   background: var(--fill);
   border-radius: 14px;
-  padding: 8px 10px;
+  padding: 6px 10px;
 }
 .float-row-name { display: flex; flex-direction: column; font-size: .95rem; font-weight: 800; line-height: 1.15; white-space: nowrap; }
 .float-row-name small { font-size: .7rem; font-weight: 700; color: var(--quiet); }
 .modal input.float-num {
-  height: 42px;
+  height: 38px;
   padding: 0 4px;
   text-align: center;
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 800;
   background: var(--card);
   border: 1.5px solid var(--line);
@@ -1219,16 +1220,16 @@ h1, h2, h3, p { margin: 0; }
   background: var(--card);
   color: var(--text);
   border-radius: 10px;
-  height: 38px;
+  height: 34px;
   padding: 0;
-  font-size: .92rem;
+  font-size: .88rem;
   font-weight: 800;
   transition: transform .08s;
 }
 .fstep.minus { color: var(--bad); }
 .fstep:active { transform: scale(.95); }
 .float-modal-total { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; font-size: .84rem; font-weight: 700; color: var(--quiet); }
-.float-modal-total b { font-size: 1.3rem; font-weight: 800; color: var(--text); }
+.float-modal-total b { font-size: 1.2rem; font-weight: 800; color: var(--text); }
 
 /* ── PIN keypad modal ── */
 #pinModal { z-index: 60; }
@@ -4173,7 +4174,7 @@ h1, h2, h3, p { margin: 0; }
     el.floatTotal.innerHTML = '총 ' + fmt(floatTotalChips(f)) + '칩 <small>· ' + floatTotalCount(f) + '개</small>';
     var st = floatStatus(f);
     el.floatBadge.hidden = st === 'ok';
-    el.floatBadge.className = 'float-badge' + (st === 'empty' ? ' empty' : '');
+    el.floatBadge.className = 'float-badge' + (st === 'empty' ? ' is-empty' : '');
     el.floatBadge.textContent = st === 'empty' ? '⚠️ 소진' : '⚠️ 채우기 필요';
   }
   function recordsOf(dateStr) {
