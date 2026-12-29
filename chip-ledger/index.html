@@ -566,6 +566,30 @@ h1, h2, h3, p { margin: 0; }
 .snack-chip .x { color: var(--bad); font-size: 1.05rem; font-weight: 800; line-height: 1; }
 .snack-chip:active { transform: scale(.95); }
 
+/* 바코드 없는 간식(1~3자리 번호) 간편 메뉴 */
+.short-menu, .short-menu > *, .short-grid, .short-grid > *, .short-btn { min-width: 0; max-width: 100%; }
+.short-menu { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1.5px dashed var(--line); }
+.short-menu-label { font-size: .78rem; font-weight: 800; color: var(--quiet); padding-left: 2px; }
+.short-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.short-btn {
+  appearance: none;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  border-radius: 12px;
+  padding: 6px 8px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  transition: transform .08s, background .1s;
+}
+.short-btn:active { transform: scale(.96); background: var(--fill-2); }
+.short-num { display: inline-block; font-size: .7rem; font-weight: 800; line-height: 1.4; color: var(--on-key); background: var(--key); border-radius: 999px; padding: 1px 7px; }
+.short-name { font-size: .95rem; font-weight: 800; line-height: 1.22; word-break: break-word; overflow-wrap: anywhere; }
+.short-price { font-size: .8rem; font-weight: 800; color: var(--ok); }
+
 .need-strip {
   flex: 1;
   display: flex;
@@ -1637,6 +1661,10 @@ h1, h2, h3, p { margin: 0; }
           </div>
           <div class="snack-msg" id="snackMsg" hidden></div>
           <div class="snack-list" id="snackList"></div>
+          <div class="short-menu" id="shortMenu" hidden>
+            <div class="short-menu-label">🏷️ 바코드 없는 간식</div>
+            <div class="short-grid" id="shortMenuGrid"></div>
+          </div>
         </div>
       </div>
       <div class="stage-foot">
@@ -1877,7 +1905,7 @@ h1, h2, h3, p { margin: 0; }
       <div class="menu-form-title" id="menuFormTitle">간식 직접 등록</div>
       <input type="text" id="mfName" placeholder="간식 이름 (예: 포카칩)" aria-label="간식 이름" autocomplete="off" maxlength="24">
       <div class="mf-row">
-        <input type="text" id="mfBarcode" inputmode="numeric" placeholder="바코드 (선택)" aria-label="바코드 (선택)" autocomplete="off">
+        <input type="text" id="mfBarcode" inputmode="numeric" placeholder="바코드 또는 1~3자리 번호" aria-label="바코드 또는 1~3자리 번호 (선택)" autocomplete="off">
         <input type="number" id="mfPrice" inputmode="numeric" min="0" step="100" placeholder="편의점 정가 (원)" aria-label="편의점 정가 (원)" autocomplete="off">
       </div>
       <div class="reg-calc">
@@ -2604,6 +2632,7 @@ h1, h2, h3, p { margin: 0; }
     renderWzSteps();
   }
   function renderSnacks() {
+    renderShortMenu();
     if (!draft.snacks.length) {
       el.snackList.innerHTML = '<span class="snack-empty">담은 간식이 없어요</span>';
       return;
@@ -2952,6 +2981,10 @@ h1, h2, h3, p { margin: 0; }
   function normBarcode(v) {
     return String(v == null ? '' : v).replace(/\s+/g, '').slice(0, 40);
   }
+  /* 1~3자리 숫자 = 바코드 없는 간식의 간편 번호 */
+  function isShortCode(code) {
+    return /^\d{1,3}$/.test(String(code || '').trim());
+  }
   function normMenuEntry(raw) {
     var r = raw || {};
     var name = cleanSnackName(r.name);
@@ -3007,6 +3040,29 @@ h1, h2, h3, p { margin: 0; }
       return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
     });
     return out;
+  }
+  /* 1~3자리 번호로 등록된 간식만 숫자 오름차순으로 (없으면 빈 배열) */
+  function shortSnackEntries() {
+    return snackEntries().filter(function (s) { return isShortCode(s.barcode); })
+      .sort(function (a, b) { return Number(a.barcode) - Number(b.barcode); });
+  }
+  function renderShortMenu() {
+    if (!el.shortMenu || !el.shortMenuGrid) return;
+    var list = shortSnackEntries();
+    if (!list.length) {
+      el.shortMenu.hidden = true;
+      el.shortMenuGrid.innerHTML = '';
+      return;
+    }
+    el.shortMenu.hidden = false;
+    el.shortMenuGrid.innerHTML = list.map(function (s) {
+      var aria = '#' + s.barcode + ' ' + s.name + ' ' + fmt(s.chips) + '칩 담기';
+      return '<button type="button" class="short-btn" data-short="' + esc(s.key) + '" aria-label="' + esc(aria) + '">' +
+        '<span class="short-num">#' + esc(s.barcode) + '</span>' +
+        '<span class="short-name">' + esc(s.name) + '</span>' +
+        '<span class="short-price">' + fmt(s.chips) + '칩</span>' +
+      '</button>';
+    }).join('');
   }
   function findSnackByBarcode(code) {
     var c = normBarcode(code);
@@ -3284,6 +3340,40 @@ h1, h2, h3, p { margin: 0; }
       '</div>';
     el.scanHit.hidden = false;
   }
+  /* 바코드 없는 간식 간편 메뉴 버튼 → 스캔 확인 카드와 같은 상품명·칩 가격 확인 후 담기 */
+  function openQuickSnack(key) {
+    var s = (S.snacks && key) ? S.snacks[key] : null;
+    if (!s || !isShortCode(s.barcode)) return;
+    if (draft.snacks.length >= MAX_SNACKS) {
+      showToast('간식은 한 번에 ' + MAX_SNACKS + '개까지 담을 수 있어요');
+      return;
+    }
+    stopScanner();
+    SC.busy = false;
+    SC.detector = null;
+    SC.code = '';
+    SC.regAuthed = false;
+    SC.hit = { barcode: s.barcode, name: s.name, retailPrice: s.retailPrice, chips: s.chips };
+    el.scanView.hidden = true;
+    el.scanManual.hidden = true;
+    el.scanLock.hidden = true;
+    el.scanStatus.hidden = true;
+    el.scanStatus.className = 'scan-status';
+    el.scanStatus.textContent = '';
+    scanMsg('');
+    regMsg('');
+    setScanView('scan');
+    el.scanTitle.textContent = '🏷️ 바코드 없는 간식';
+    el.scanHit.innerHTML =
+      '<div class="hit-name"><span class="hit-ico" aria-hidden="true">🍪</span>' + esc(s.name) + '</div>' +
+      '<div class="hit-price"><b class="hit-chips">' + fmt(s.chips) + ' 칩</b></div>' +
+      '<div class="hit-acts">' +
+        '<button type="button" class="btn" data-hit="skip">안 담기</button>' +
+        '<button type="button" class="btn primary" data-hit="add">담기</button>' +
+      '</div>';
+    el.scanHit.hidden = false;
+    el.scanModal.hidden = false;
+  }
   function onHitAction(act) {
     var h = SC.hit;
     if (act === 'skip') { closeScanModal(); return; }
@@ -3420,7 +3510,7 @@ h1, h2, h3, p { margin: 0; }
         '<div class="menu-info">' +
           '<b class="menu-name">' + esc(s.name) + '</b>' +
           '<span class="menu-meta">' + (s.retailPrice > 0 ? '정가 ' + fmt(s.retailPrice) + '원 → ' : '') + '<b>' + fmt(s.chips) + '칩</b></span>' +
-          (s.barcode ? '<span class="menu-code">' + esc(s.barcode) + '</span>' : '<span class="menu-code">바코드 없음</span>') +
+          (s.barcode ? '<span class="menu-code">' + (isShortCode(s.barcode) ? '#' + esc(s.barcode) + ' (간편 메뉴)' : esc(s.barcode)) + '</span>' : '<span class="menu-code">바코드 없음</span>') +
         '</div>' +
         '<div class="menu-acts">' +
           '<button type="button" class="m-btn add" data-madd="' + esc(s.key) + '">담기</button>' +
@@ -3519,6 +3609,7 @@ h1, h2, h3, p { margin: 0; }
     el.menuForm.hidden = true;
     MF.mode = ''; MF.key = '';
     renderMenuList();
+    renderKiosk();
     showToast('메뉴판에 저장했어요');
   }
   function addFromMenu(key) {
@@ -3539,6 +3630,7 @@ h1, h2, h3, p { margin: 0; }
       saveSnacks();
       updateMenuCount();
       renderMenuList();
+      renderKiosk();
       showToast('메뉴판에서 지웠어요');
       buzz(8);
       return;
@@ -3561,6 +3653,14 @@ h1, h2, h3, p { margin: 0; }
 
     el.btnScanClose.addEventListener('click', closeScanModal);
     el.scanModal.addEventListener('click', function (ev) { if (ev.target === el.scanModal) closeScanModal(); });
+    if (el.shortMenuGrid) {
+      el.shortMenuGrid.addEventListener('click', function (ev) {
+        var b = closest(ev.target, '.short-btn');
+        if (!b) return;
+        buzz(6);
+        openQuickSnack(b.getAttribute('data-short'));
+      });
+    }
     el.btnScanUnlock.addEventListener('click', requestParentForRegister);
     el.scanHit.addEventListener('click', function (ev) {
       var b = closest(ev.target, '[data-hit]');
@@ -4343,7 +4443,7 @@ h1, h2, h3, p { margin: 0; }
     'tabKiosk', 'tabLedger', 'paneKiosk', 'paneLedger', 'syncChip', 'btnSettings', 'btnFullscreen',
     'cctvBadge', 'btnCctvToggle', 'cctvToggleState',
     'wzSteps', 'stageWho', 'stageWhat', 'stagePay', 'stageChange', 'stageDone',
-    'whoGrid', 'btnBackWhat', 'whatWhoBadge', 'whatWhoName', 'itemsList', 'snackMsg', 'snackList',
+    'whoGrid', 'btnBackWhat', 'whatWhoBadge', 'whatWhoName', 'itemsList', 'snackMsg', 'snackList', 'shortMenu', 'shortMenuGrid',
     'needDetail', 'needTotal', 'btnNextWhat',
     'btnBackPay', 'payWhoDot', 'payWhoName', 'payItems', 'payNeed', 'btnClearChips', 'chipGrid', 'compareBox', 'paidAmt', 'paidCnt',
     'needAmt', 'cmpFill', 'cmpStatus', 'btnPayNext',
