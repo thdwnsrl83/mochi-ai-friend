@@ -1011,7 +1011,8 @@ h1, h2, h3, p { margin: 0; }
   white-space: nowrap;
 }
 .float-badge.is-empty { background: var(--bad-bg); color: var(--bad); }
-.float-total { margin-left: auto; font-size: .84rem; font-weight: 800; color: var(--text); white-space: nowrap; }
+.float-right { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.float-total { font-size: .84rem; font-weight: 800; color: var(--text); white-space: nowrap; }
 .float-total small { font-size: .72rem; font-weight: 700; color: var(--quiet); margin-left: 4px; }
 .float-edit { height: 36px; padding: 0 13px; }
 .float-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
@@ -1868,8 +1869,10 @@ h1, h2, h3, p { margin: 0; }
         <div class="sec-head float-head">
           <h2 class="sec-title">🪙 거스름돈 통</h2>
           <span class="float-badge" id="floatBadge" aria-live="polite" hidden></span>
-          <span class="float-total" id="floatTotal"></span>
-          <button type="button" class="mini-btn accent float-edit" id="btnFloatEdit">채우기/수정</button>
+          <span class="float-right">
+            <span class="float-total" id="floatTotal"></span>
+            <button type="button" class="mini-btn accent float-edit" id="btnFloatEdit">채우기/수정</button>
+          </span>
         </div>
         <div class="float-chips" id="floatChips"></div>
       </section>
