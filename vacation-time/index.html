@@ -829,7 +829,7 @@ function drawShareCard(date) {
   ctx.fillText(ruleTxt, L + 12, 130);
 
   // 테이블 열 중심
-  var cx = [74, 148, 224, 298, 366];
+  var cx = [64, 132, 214, 292, 368];
   var headers = ['이름', '사용', '초과', '정산칩', '실지급'];
   ctx.fillStyle = '#94A3B8';
   ctx.font = '700 11.5px ' + FONT;
@@ -855,12 +855,12 @@ function drawShareCard(date) {
     ctx.fillText(r.name, cx[0], cy + 5);
 
     // 사용
-    if (r.minutes > 0) { ctx.fillStyle = '#0F172A'; ctx.font = '700 14px ' + FONT; ctx.fillText(fmtMin(r.minutes), cx[1], cy + 5); }
+    if (r.minutes > 0) { ctx.fillStyle = '#0F172A'; ctx.font = '700 13.5px ' + FONT; ctx.fillText(fmtMin(r.minutes), cx[1], cy + 5); }
     else { ctx.fillStyle = '#CBD5E1'; ctx.font = '700 13px ' + FONT; ctx.fillText('기록 없음', cx[1], cy + 5); }
 
     // 초과
     if (r.minutes <= 0) { ctx.fillStyle = '#CBD5E1'; ctx.font = '700 13px ' + FONT; ctx.fillText('—', cx[2], cy + 5); }
-    else if (r.overMin > 0) { ctx.fillStyle = '#D97706'; ctx.font = '800 13px ' + FONT; ctx.fillText('초과 ' + r.overMin + '분', cx[2], cy + 5); }
+    else if (r.overMin > 0) { ctx.fillStyle = '#D97706'; ctx.font = '800 12.5px ' + FONT; ctx.fillText('초과 ' + r.overMin + '분', cx[2], cy + 5); }
     else { ctx.fillStyle = '#64748B'; ctx.font = '700 12.5px ' + FONT; ctx.fillText('기본 이내', cx[2], cy + 5); }
 
     // 정산칩(정확)
