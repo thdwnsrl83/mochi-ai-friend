@@ -1185,14 +1185,15 @@ function confirmedRecsOf(kid) {
 }
 function kidUnpaidInfo(kid) {
   var list = confirmedRecsOf(kid);
-  var unpaid = 0, unpaidChips = 0, paidCnt = 0;
+  var unpaid = 0, unpaidChips = 0, paidCnt = 0, settle = 0;
   list.forEach(function (r) {
     if (r.payoutChips > 0) {
+      settle++;
       if (r.paid) paidCnt++;
       else { unpaid++; unpaidChips += r.payoutChips; }
     }
   });
-  return { list: list, unpaid: unpaid, unpaidChips: unpaidChips, paidCnt: paidCnt };
+  return { list: list, unpaid: unpaid, unpaidChips: unpaidChips, paidCnt: paidCnt, settle: settle };
 }
 function renderKid() {
   if (!kidMode) return;
@@ -1210,6 +1211,7 @@ function renderKidHome() {
     totalUnpaid += info.unpaid;
     var sub;
     if (info.unpaid > 0) sub = '미정산 ' + fmtNum(info.unpaidChips) + '칩';
+    else if (info.list.length && info.settle === 0) sub = '낼 칩 없음';
     else if (info.list.length) sub = '정산완료 ✓';
     else sub = '확정된 내역 없음';
     var btn = document.createElement('button');
