@@ -149,7 +149,7 @@ function ensureHeaders_(sh, headers) {
 function cleanupDefaultSheet_(ss) {
   try {
     if (ss.getSheets().length <= 1) return;
-    var def = ss.getSheetByName('Sheet1');
+    var def = ss.getSheetByName('Sheet1') || ss.getSheetByName('시트1');
     if (def && def.getLastRow() === 0) {
       // Records/Snacks/Config 시트가 생긴 뒤에만 지워 안전하다 (비어 있을 때만)
       ss.deleteSheet(def);
