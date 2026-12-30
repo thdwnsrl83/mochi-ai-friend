@@ -1060,7 +1060,7 @@ function bindEvents() {
         clearTimeout(btn._t);
         btn._t = setTimeout(function () {
           if (btn.isConnected) { btn.removeAttribute('data-armed'); btn.textContent = '삭제'; btn.classList.remove('armed'); }
-        }, 2500);
+        }, 6000);
       } else {
         deleteRecord(rec);
       }
