@@ -250,6 +250,43 @@ h1, h2, h3, p { margin: 0; }
 .fs-ico { font-size: 1.05em; line-height: 1; }
 .fs-label { line-height: 1; }
 
+/* ── 기존 태블릿 데이터 → 시트로 한 번에 올리기 배너 ── */
+.migrate-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  border: 1.5px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  font-size: .92rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.migrate-txt { flex: 1 1 170px; min-width: 0; }
+.migrate-txt b { font-weight: 800; }
+.migrate-txt small { display: block; margin-top: 2px; font-size: .76rem; font-weight: 700; color: var(--quiet); }
+.migrate-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--key);
+  color: var(--on-key);
+  font-size: .95rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.migrate-btn:active:not(:disabled) { transform: scale(.96); }
+.migrate-btn:disabled { opacity: .55; }
+.migrate-banner.is-progress { background: var(--low-bg); color: var(--low); border-color: transparent; }
+.migrate-banner.is-done { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+
 /* ── cards ── */
 .card {
   background: var(--card);
@@ -541,6 +578,63 @@ h1, h2, h3, p { margin: 0; }
 .step-btn:disabled { opacity: .3; }
 .step-val { min-width: 66px; text-align: center; font-size: 1.22rem; font-weight: 800; white-space: nowrap; }
 
+/* 핸드폰&태블릿: 칩 직접 입력 → 구매 시간 자동 표시 (500칩 = 30분) */
+.item-row--pt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "ico name entry" "unit unit time";
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+.item-row--pt .item-ico { grid-area: ico; }
+.item-row--pt .item-name { grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.item-row--pt .item-unit { grid-area: unit; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.item-row--pt .pt-entry { grid-area: entry; }
+.pt-entry { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.pt-input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 104px;
+  height: 48px;
+  padding: 0 10px;
+  border-radius: 14px;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1.3rem;
+  font-weight: 800;
+  text-align: right;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+  transition: border-color .12s, box-shadow .12s;
+}
+.pt-input::placeholder { color: var(--faint); font-weight: 700; }
+.pt-input:focus { border-color: var(--key); box-shadow: 0 0 0 3px color-mix(in srgb, var(--key) 16%, transparent); }
+.item-row.on .pt-input { border-color: var(--key); }
+.pt-unit { font-size: .92rem; font-weight: 800; color: var(--quiet); }
+.item-row.on .pt-unit { color: var(--key); }
+.pt-time {
+  grid-area: time;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--fill-2);
+  color: var(--text);
+  font-size: .95rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pt-time::before { content: "⏱"; font-size: .86em; }
+.item-row.on .pt-time { background: var(--key); color: var(--on-key); }
+
 /* 간식 */
 .snack-box { background: var(--fill); border-radius: 18px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .snack-head { display: flex; align-items: center; gap: 8px; }
@@ -604,7 +698,7 @@ h1, h2, h3, p { margin: 0; }
   min-width: 0;
 }
 .need-lab { display: flex; flex-direction: column; font-size: .84rem; font-weight: 700; opacity: .88; min-width: 0; }
-.need-lab small { font-size: .92rem; font-weight: 800; opacity: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.need-lab small { font-size: .92rem; font-weight: 800; opacity: 1; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
 .need-val { font-size: 1.7rem; font-weight: 800; white-space: nowrap; letter-spacing: -0.01em; }
 
 /* 3. 어떤 칩? */
@@ -808,9 +902,6 @@ h1, h2, h3, p { margin: 0; }
 }
 .cchip-minus:active:not(:disabled) { transform: scale(.88); }
 .cchip-minus:disabled { opacity: .28; }
-.cstock { font-size: .68rem; font-weight: 700; color: var(--quiet); line-height: 1.1; white-space: nowrap; }
-.cstock.zero { color: var(--faint); }
-.cstock.over { color: var(--warn); font-weight: 800; }
 @media (prefers-color-scheme: dark) {
   .chip-minus, .cchip-minus { border-color: rgb(255 255 255 / .26); background: rgb(255 255 255 / .07); color: #E8EAEE; }
 }
@@ -993,61 +1084,6 @@ h1, h2, h3, p { margin: 0; }
 .tub-total-lab { font-size: .8rem; font-weight: 700; color: var(--quiet); white-space: nowrap; }
 .tub-total-val { margin-left: auto; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
 .tub-total-cnt { font-size: .8rem; font-weight: 700; color: var(--quiet); white-space: nowrap; }
-
-/* ── 거스름돈 통 (준비금) ── */
-.float-card { grid-column: 1 / -1; padding: 14px 16px; gap: 10px; }
-.float-head { flex-wrap: wrap; gap: 6px 10px; }
-.float-head > * { flex-shrink: 0; }
-.float-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-size: .78rem;
-  font-weight: 800;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--warn-bg);
-  color: var(--warn);
-  white-space: nowrap;
-}
-.float-badge.is-empty { background: var(--bad-bg); color: var(--bad); }
-.float-right { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.float-total { font-size: .84rem; font-weight: 800; color: var(--text); white-space: nowrap; }
-.float-total small { font-size: .72rem; font-weight: 700; color: var(--quiet); margin-left: 4px; }
-.float-edit { height: 36px; padding: 0 13px; }
-.float-chips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
-.fchip-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 9px 4px 7px;
-  border-radius: 14px;
-  background: var(--fill);
-}
-.fchip-cell.zero { opacity: .42; }
-.fchip {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 3px dashed var(--edge);
-  background:
-    radial-gradient(circle at 34% 28%, rgb(255 255 255 / .22), rgb(255 255 255 / 0) 46%),
-    var(--face);
-  color: var(--ink);
-  box-shadow: 0 0 0 2px var(--ring);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: .84rem;
-  font-weight: 800;
-  letter-spacing: -.02em;
-}
-.fchip-cnt { font-size: 1.04rem; font-weight: 800; line-height: 1.1; white-space: nowrap; }
-.fchip-cnt small { font-size: .72rem; font-weight: 700; color: var(--quiet); margin-left: 1px; }
-.fchip-name { font-size: .7rem; font-weight: 700; color: var(--quiet); white-space: nowrap; }
-
 .person-list { display: flex; flex-direction: column; gap: 8px; }
 .person-row { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px 9px; border-radius: 14px; background: var(--fill); }
 .person-row.zero { opacity: .5; }
@@ -1074,6 +1110,8 @@ h1, h2, h3, p { margin: 0; }
 .rec-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rec-photo-ico { position: absolute; right: 0; bottom: -1px; font-size: 11px; line-height: 1; }
 .rec-photo:active { transform: scale(.94); }
+.rec-photo.is-loading { background: var(--fill-2); border-style: dashed; }
+.rec-photo-wait { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; font-size: 16px; opacity: .5; }
 .rec-time { font-size: .95rem; font-weight: 800; color: var(--quiet); width: 48px; flex-shrink: 0; }
 .rec-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .rec-line1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -1190,47 +1228,6 @@ h1, h2, h3, p { margin: 0; }
 .ping-result { font-size: 12.5px; font-weight: 600; min-height: 18px; color: var(--quiet); word-break: break-all; }
 .ping-result.ok { color: var(--ok); }
 .ping-result.err { color: var(--bad); }
-
-/* ── 거스름돈 통 채우기/수정 모달 ── */
-.float-modal { max-width: 460px; gap: 8px; }
-.float-rows { display: flex; flex-direction: column; gap: 6px; }
-.float-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 66px;
-  align-items: center;
-  gap: 4px 8px;
-  background: var(--fill);
-  border-radius: 14px;
-  padding: 6px 10px;
-}
-.float-row-name { display: flex; flex-direction: column; font-size: .95rem; font-weight: 800; line-height: 1.15; white-space: nowrap; }
-.float-row-name small { font-size: .7rem; font-weight: 700; color: var(--quiet); }
-.modal input.float-num {
-  height: 38px;
-  padding: 0 4px;
-  text-align: center;
-  font-size: 1.05rem;
-  font-weight: 800;
-  background: var(--card);
-  border: 1.5px solid var(--line);
-}
-.float-row-btns { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.fstep {
-  appearance: none;
-  border: 1.5px solid var(--line);
-  background: var(--card);
-  color: var(--text);
-  border-radius: 10px;
-  height: 34px;
-  padding: 0;
-  font-size: .88rem;
-  font-weight: 800;
-  transition: transform .08s;
-}
-.fstep.minus { color: var(--bad); }
-.fstep:active { transform: scale(.95); }
-.float-modal-total { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; font-size: .84rem; font-weight: 700; color: var(--quiet); }
-.float-modal-total b { font-size: 1.2rem; font-weight: 800; color: var(--text); }
 
 /* ── PIN keypad modal ── */
 #pinModal { z-index: 60; }
@@ -1616,7 +1613,6 @@ h1, h2, h3, p { margin: 0; }
 @media (max-width: 760px) {
   .stage { min-height: calc(100vh - 250px); min-height: calc(100dvh - 250px); }
   .stage-foot { flex-direction: column; gap: 8px; align-items: stretch; }
-  .need-lab small { max-width: 190px; }
 }
 @media (max-width: 860px) {
   .what-grid { grid-template-columns: minmax(0, 1fr); }
@@ -1685,12 +1681,6 @@ h1, h2, h3, p { margin: 0; }
   .cchip-minus { width: 26px; height: 26px; font-size: 1.05rem; }
   .cchip-foot { gap: 3px; }
   .change-msg { font-size: 1.25rem; }
-  .float-card { padding: 12px 12px; }
-  .float-chips { gap: 5px; }
-  .fchip { width: 36px; height: 36px; border-width: 2.5px; font-size: .76rem; }
-  .fchip-cell { padding: 7px 2px 6px; }
-  .fchip-cnt { font-size: .95rem; }
-  .fchip-name { font-size: .66rem; }
   .done-title { font-size: 1.55rem; }
   .date-field { width: 150px; }
   .date-label { width: 100%; margin-left: 0; text-align: right; font-size: .9rem; }
@@ -1701,6 +1691,10 @@ h1, h2, h3, p { margin: 0; }
   .stage { padding: 10px 10px; gap: 9px; }
   .stage-top { gap: 6px; }
   .item-row { gap: 6px; padding: 7px 7px 7px 10px; }
+  .item-row--pt { column-gap: 6px; row-gap: 2px; }
+  .pt-input { width: 88px; height: 46px; padding: 0 8px; border-radius: 12px; font-size: 1.2rem; }
+  .pt-unit { font-size: .86rem; }
+  .pt-time { font-size: .86rem; padding: 2px 8px; }
   .item-ico { width: 24px; font-size: 1.35rem; }
   .item-name { font-size: .98rem; overflow: hidden; text-overflow: ellipsis; }
   .item-unit { font-size: .74rem; overflow: hidden; text-overflow: ellipsis; }
@@ -1734,6 +1728,11 @@ h1, h2, h3, p { margin: 0; }
       <button type="button" class="gear-btn" id="btnSettings" aria-label="동기화 설정">⚙</button>
     </div>
   </header>
+
+  <div class="migrate-banner" id="migrateBanner" role="status" aria-live="polite" hidden>
+    <div class="migrate-txt" id="migrateText"></div>
+    <button type="button" class="migrate-btn" id="migrateBtn">시트로 한 번에 올리기</button>
+  </div>
 
   <main id="paneKiosk" role="tabpanel" aria-labelledby="tabKiosk">
     <nav class="wz-steps" id="wzSteps" aria-label="진행 단계"></nav>
@@ -1865,18 +1864,6 @@ h1, h2, h3, p { margin: 0; }
     </div>
 
     <div class="ledger-top">
-      <section class="card float-card" id="floatCard" aria-label="거스름돈 통">
-        <div class="sec-head float-head">
-          <h2 class="sec-title">🪙 거스름돈 통</h2>
-          <span class="float-badge" id="floatBadge" aria-live="polite" hidden></span>
-          <span class="float-right">
-            <span class="float-total" id="floatTotal"></span>
-            <button type="button" class="mini-btn accent float-edit" id="btnFloatEdit">채우기/수정</button>
-          </span>
-        </div>
-        <div class="float-chips" id="floatChips"></div>
-      </section>
-
       <section class="card" aria-label="칩 통 정산">
         <div class="sec-head"><h2 class="sec-title" id="tubTitle">오늘의 칩 통 정산</h2><span class="sec-meta">저녁 통 대조용</span></div>
         <div class="tub-list" id="tubList"></div>
@@ -1903,7 +1890,7 @@ h1, h2, h3, p { margin: 0; }
 <div class="modal-backdrop" id="settingsModal" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-label="동기화 설정">
     <h3>동기화 설정</h3>
-    <p>기본은 이 태블릿에 자동 저장(로컬 모드)이에요. 구글 시트(Apps Script 웹앱) 주소를 붙여 넣고 [저장]하면 기록이 시트에도 함께 저장돼요. 주소가 없어도 모든 기능이 그대로 동작해요.</p>
+    <p>기본은 이 태블릿에 자동 저장(로컬 모드)이에요. 구글 시트(Apps Script 웹앱) 주소를 붙여 넣고 [저장]하면 장부 기록 · 우리집 간식 메뉴판 · CCTV 인증샷(구글 드라이브)이 시트와 함께 저장되고 다른 기기에서도 똑같이 보여요. 주소가 없어도 모든 기능이 그대로 동작해요.</p>
     <input type="url" id="inpApi" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off" spellcheck="false">
     <div class="ping-result" id="pingResult"></div>
     <div class="modal-actions">
@@ -1913,6 +1900,10 @@ h1, h2, h3, p { margin: 0; }
     <div class="modal-actions">
       <button type="button" class="btn" id="btnShare">공유 링크 복사</button>
       <button type="button" class="btn danger" id="btnClearApi">연결 해제</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn" id="btnMigrateNow">로컬 → 시트 한 번에 올리기</button>
+      <button type="button" class="btn" id="btnBackupJson">JSON 백업 저장</button>
     </div>
     <div class="modal-actions">
       <button type="button" class="btn" id="btnCloseSettings">닫기</button>
@@ -2043,19 +2034,6 @@ h1, h2, h3, p { margin: 0; }
   </div>
 </div>
 
-<div class="modal-backdrop" id="floatModal" hidden>
-  <div class="modal float-modal" role="dialog" aria-modal="true" aria-label="거스름돈 통 채우기/수정">
-    <h3>🪙 거스름돈 통 채우기/수정</h3>
-    <p>지금 통에 들어 있는 칩 개수를 맞춰 주세요. 저장하면 거스름돈으로 나갈 때 자동으로 빠져요.</p>
-    <div class="float-rows" id="floatRows"></div>
-    <div class="float-modal-total">통 합계 <b id="floatModalTotal">0 칩</b></div>
-    <div class="modal-actions">
-      <button type="button" class="btn" id="btnFloatCancel">취소</button>
-      <button type="button" class="btn primary" id="btnFloatSave">저장</button>
-    </div>
-  </div>
-</div>
-
 <div class="modal-backdrop" id="pinModal" hidden>
   <div class="modal pin-modal" role="dialog" aria-modal="true" aria-label="비밀번호 입력">
     <div class="pin-head">
@@ -2106,11 +2084,13 @@ h1, h2, h3, p { margin: 0; }
 
   /* ─────────── consts / state ─────────── */
   var KIDS = ['이산', '이서', '이설', '이수', '이솔'];
+  /* STEP 2 항목: PC 시간 → 핸드폰&태블릿 → TV 시간.
+     slot = 기록의 minutes 배열 자리(과거 기록 호환: 0=PC, 1=핸드폰, 2=태블릿, 3=TV).
+     핸드폰&태블릿은 slot 대신 ptChips(직접 입력한 칩)로 저장하고, 시간은 500칩 = 30분으로 환산한다. */
   var TIME_ITEMS = [
-    { key: 'pc',     short: 'PC',     label: 'PC 시간',     icon: '🖥️' },
-    { key: 'phone',  short: '핸드폰', label: '핸드폰 시간', icon: '📱' },
-    { key: 'tablet', short: '태블릿', label: '태블릿 시간', icon: '📲' },
-    { key: 'tv',     short: 'TV',     label: 'TV 시간',     icon: '📺' }
+    { key: 'pc', slot: 0,  short: 'PC',     label: 'PC 시간',     icon: '🖥️', unit: '30분 = 500칩' },
+    { key: 'pt', slot: -1, short: '핸드폰&태블릿', label: '핸드폰&태블릿', icon: '📱', unit: '칩 직접 입력 · 500칩 = 30분', chips: true },
+    { key: 'tv', slot: 3,  short: 'TV',     label: 'TV 시간',     icon: '📺', unit: '30분 = 500칩' }
   ];
   var CHIP_TYPES = [
     { key: 'black', name: '검정', value: 100 },
@@ -2122,6 +2102,7 @@ h1, h2, h3, p { margin: 0; }
   var STEP_MIN = 30;
   var STEP_CHIPS = 500;
   var MAX_STEPS = 16;          // 시간 항목 하나당 최대 8시간
+  var PT_MAX = 99999;          // 핸드폰&태블릿 직접 입력 칩 상한 (5자리)
   var SNACK_MIN = 100;
   var SNACK_MAX = 3000;
   var SNACK_STEP = 100;
@@ -2133,9 +2114,9 @@ h1, h2, h3, p { margin: 0; }
   var LS_API = 'chip_sync_url';
   var LS_PINS = 'chip_ledger_pins_v1';
   var LS_SNACKS = 'chip_ledger_snacks_v1';
+  var LS_SNACK_SYNC = 'chip_ledger_snack_sync_v1';   // 메뉴판 시트 동기화 상태(dirty·deleted·synced)
+  var LS_MIGRATED = 'chip_ledger_migrated_v1';       // 이 기기의 기존 데이터를 시트로 한 번 옮겼는지 ('1')
   var LS_CCTV = 'chip_ledger_cctv_v1';
-  var LS_FLOAT = 'chip_ledger_float_v1';
-  var FLOAT_LOW = 3;           // 검정 100칩이 이 개수 이하면 '채우기 필요'
   var MAX_PHOTOS = 60;
   var PHOTO_MAX_LEN = 200000;
   var SELFIE_TIMEOUT = 3000;
@@ -2145,15 +2126,22 @@ h1, h2, h3, p { margin: 0; }
   var DEFAULT_MASTER = '0000';
   var PARENT_NAME = '부모님';
   var PULL_EVERY = 20000;
+  var SN = { dirty: {}, deleted: {}, synced: {} };   // 우리집 간식 메뉴판 시트 동기화 상태
+  var photoMem = {};      // 원격 CCTV photoId → dataURL (메모리 캐시만; localStorage는 채우지 않음)
+  var photoBusy = {};     // 원격 사진 요청 중인 photoId
+  var snackPushed = {};   // saveSnack 요청 중/완료한 code
+  var delSnackPushed = {};   // deleteSnack 요청 중인 code
+  var pushedPhoto = {};   // 사진 재업로드 시도한 record id
+  var MIG = { running: false, done: 0, total: 0, failed: 0 };   // 로컬 → 시트 한 번에 올리기 진행 상태
 
   var S = {
     records: [],
     deleted: {},
     api: '',
+    migrated: false,
     pins: {},
     snacks: {},
     cctv: true,
-    float: defaultFloat(),
     master: DEFAULT_MASTER,
     date: '',
     dateTouched: false,
@@ -2161,7 +2149,7 @@ h1, h2, h3, p { margin: 0; }
     syncState: 'local',   // local | syncing | ok | err
     lastSyncAt: 0
   };
-  var draft = { who: '', minutes: [0, 0, 0, 0], snacks: [], chips: [0, 0, 0, 0, 0], change: [0, 0, 0, 0, 0] };
+  var draft = { who: '', minutes: [0, 0, 0, 0], ptChips: 0, snacks: [], chips: [0, 0, 0, 0, 0], change: [0, 0, 0, 0, 0] };
 
   var el = {};
   var D = {};             // kiosk 안에서 동적으로 만든 버튼·표시 참조
@@ -2177,7 +2165,6 @@ h1, h2, h3, p { margin: 0; }
   var MF = { mode: '', key: '' };
   var menuUnlocked = false;
   var pendingMenuDel = { key: '', btn: null, timer: 0 };
-  var FB = { draft: null };
 
   /* ─────────── tiny helpers ─────────── */
   function $(id) { return document.getElementById(id); }
@@ -2225,16 +2212,32 @@ h1, h2, h3, p { margin: 0; }
     try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {}
   }
 
-  function calcNeeded(minutes, snacks) {
+  function calcNeeded(minutes, snacks, ptChips) {
     var steps = 0;
     for (var i = 0; i < 4; i++) steps += Math.round((Number(minutes && minutes[i]) || 0) / STEP_MIN);
+    var p = Math.max(0, Math.round(Number(ptChips) || 0));   // 핸드폰&태블릿: 직접 입력한 칩 그대로
     var s = 0;
     var sn = snacks || [];
     for (var j = 0; j < sn.length; j++) {
       var sj = sn[j];
       s += (sj && typeof sj === 'object') ? (Number(sj.chips) || 0) : (Number(sj) || 0);
     }
-    return steps * STEP_CHIPS + s;
+    return steps * STEP_CHIPS + p + s;
+  }
+  /* 핸드폰&태블릿: 칩 → 시간 (500칩 = 30분, 방학 사용시간 정산기와 같은 비율) */
+  function chipsToMinutes(chips) {
+    var c = Math.max(0, Math.round(Number(chips) || 0));
+    return Math.round(c * STEP_MIN / STEP_CHIPS);
+  }
+  function fmtDuration(mins) {
+    var m = Math.max(0, Math.round(Number(mins) || 0));
+    var h = Math.floor(m / 60), r = m % 60;
+    if (h <= 0) return r + '분';
+    return r === 0 ? h + '시간' : h + '시간 ' + r + '분';
+  }
+  function ptSummaryText(chips) {
+    var c = Math.max(0, Math.round(Number(chips) || 0));
+    return '핸드폰&태블릿 (' + fmtDuration(chipsToMinutes(c)) + ' · ' + fmt(c) + '칩)';
   }
   function calcPaid(chips) {
     var t = 0;
@@ -2275,10 +2278,16 @@ h1, h2, h3, p { margin: 0; }
   function itemsSummary(r) {
     var parts = [];
     var ms = (r && r.minutes) || [];
-    for (var i = 0; i < TIME_ITEMS.length; i++) {
-      var m = Number(ms[i]) || 0;
-      if (m > 0) parts.push(TIME_ITEMS[i].short + ' ' + m + '분');
-    }
+    var pc = Number(ms[0]) || 0;          // 0 = PC
+    var ph = Number(ms[1]) || 0;          // 1 = 핸드폰 (과거 기록 전용)
+    var tb = Number(ms[2]) || 0;          // 2 = 태블릿 (과거 기록 전용)
+    var tv = Number(ms[3]) || 0;          // 3 = TV
+    var pt = Math.max(0, Math.round(Number(r && r.ptChips) || 0));
+    if (pc > 0) parts.push('PC ' + pc + '분');
+    if (pt > 0) parts.push(ptSummaryText(pt));
+    if (ph > 0) parts.push('핸드폰 ' + ph + '분');
+    if (tb > 0) parts.push('태블릿 ' + tb + '분');
+    if (tv > 0) parts.push('TV ' + tv + '분');
     var snacks = (r && r.snacks) || [];
     for (var j = 0; j < snacks.length; j++) {
       var sj = snacks[j];
@@ -2317,6 +2326,7 @@ h1, h2, h3, p { margin: 0; }
       }
       if (v >= SNACK_MIN && v <= SNACK_MAX) snacks.push(sl ? { label: sl, chips: v } : v);
     }
+    var ptChips = Math.max(0, Math.min(PT_MAX, Math.round(Number(r.ptChips) || 0)));
     var chips = [0, 0, 0, 0, 0];
     var srcC = Array.isArray(r.chips) ? r.chips : [];
     for (var k = 0; k < 5; k++) chips[k] = Math.max(0, Math.min(99, Math.floor(Number(srcC[k]) || 0)));
@@ -2332,13 +2342,16 @@ h1, h2, h3, p { margin: 0; }
       ts: ts,
       who: who,
       minutes: minutes,
+      ptChips: ptChips,
       snacks: snacks,
       chips: chips,
       change: changeMap,
       changeTaken: changeTaken,
-      needed: calcNeeded(minutes, snacks),
+      needed: calcNeeded(minutes, snacks, ptChips),
       paid: calcPaid(chips),
       photo: normPhoto(r.photo),
+      photoId: String(r.photoId == null ? '' : r.photoId).slice(0, 200),
+      photoUrl: String(r.photoUrl == null ? '' : r.photoUrl).slice(0, 400),
       updatedAt: typeof r.updatedAt === 'string' ? r.updatedAt : new Date(ts).toISOString()
     };
   }
@@ -2366,6 +2379,7 @@ h1, h2, h3, p { margin: 0; }
         S.api = localStorage.getItem(LS_API) || '';
       }
     } catch (e4) { S.api = ''; }
+    try { S.migrated = localStorage.getItem(LS_MIGRATED) === '1'; } catch (e5) { S.migrated = false; }
   }
   function saveRecords() { pruneRecordPhotos(); try { localStorage.setItem(LS_RECORDS, JSON.stringify(S.records)); } catch (e) {} }
   function pruneRecordPhotos() {
@@ -2391,76 +2405,6 @@ h1, h2, h3, p { margin: 0; }
     Object.keys(S.deleted).forEach(function (k) {
       if (!(Number(S.deleted[k]) >= cutoff)) delete S.deleted[k];
     });
-  }
-
-  /* ─────────── 거스름돈 통 (준비금, localStorage.chip_ledger_float_v1) ─────────── */
-  function defaultFloat() {
-    return { black: 10, white: 0, blue: 0, red: 0, green: 0 };   // 최초 1회: 검정 100칩 10개 = 1,000칩
-  }
-  function normFloat(raw) {
-    var o = {};
-    var r = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
-    CHIP_TYPES.forEach(function (c) {
-      var n = Math.floor(Number(r[c.key]) || 0);
-      if (!isFinite(n) || n < 0) n = 0;
-      if (n > 999) n = 999;
-      o[c.key] = n;
-    });
-    return o;
-  }
-  function loadLocalFloat() {
-    var raw = null;
-    try { raw = JSON.parse(localStorage.getItem(LS_FLOAT) || 'null'); } catch (e) { raw = null; }
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      S.float = normFloat(raw);
-    } else {
-      S.float = defaultFloat();
-      saveFloat();
-    }
-  }
-  function saveFloat() {
-    try { localStorage.setItem(LS_FLOAT, JSON.stringify(normFloat(S.float))); return true; } catch (e) { return false; }
-  }
-  function floatCount(key) {
-    var n = Math.floor(Number(S.float && S.float[key]) || 0);
-    return n > 0 ? n : 0;
-  }
-  function floatTotalCount(f) {
-    var src = f || S.float;
-    var sum = 0;
-    CHIP_TYPES.forEach(function (c) { sum += Math.max(0, Math.floor(Number(src && src[c.key]) || 0)); });
-    return sum;
-  }
-  function floatTotalChips(f) {
-    var src = f || S.float;
-    var sum = 0;
-    CHIP_TYPES.forEach(function (c) { sum += Math.max(0, Math.floor(Number(src && src[c.key]) || 0)) * c.value; });
-    return sum;
-  }
-  function floatStatus(f) {
-    var src = f || S.float;
-    var black = Math.max(0, Math.floor(Number(src && src.black) || 0));
-    if (black <= 0) return 'empty';
-    if (black <= FLOAT_LOW) return 'low';
-    return 'ok';
-  }
-  /* 거슬러 나간 칩만큼 통에서 차감 — 통보다 많이 꺼내 갔어도 0 아래로는 안 내려감 */
-  function floatDeduct(rawChange) {
-    var arr = normChangeArr(rawChange);
-    CHIP_TYPES.forEach(function (c, i) {
-      if (arr[i] > 0) S.float[c.key] = Math.max(0, floatCount(c.key) - arr[i]);
-    });
-    saveFloat();
-    return S.float;
-  }
-  /* 기록 삭제 시 그 기록의 거스름돈 개수만큼 통에 되돌림 */
-  function floatRestore(rawChange) {
-    var arr = normChangeArr(rawChange);
-    CHIP_TYPES.forEach(function (c, i) {
-      if (arr[i] > 0) S.float[c.key] = Math.min(999, floatCount(c.key) + arr[i]);
-    });
-    saveFloat();
-    return S.float;
   }
 
   /* ─────────── PIN (기록 비밀번호, localStorage 저장) ─────────── */
@@ -2506,9 +2450,9 @@ h1, h2, h3, p { margin: 0; }
     if (!c) return;
     c.classList.remove('ok', 'err');
     var lab = '로컬 모드';
-    if (S.syncState === 'ok') { lab = '연결됨'; c.classList.add('ok'); }
+    if (S.syncState === 'ok') { lab = '시트 연동됨'; c.classList.add('ok'); }
     else if (S.syncState === 'err') { lab = '연결 실패'; c.classList.add('err'); }
-    else if (S.syncState === 'syncing') { lab = S.lastSyncAt ? '동기화 중' : '연결 중…'; }
+    else if (S.syncState === 'syncing') { lab = '동기화 중…'; }
     c.textContent = lab;
   }
   function renderCctvUi() {
@@ -2526,11 +2470,12 @@ h1, h2, h3, p { margin: 0; }
       .then(function (j) { if (!j || !j.ok) throw new Error((j && j.error) || '응답 이상'); return j; });
   }
   function queuePost(payload) {
-    if (!S.api) return;
+    if (!S.api) return Promise.resolve(null);
     var url = S.api;
     var body = JSON.stringify(payload);
     pushChain = pushChain.then(function () {
       if (S.api !== url) return null;
+      setSyncState('syncing');
       return fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // CORS preflight 회피
@@ -2544,10 +2489,13 @@ h1, h2, h3, p { margin: 0; }
         if (j && j.ok === false) throw new Error(j.error || 'POST 실패');
         S.lastSyncAt = Date.now();
         setSyncState('ok');
-      }).catch(function () {
+        return j || { ok: true };
+      }).catch(function (err) {
         setSyncState('err');
+        return { ok: false, error: String((err && err.message) || err) };
       });
     });
+    return pushChain;
   }
   // 서버 기록(records[])을 합치고, 로컬에만 있는 기록은 한 번씩 올려요.
   function mergeRemote(list) {
@@ -2559,7 +2507,21 @@ h1, h2, h3, p { margin: 0; }
       var r = normRecord(raw);
       if (!isValidRecord(r)) return;
       remoteIds[r.id] = true;
-      if (S.deleted[r.id] || have[r.id]) return;
+      if (S.deleted[r.id]) return;
+      if (have[r.id]) {
+        // 이미 아는 기록: 다른 기기에서 사진이 붙었으면 photoId만 받아 둔다
+        if (r.photoId) {
+          for (var i = 0; i < S.records.length; i++) {
+            if (S.records[i].id === r.id && !S.records[i].photoId) {
+              S.records[i].photoId = r.photoId;
+              S.records[i].photoUrl = r.photoUrl;
+              saveRecords();
+              break;
+            }
+          }
+        }
+        return;
+      }
       have[r.id] = true;
       added.push(r);
     });
@@ -2568,9 +2530,15 @@ h1, h2, h3, p { margin: 0; }
       saveRecords();
     }
     S.records.forEach(function (r) {
-      if (!remoteIds[r.id] && !S.deleted[r.id] && !pushedOnce[r.id]) {
+      if (!remoteIds[r.id] && !S.deleted[r.id] && !pushedOnce[r.id] && S.migrated) {
         pushedOnce[r.id] = true;
-        queuePost({ action: 'add', record: forSync(r) });
+        queuePost({ action: 'add', record: forSync(r) }).then(function (j) {
+          if (!j || !j.ok) { pushedOnce[r.id] = false; return; }
+          if (r.photo && !r.photoId) uploadPhotoFor(r);   // 오프라인에서 찍어 둔 사진도 뒤늦게 올림
+        });
+      } else if (remoteIds[r.id] && r.photo && !r.photoId && S.api && !pushedPhoto[r.id]) {
+        pushedPhoto[r.id] = true;   // 시트에 기록은 있는데 사진만 안 올라간 경우 다시 시도
+        uploadPhotoFor(r).then(function (ok) { if (!ok) pushedPhoto[r.id] = false; });
       }
     });
     return added.length > 0;
@@ -2581,8 +2549,292 @@ h1, h2, h3, p { margin: 0; }
     Object.keys(r).forEach(function (k) { if (k !== 'photo') c[k] = r[k]; });
     return c;
   }
+  /* ─────────── CCTV 인증샷: 드라이브 업로드(uploadPhoto) · 원격 사진 읽기(action=photo) ─────────── */
+  function recPhotoSrc(r) {
+    if (!r) return '';
+    if (r.photo) return r.photo;
+    return (r.photoId && photoMem[r.photoId]) ? photoMem[r.photoId] : '';
+  }
+  function uploadPhotoFor(rec) {
+    if (!S.api || !rec || !rec.id || !rec.photo || rec.photoId) return Promise.resolve(false);
+    var rid = rec.id, data = rec.photo;
+    return queuePost({ action: 'uploadPhoto', id: rid, data: data }).then(function (j) {
+      if (!j || !j.ok) return false;
+      for (var i = 0; i < S.records.length; i++) {
+        if (S.records[i] && S.records[i].id === rid) {
+          S.records[i].photoId = String(j.photoId || '');
+          S.records[i].photoUrl = String(j.photoUrl || '');
+          saveRecords();
+          break;
+        }
+      }
+      return true;
+    });
+  }
+  function requestRemotePhoto(rec) {
+    if (!S.api || !rec || !rec.photoId || !rec.id) return;
+    if (rec.photo || photoMem[rec.photoId] || photoBusy[rec.photoId]) return;
+    var pid = rec.photoId, rid = rec.id, url = S.api;
+    var sep = url.indexOf('?') >= 0 ? '&' : '?';
+    photoBusy[pid] = true;
+    fetch(url + sep + 'action=photo&id=' + encodeURIComponent(pid) + '&t=' + Date.now(), { method: 'GET', redirect: 'follow', cache: 'no-store' })
+      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+      .then(function (j) {
+        photoBusy[pid] = false;
+        if (!j || !j.ok || typeof j.dataUrl !== 'string' || j.dataUrl.indexOf('data:image/') !== 0) return;
+        photoMem[pid] = j.dataUrl;
+        var btn = el.recordsList ? el.recordsList.querySelector('.rec-photo[data-photo="' + rid + '"]') : null;
+        if (btn) {
+          btn.classList.remove('is-loading');
+          btn.innerHTML = '<img src="' + j.dataUrl + '" alt=""><span class="rec-photo-ico" aria-hidden="true">📸</span>';
+        }
+        if (!el.photoModal.hidden && el.photoBig.getAttribute('data-rid') === rid) {
+          el.photoBig.src = j.dataUrl;
+          el.photoBig.alt = 'CCTV 인증샷';
+        }
+      })
+      .catch(function () { photoBusy[pid] = false; });
+  }
+  /* ─────────── 우리집 간식 메뉴판 시트 동기화 (Snacks 탭: code·name·origPrice·chipPrice·updatedAt) ─────────── */
+  function saveSnackSync() {
+    try { localStorage.setItem(LS_SNACK_SYNC, JSON.stringify(SN)); } catch (e) {}
+  }
+  function pruneSnackDeleted() {
+    var cutoff = Date.now() - 60 * 24 * 3600 * 1000;
+    Object.keys(SN.deleted || {}).forEach(function (k) { if (!(Number(SN.deleted[k]) >= cutoff)) delete SN.deleted[k]; });
+  }
+  function snackCodeOf(key, s) {
+    var bc = (s && s.barcode) ? String(s.barcode) : '';
+    return bc || String(key || '');
+  }
+  function snackForSheet(code, s) {
+    return { code: code, name: s.name, origPrice: Number(s.retailPrice) || 0, chipPrice: Number(s.chips) || 0, updatedAt: s.updatedAt || new Date().toISOString() };
+  }
+  function pushSnackSave(code, s) {
+    if (!code || !s || !S.api || snackPushed[code]) return;
+    snackPushed[code] = true;
+    queuePost({ action: 'saveSnack', snack: snackForSheet(code, s) }).then(function (j) {
+      snackPushed[code] = false;
+      if (j && j.ok) {
+        delete SN.dirty[code];
+        delete SN.deleted[code];
+        SN.synced[code] = 1;
+        saveSnackSync();
+      }
+    });
+  }
+  function syncSnackUpsert(key) {
+    var s = (S.snacks && key) ? S.snacks[key] : null;
+    if (!s) return;
+    var code = snackCodeOf(key, s);
+    delete SN.deleted[code];
+    SN.dirty[code] = 1;
+    saveSnackSync();
+    if (S.api) pushSnackSave(code, s);
+  }
+  function syncSnackDelete(key) {
+    var code = String(key || '');
+    if (!code) return;
+    delete SN.dirty[code];
+    delete SN.synced[code];
+    SN.deleted[code] = Date.now();
+    pruneSnackDeleted();
+    saveSnackSync();
+    if (S.api) {
+      queuePost({ action: 'deleteSnack', code: code }).then(function (j) { if (j && j.ok) { delete SN.deleted[code]; saveSnackSync(); } });
+    }
+  }
+  function mergeRemoteSnacks(list) {
+    if (!Array.isArray(list)) return false;
+    var remote = {};
+    list.forEach(function (raw) {
+      var code = String(raw && raw.code != null ? raw.code : '').trim();
+      if (!code) return;
+      var e = normMenuEntry({ barcode: /^\d+$/.test(code) ? code : '', name: raw.name, retailPrice: raw.origPrice, chips: raw.chipPrice, updatedAt: raw.updatedAt });
+      if (!e) return;
+      remote[code] = e;
+    });
+    var changed = false;
+    var keys = Object.keys(S.snacks || {});
+    for (var i = 0; i < keys.length; i++) {
+      var key = keys[i], s = S.snacks[key];
+      if (!s) continue;
+      var code = snackCodeOf(key, s);
+      if (SN.deleted[code]) { delete S.snacks[key]; changed = true; continue; }
+      if (SN.dirty[code]) { if (S.api && S.migrated) pushSnackSave(code, s); continue; }
+      var re = remote[code];
+      if (!re) {
+        if (SN.synced[code]) { delete S.snacks[key]; delete SN.synced[code]; changed = true; }   // 다른 기기에서 지운 간식
+        else if (S.api && S.migrated) pushSnackSave(code, s);                                     // 이 기기에만 있던 간식 올리기
+        continue;
+      }
+      if (String(re.updatedAt) !== String(s.updatedAt) || re.name !== s.name || re.chips !== s.chips || re.retailPrice !== s.retailPrice) {
+        S.snacks[key] = re; changed = true;
+      }
+      SN.synced[code] = 1;
+    }
+    Object.keys(remote).forEach(function (code) {
+      if (SN.deleted[code] || S.snacks[code]) return;
+      S.snacks[code] = remote[code];
+      SN.synced[code] = 1;
+      changed = true;
+    });
+    // 이 기기에서 지운 간식이 시트에 아직 남아 있으면 다시 지우라고 보냄
+    Object.keys(SN.deleted).forEach(function (code) {
+      if (remote[code] && S.api && !delSnackPushed[code]) {
+        delSnackPushed[code] = true;
+        queuePost({ action: 'deleteSnack', code: code }).then(function (j) {
+          delSnackPushed[code] = false;
+          if (j && j.ok) { delete SN.deleted[code]; saveSnackSync(); }
+        });
+      }
+    });
+    if (changed) saveSnackSync();
+    return changed;
+  }
+  /* ─────────── 기존 태블릿 데이터 → 시트로 한 번에 올리기 (무손실) ───────────
+     ?api= 링크를 처음 열었을 때 원격 시트가 비어 있어도 로컬 기록·메뉴판을 절대 지우거나 덮어쓰지 않는다.
+     로컬에만 있는 기록/간식이 있으면 배너를 띄우고, [시트로 한 번에 올리기]를 누를 때만 upsert로 올린다. */
+  function migrationCandidates(rawRecords, rawSnacks) {
+    var rIds = {};
+    (rawRecords || []).forEach(function (r) { if (r && r.id) rIds[String(r.id)] = 1; });
+    var sCodes = {};
+    (rawSnacks || []).forEach(function (s) { if (s && s.code != null) sCodes[String(s.code)] = 1; });
+    var recs = [], snackKeys = [];
+    (S.records || []).forEach(function (r) { if (r && r.id && !rIds[r.id] && !(S.deleted && S.deleted[r.id])) recs.push(r); });
+    Object.keys(S.snacks || {}).forEach(function (k) {
+      var s = S.snacks[k];
+      if (!s) return;
+      var code = snackCodeOf(k, s);
+      if (!sCodes[code] && !SN.deleted[code]) snackKeys.push(k);
+    });
+    return { records: recs, snackKeys: snackKeys, recCount: recs.length, snackCount: snackKeys.length, total: recs.length + snackKeys.length };
+  }
+  function setMigrated(v) {
+    S.migrated = !!v;
+    try { if (S.migrated) localStorage.setItem(LS_MIGRATED, '1'); else localStorage.removeItem(LS_MIGRATED); } catch (e) {}
+  }
+  function hideMigrateBanner() { if (el.migrateBanner) el.migrateBanner.hidden = true; }
+  function showMigrateBanner(cand) {
+    if (!el.migrateBanner) return;
+    el.migrateBanner.hidden = false;
+    el.migrateBanner.className = 'migrate-banner';
+    el.migrateText.innerHTML = '태블릿에 기존 장부 <b>' + fmt(cand.recCount) + '건</b> · 간식 <b>' + fmt(cand.snackCount) + '개</b>가 있어요' +
+      '<small>누르면 시트로 한 번에 안전하게 올려요 · 태블릿 원본은 그대로 남아요</small>';
+    el.migrateBtn.hidden = false;
+    el.migrateBtn.disabled = false;
+    el.migrateBtn.textContent = '시트로 한 번에 올리기';
+  }
+  function setMigrateProgress() {
+    if (!el.migrateBanner) return;
+    el.migrateBanner.hidden = false;
+    el.migrateBanner.className = 'migrate-banner is-progress';
+    el.migrateText.innerHTML = '시트로 올리는 중… <b>' + fmt(MIG.done) + ' / ' + fmt(MIG.total) + '</b><small>창을 닫지 말고 잠시만 기다려 주세요 · 태블릿 원본은 그대로예요</small>';
+    el.migrateBtn.hidden = true;
+  }
+  function maybeOfferMigration(rawRecords, rawSnacks) {
+    if (!S.api || S.migrated || MIG.running) return;
+    var cand = migrationCandidates(rawRecords, rawSnacks);
+    if (cand.total <= 0) { setMigrated(true); hideMigrateBanner(); return; }
+    showMigrateBanner(cand);
+  }
+  function runMigration() {
+    if (MIG.running) return;
+    if (!S.api) { showToast('⚙ 설정에서 시트 주소를 먼저 저장해 주세요'); setPingResult('⚙ 설정에서 시트 주소를 먼저 저장해 주세요.', 'err'); return; }
+    var recs = (S.records || []).slice();
+    var keys = Object.keys(S.snacks || {}).filter(function (k) { return !!S.snacks[k]; });
+    MIG.running = true; MIG.done = 0; MIG.total = recs.length + keys.length; MIG.failed = 0;
+    setMigrateProgress();
+    setPingResult('시트로 올리는 중… 0 / ' + MIG.total, '');
+    function step() {
+      MIG.done++;
+      setMigrateProgress();
+      setPingResult('시트로 올리는 중… ' + MIG.done + ' / ' + MIG.total, '');
+    }
+    var chain = Promise.resolve();
+    recs.forEach(function (r) {
+      chain = chain.then(function () {
+        return queuePost({ action: 'add', record: forSync(r) }).then(function (j) {
+          if (!j || !j.ok) { MIG.failed++; step(); return; }
+          pushedOnce[r.id] = true;
+          if (r.photo && !r.photoId) {
+            return uploadPhotoFor(r).then(function () { step(); });
+          }
+          step();
+        });
+      });
+    });
+    keys.forEach(function (k) {
+      var s = S.snacks[k];
+      var code = snackCodeOf(k, s);
+      chain = chain.then(function () {
+        return queuePost({ action: 'saveSnack', snack: snackForSheet(code, s) }).then(function (j) {
+          if (j && j.ok) { delete SN.dirty[code]; delete SN.deleted[code]; SN.synced[code] = 1; saveSnackSync(); }
+          else MIG.failed++;
+          step();
+        });
+      });
+    });
+    chain.then(function () {
+      MIG.running = false;
+      if (MIG.failed > 0) {
+        el.migrateBanner.hidden = false;
+        el.migrateBanner.className = 'migrate-banner';
+        el.migrateText.innerHTML = '올리다가 ' + fmt(MIG.failed) + '개가 빠졌어요 <b>(' + fmt(MIG.done - MIG.failed) + ' / ' + fmt(MIG.total) + ')</b>' +
+          '<small>연결을 확인하고 다시 눌러 주세요 · 태블릿 원본은 그대로예요</small>';
+        el.migrateBtn.hidden = false;
+        el.migrateBtn.disabled = false;
+        el.migrateBtn.textContent = '다시 시도';
+        setPingResult('일부를 올리지 못했어요. 연결을 확인하고 다시 시도해 주세요.', 'err');
+        return;
+      }
+      setMigrated(true);
+      el.migrateBanner.hidden = false;
+      el.migrateBanner.className = 'migrate-banner is-done';
+      el.migrateText.innerHTML = '모두 시트로 안전하게 옮겼어요! ✓<small>장부 ' + fmt(recs.length) + '건 · 간식 ' + fmt(keys.length) + '개 · 태블릿 원본 그대로</small>';
+      el.migrateBtn.hidden = true;
+      setPingResult('모두 시트로 안전하게 옮겼어요! ✓', 'ok');
+      showToast('모두 시트로 안전하게 옮겼어요! ✓');
+      buzz(20);
+      setTimeout(function () { if (S.migrated && !MIG.running) hideMigrateBanner(); }, 4500);
+    });
+  }
+  /* ─────────── JSON 백업 (지금 이 기기의 장부·메뉴판·사진·비밀번호를 파일 하나로) ─────────── */
+  function buildBackupJson() {
+    return JSON.stringify({
+      app: '송이네 키오스크',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      records: S.records || [],
+      deleted: S.deleted || {},
+      snacks: S.snacks || {},
+      snackSync: SN,
+      pins: S.pins || {},
+      master: S.master || '',
+      cctv: !!S.cctv,
+      migrated: !!S.migrated
+    }, null, 2);
+  }
+  function downloadBackupJson() {
+    var name = '송이네-키오스크-백업-' + todayStr() + '.json';
+    try {
+      var json = buildBackupJson();
+      var blob = new Blob([json], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { try { a.remove(); URL.revokeObjectURL(url); } catch (e) {} }, 1500);
+      showToast('JSON 백업 파일을 저장했어요');
+      setPingResult('백업 파일을 저장했어요: ' + name, 'ok');
+    } catch (e) {
+      setPingResult('백업 파일을 만들지 못했어요: ' + (e && e.message ? e.message : e), 'err');
+    }
+  }
   function pullNow(manual) {
-    if (!S.api) { setSyncState('local'); return Promise.resolve(); }
+    if (!S.api) { setSyncState('local'); hideMigrateBanner(); return Promise.resolve(); }
     var url = S.api;
     var sep = url.indexOf('?') >= 0 ? '&' : '?';
     return fetch(url + sep + 'action=pull&t=' + Date.now(), { method: 'GET', redirect: 'follow', cache: 'no-store' })
@@ -2591,9 +2843,17 @@ h1, h2, h3, p { margin: 0; }
         if (url !== S.api) return;
         if (!j || !j.ok || !Array.isArray(j.records)) throw new Error('응답 형식이 달라요');
         var changed = mergeRemote(j.records);
+        var snackChanged = mergeRemoteSnacks(j.snacks);
         S.lastSyncAt = Date.now();
         setSyncState('ok');
         if (changed) renderLedger();
+        if (snackChanged) {
+          saveSnacks();
+          updateMenuCount();
+          renderKiosk();
+          if (!el.menuModal.hidden) renderMenuList();
+        }
+        maybeOfferMigration(j.records, j.snacks);
         if (manual) showToast('동기화했어요');
       })
       .catch(function () { if (url === S.api) setSyncState('err'); });
@@ -2613,13 +2873,26 @@ h1, h2, h3, p { margin: 0; }
 
     var ih = '';
     TIME_ITEMS.forEach(function (it, i) {
+      if (it.chips) {
+        ih += '<div class="item-row item-row--pt" data-row="' + i + '">' +
+          '<span class="item-ico" aria-hidden="true">' + it.icon + '</span>' +
+          '<span class="item-name">' + it.label + '</span>' +
+          '<div class="pt-entry">' +
+            '<input type="text" class="pt-input" data-ptinput inputmode="numeric" pattern="[0-9]*" placeholder="0" maxlength="5" aria-label="' + it.label + ' 칩 직접 입력" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+            '<span class="pt-unit" aria-hidden="true">칩</span>' +
+          '</div>' +
+          '<span class="item-unit">' + it.unit + '</span>' +
+          '<span class="pt-time" data-pttime hidden></span>' +
+        '</div>';
+        return;
+      }
       ih += '<div class="item-row" data-row="' + i + '">' +
         '<span class="item-ico" aria-hidden="true">' + it.icon + '</span>' +
-        '<div class="item-txt"><span class="item-name">' + it.label + '</span><span class="item-unit">30분 = 500칩</span></div>' +
+        '<div class="item-txt"><span class="item-name">' + it.label + '</span><span class="item-unit">' + it.unit + '</span></div>' +
         '<div class="stepper">' +
-          '<button type="button" class="step-btn minus" data-step="-1" data-item="' + i + '" aria-label="' + it.label + ' 30분 빼기">−</button>' +
+          '<button type="button" class="step-btn minus" data-step="-1" data-item="' + it.slot + '" aria-label="' + it.label + ' 30분 빼기">−</button>' +
           '<span class="step-val">0분</span>' +
-          '<button type="button" class="step-btn plus" data-step="1" data-item="' + i + '" aria-label="' + it.label + ' 30분 추가">+</button>' +
+          '<button type="button" class="step-btn plus" data-step="1" data-item="' + it.slot + '" aria-label="' + it.label + ' 30분 추가">+</button>' +
         '</div>' +
       '</div>';
     });
@@ -2651,28 +2924,33 @@ h1, h2, h3, p { margin: 0; }
           '<span class="cchip-name">' + c.name + '</span>' +
           '<button type="button" class="cchip-minus" data-cminus="' + i + '" aria-label="' + c.name + ' ' + c.value + '칩 거슬러받기 1개 빼기" disabled>−</button>' +
         '</div>' +
-        '<span class="cstock" data-cstock="' + i + '"></span>' +
       '</div>';
     });
     el.changeGrid.innerHTML = cg;
 
     D.whoBtns = [].slice.call(el.whoGrid.querySelectorAll('.who-btn'));
     D.rows = [].slice.call(el.itemsList.querySelectorAll('.item-row'));
-    D.vals = D.rows.map(function (r) { return r.querySelector('.step-val'); });
-    D.units = D.rows.map(function (r) { return r.querySelector('.item-unit'); });
-    D.minusBtns = D.rows.map(function (r) { return r.querySelector('.step-btn.minus'); });
-    D.plusBtns = D.rows.map(function (r) { return r.querySelector('.step-btn.plus'); });
+    D.vals = []; D.units = []; D.minusBtns = []; D.plusBtns = [];
+    TIME_ITEMS.forEach(function (it, i) {
+      if (it.chips) { D.ptRow = D.rows[i]; return; }
+      var row = D.rows[i];
+      D.vals[it.slot] = row.querySelector('.step-val');
+      D.units[it.slot] = row.querySelector('.item-unit');
+      D.minusBtns[it.slot] = row.querySelector('.step-btn.minus');
+      D.plusBtns[it.slot] = row.querySelector('.step-btn.plus');
+    });
+    D.ptInput = el.itemsList.querySelector('.pt-input');
+    D.ptTime = el.itemsList.querySelector('.pt-time');
     D.chipBtns = [].slice.call(el.chipGrid.querySelectorAll('.chip'));
     D.badges = [].slice.call(el.chipGrid.querySelectorAll('.chip-badge'));
     D.chipMinus = [].slice.call(el.chipGrid.querySelectorAll('.chip-minus'));
     D.cchipBtns = [].slice.call(el.changeGrid.querySelectorAll('.cchip'));
     D.cbadges = [].slice.call(el.changeGrid.querySelectorAll('.cchip-badge'));
     D.cminus = [].slice.call(el.changeGrid.querySelectorAll('.cchip-minus'));
-    D.cstocks = [].slice.call(el.changeGrid.querySelectorAll('.cstock'));
   }
 
   /* ─────────── kiosk wizard (단계 전환) ─────────── */
-  function kioskNeeded() { return calcNeeded(draft.minutes, draft.snacks); }
+  function kioskNeeded() { return calcNeeded(draft.minutes, draft.snacks, draft.ptChips); }
   function kioskPaid() { return calcPaid(draft.chips); }
   function kioskDue() {
     var n = kioskNeeded(), p = kioskPaid();
@@ -2797,12 +3075,27 @@ h1, h2, h3, p { margin: 0; }
   }
   function renderWhat() {
     TIME_ITEMS.forEach(function (it, i) {
-      var m = draft.minutes[i];
-      D.rows[i].classList.toggle('on', m > 0);
-      D.vals[i].textContent = m + '분';
-      D.units[i].textContent = m > 0 ? fmt(Math.round(m / STEP_MIN) * STEP_CHIPS) + '칩' : '30분 = 500칩';
-      D.minusBtns[i].disabled = m <= 0;
-      D.plusBtns[i].disabled = m >= MAX_STEPS * STEP_MIN;
+      var row = D.rows[i];
+      if (it.chips) {
+        var c = draft.ptChips;
+        row.classList.toggle('on', c > 0);
+        if (D.ptInput) {
+          var txt = c > 0 ? String(c) : '';
+          if (D.ptInput.value !== txt) D.ptInput.value = txt;
+          D.ptInput.setAttribute('aria-label', it.label + ' 칩 직접 입력 (지금 ' + fmt(c) + '칩)');
+        }
+        if (D.ptTime) {
+          D.ptTime.hidden = !(c > 0);
+          D.ptTime.textContent = c > 0 ? fmtDuration(chipsToMinutes(c)) : '';
+        }
+        return;
+      }
+      var m = draft.minutes[it.slot];
+      row.classList.toggle('on', m > 0);
+      D.vals[it.slot].textContent = m + '분';
+      D.units[it.slot].textContent = m > 0 ? fmt(Math.round(m / STEP_MIN) * STEP_CHIPS) + '칩' : it.unit;
+      D.minusBtns[it.slot].disabled = m <= 0;
+      D.plusBtns[it.slot].disabled = m >= MAX_STEPS * STEP_MIN;
     });
     renderSnacks();
     renderNeedBar();
@@ -2813,7 +3106,7 @@ h1, h2, h3, p { margin: 0; }
   function renderNeedBar() {
     var needed = kioskNeeded();
     el.needTotal.textContent = fmt(needed) + ' 칩';
-    var sum = itemsSummary({ minutes: draft.minutes, snacks: draft.snacks });
+    var sum = itemsSummary({ minutes: draft.minutes, ptChips: draft.ptChips, snacks: draft.snacks });
     el.needDetail.textContent = sum || '담은 것 없음';
     el.needDetail.title = sum || '';
     var ready = needed > 0;
@@ -2832,7 +3125,7 @@ h1, h2, h3, p { margin: 0; }
     var needed = kioskNeeded();
     el.payWhoDot.setAttribute('data-k', String(Math.max(0, KIDS.indexOf(draft.who))));
     el.payWhoName.textContent = draft.who || '—';
-    el.payItems.textContent = itemsSummary({ minutes: draft.minutes, snacks: draft.snacks }) || '살 것 없음';
+    el.payItems.textContent = itemsSummary({ minutes: draft.minutes, ptChips: draft.ptChips, snacks: draft.snacks }) || '살 것 없음';
     el.payNeed.textContent = '(' + fmt(needed) + '칩)';
     renderWzSteps();
   }
@@ -2862,9 +3155,9 @@ h1, h2, h3, p { margin: 0; }
     });
     el.btnClearChips.disabled = total === 0;
   }
-  // 낸 칩·필요한 칩이 바뀔 때 거슬러받을 칩을 통에 맞게 정리(남은 거스름돈이 없어지거나 줄면 선택을 덜어냄)
+  // 낸 칩·필요한 칩이 바뀔 때 거슬러받을 칩을 거스름돈에 맞게 정리(남은 거스름돈이 없어지거나 줄면 선택을 덜어냄)
   function reconcileChange() {
-    var needed = calcNeeded(draft.minutes, draft.snacks);
+    var needed = calcNeeded(draft.minutes, draft.snacks, draft.ptChips);
     var paid = calcPaid(draft.chips);
     var due = (needed > 0 && paid > needed) ? paid - needed : 0;
     if (due <= 0) { draft.change = [0, 0, 0, 0, 0]; return; }
@@ -2888,13 +3181,6 @@ h1, h2, h3, p { margin: 0; }
       D.cbadges[i].textContent = n;
       D.cminus[i].disabled = n === 0;
       D.cchipBtns[i].setAttribute('aria-label', c.name + ' ' + c.value + '칩 거슬러받기 1개 (지금 ' + n + '개)');
-      /* 참고용: 거스름돈 통에 남은 개수 (0개여도 선택·저장을 막지 않음) */
-      if (D.cstocks && D.cstocks[i]) {
-        var have = floatCount(c.key);
-        D.cstocks[i].textContent = '통 ' + have + '개';
-        D.cstocks[i].classList.toggle('zero', have === 0);
-        D.cstocks[i].classList.toggle('over', n > have);
-      }
     });
     el.btnClearChange.disabled = sum === 0;
     el.changeBox.classList.remove('c-ok', 'c-more', 'c-over');
@@ -3014,10 +3300,24 @@ h1, h2, h3, p { margin: 0; }
   function resetDraft() {
     draft.who = '';
     draft.minutes = [0, 0, 0, 0];
+    draft.ptChips = 0;
     draft.snacks = [];
     draft.chips = [0, 0, 0, 0, 0];
     draft.change = [0, 0, 0, 0, 0];
     snackMessage('');
+  }
+  /* 핸드폰&태블릿: 칩 직접 입력 칸 — 숫자만(최대 5자리), 입력 즉시 구매 시간 표시 */
+  function normPtDigits(raw) {
+    return String(raw == null ? '' : raw).replace(/[^0-9]/g, '').replace(/^0+/, '').slice(0, 5);
+  }
+  function onPtInput(inp) {
+    if (!inp) return;
+    var digits = normPtDigits(inp.value);
+    if (inp.value !== digits) inp.value = digits;
+    var v = digits ? Math.min(PT_MAX, Number(digits)) : 0;
+    if (v === draft.ptChips) return;
+    draft.ptChips = v;
+    renderWhat();
   }
   function onPayNext() {
     var needed = kioskNeeded();
@@ -3030,7 +3330,7 @@ h1, h2, h3, p { margin: 0; }
     onRecordClick();
   }
   function onRecordClick() {
-    var needed = calcNeeded(draft.minutes, draft.snacks);
+    var needed = calcNeeded(draft.minutes, draft.snacks, draft.ptChips);
     if (!draft.who || needed <= 0) return;
     var paid = calcPaid(draft.chips);
     if (paid < needed) {
@@ -3073,6 +3373,7 @@ h1, h2, h3, p { margin: 0; }
       ts: now,
       who: draft.who,
       minutes: draft.minutes.slice(),
+      ptChips: draft.ptChips,
       snacks: draft.snacks.map(function (x) { return (x && typeof x === 'object') ? { label: x.label, chips: x.chips } : x; }),
       chips: draft.chips.slice(),
       change: changeToMap(draft.change),
@@ -3080,10 +3381,9 @@ h1, h2, h3, p { margin: 0; }
     });
     S.records.push(rec);
     saveRecords();
-    floatDeduct(rec.change);   // 거슬러 나간 칩만큼 거스름돈 통에서 자동 차감
     if (S.api) {
       pushedOnce[rec.id] = true;
-      queuePost({ action: 'add', record: rec });
+      queuePost({ action: 'add', record: forSync(rec) }).then(function (j) { if (!j || !j.ok) pushedOnce[rec.id] = false; });
     }
     var changeArr = normChangeArr(rec.change);
     W.done = {
@@ -3174,6 +3474,7 @@ h1, h2, h3, p { margin: 0; }
       target.photo = photo;
       target.updatedAt = new Date().toISOString();
       saveRecords();
+      if (S.api) uploadPhotoFor(target);   // 백그라운드로 드라이브에 올려 photoId 연결 (실패해도 기록·로컬 사진은 그대로)
       if (W.done && W.done.id === recId) { W.done.photo = photo; renderDone(); }
       renderLedger();
     }).catch(function () {});
@@ -3236,6 +3537,12 @@ h1, h2, h3, p { margin: 0; }
       var raw = JSON.parse(localStorage.getItem(LS_SNACKS) || '{}');
       S.snacks = normSnackMap(raw);
     } catch (e) { S.snacks = {}; }
+    try {
+      var m = JSON.parse(localStorage.getItem(LS_SNACK_SYNC) || '{}') || {};
+      SN.dirty = (m.dirty && typeof m.dirty === 'object' && !Array.isArray(m.dirty)) ? m.dirty : {};
+      SN.deleted = (m.deleted && typeof m.deleted === 'object' && !Array.isArray(m.deleted)) ? m.deleted : {};
+      SN.synced = (m.synced && typeof m.synced === 'object' && !Array.isArray(m.synced)) ? m.synced : {};
+    } catch (e2) { SN.dirty = {}; SN.deleted = {}; SN.synced = {}; }
   }
   function saveSnacks() {
     try { localStorage.setItem(LS_SNACKS, JSON.stringify(S.snacks || {})); return true; } catch (e) { return false; }
@@ -3668,6 +3975,7 @@ h1, h2, h3, p { margin: 0; }
     var key = barcode || genMenuKey();
     S.snacks[key] = { barcode: barcode, name: name, retailPrice: price, chips: chips, updatedAt: new Date().toISOString() };
     saveSnacks();
+    syncSnackUpsert(key);
     updateMenuCount();
     addSnack({ label: name, chips: chips });
     closeScanModal();
@@ -3813,11 +4121,14 @@ h1, h2, h3, p { margin: 0; }
       var dup = findSnackByBarcode(barcode);
       if (dup && !(MF.mode === 'edit' && MF.key && S.snacks[MF.key] === dup)) { mfMsg('이미 메뉴판에 있는 바코드예요'); return; }
     }
-    var old = (MF.mode === 'edit' && MF.key) ? S.snacks[MF.key] : null;
-    var key = barcode || (old && !old.barcode && MF.key ? MF.key : genMenuKey());
-    if (old && key !== MF.key) delete S.snacks[MF.key];
+    var oldKey = (MF.mode === 'edit' && MF.key) ? MF.key : '';
+    var old = oldKey ? S.snacks[oldKey] : null;
+    var key = barcode || (old && !old.barcode && oldKey ? oldKey : genMenuKey());
+    if (old && key !== oldKey) delete S.snacks[oldKey];
     S.snacks[key] = { barcode: barcode, name: name, retailPrice: price, chips: chips, updatedAt: new Date().toISOString() };
     saveSnacks();
+    if (old && key !== oldKey) syncSnackDelete(oldKey);   // 바코드가 바뀌면 예전 code는 시트에서 삭제
+    syncSnackUpsert(key);
     updateMenuCount();
     el.menuForm.hidden = true;
     MF.mode = ''; MF.key = '';
@@ -3841,6 +4152,7 @@ h1, h2, h3, p { margin: 0; }
       cancelMenuDel();
       delete S.snacks[key];
       saveSnacks();
+      syncSnackDelete(key);
       updateMenuCount();
       renderMenuList();
       renderKiosk();
@@ -4096,90 +4408,7 @@ h1, h2, h3, p { margin: 0; }
     if (open) refreshPinStates();
   }
 
-  /* ─────────── 거스름돈 통 모달 (부모님 PIN 통과 후 채우기/수정) ─────────── */
-  function buildFloatRows() {
-    var h = '';
-    CHIP_TYPES.forEach(function (c) {
-      h += '<div class="float-row">' +
-        '<span class="mini-chip chip--' + c.key + '" aria-hidden="true"></span>' +
-        '<span class="float-row-name">' + c.name + '<small>' + c.value + '칩</small></span>' +
-        '<input type="number" class="float-num" data-fnum="' + c.key + '" inputmode="numeric" min="0" max="999" step="1" aria-label="' + c.name + ' ' + c.value + '칩 개수">' +
-        '<div class="float-row-btns">' +
-          '<button type="button" class="fstep minus" data-fstep="-1" data-fkey="' + c.key + '" aria-label="' + c.name + ' ' + c.value + '칩 1개 빼기">−1</button>' +
-          '<button type="button" class="fstep" data-fstep="1" data-fkey="' + c.key + '" aria-label="' + c.name + ' ' + c.value + '칩 1개 넣기">+1</button>' +
-          '<button type="button" class="fstep" data-fstep="5" data-fkey="' + c.key + '" aria-label="' + c.name + ' ' + c.value + '칩 5개 넣기">+5</button>' +
-          '<button type="button" class="fstep" data-fstep="10" data-fkey="' + c.key + '" aria-label="' + c.name + ' ' + c.value + '칩 10개 넣기">+10</button>' +
-        '</div>' +
-      '</div>';
-    });
-    el.floatRows.innerHTML = h;
-    D.fnums = {};
-    CHIP_TYPES.forEach(function (c) {
-      D.fnums[c.key] = el.floatRows.querySelector('[data-fnum="' + c.key + '"]');
-    });
-  }
-  function renderFloatModal() {
-    var d = normFloat(FB.draft || S.float);
-    CHIP_TYPES.forEach(function (c) {
-      if (D.fnums && D.fnums[c.key]) D.fnums[c.key].value = String(d[c.key]);
-    });
-    el.floatModalTotal.textContent = fmt(floatTotalChips(d)) + ' 칩';
-  }
-  function openFloatModal() {
-    FB.draft = normFloat(S.float);
-    renderFloatModal();
-    el.floatModal.hidden = false;
-    buzz(6);
-  }
-  function closeFloatModal() {
-    el.floatModal.hidden = true;
-    FB.draft = null;
-  }
-  function floatStep(key, delta) {
-    if (!FB.draft || !Object.prototype.hasOwnProperty.call(FB.draft, key)) return;
-    FB.draft[key] = Math.max(0, Math.min(999, (Number(FB.draft[key]) || 0) + delta));
-    if (D.fnums && D.fnums[key]) D.fnums[key].value = String(FB.draft[key]);
-    el.floatModalTotal.textContent = fmt(floatTotalChips(FB.draft)) + ' 칩';
-    buzz(5);
-  }
-  function floatNumInput(key, raw) {
-    if (!FB.draft || !Object.prototype.hasOwnProperty.call(FB.draft, key)) return;
-    var n = Math.floor(Number(raw));
-    if (!isFinite(n) || n < 0) n = 0;
-    if (n > 999) n = 999;
-    FB.draft[key] = n;
-    el.floatModalTotal.textContent = fmt(floatTotalChips(FB.draft)) + ' 칩';
-  }
-  function saveFloatModal() {
-    if (!FB.draft) return;
-    S.float = normFloat(FB.draft);
-    saveFloat();
-    closeFloatModal();
-    renderLedger();
-    showToast('거스름돈 통 저장됐어요');
-    buzz(20);
-  }
-
   /* ─────────── ledger render ─────────── */
-  function renderFloatCard() {
-    if (!el.floatChips) return;
-    var f = S.float;
-    var html = '';
-    CHIP_TYPES.forEach(function (c) {
-      var n = floatCount(c.key);
-      html += '<div class="fchip-cell' + (n === 0 ? ' zero' : '') + '">' +
-        '<span class="fchip chip--' + c.key + '" aria-hidden="true">' + c.value + '</span>' +
-        '<span class="fchip-cnt">' + n + '<small>개</small></span>' +
-        '<span class="fchip-name">' + c.name + '</span>' +
-      '</div>';
-    });
-    el.floatChips.innerHTML = html;
-    el.floatTotal.innerHTML = '총 ' + fmt(floatTotalChips(f)) + '칩 <small>· ' + floatTotalCount(f) + '개</small>';
-    var st = floatStatus(f);
-    el.floatBadge.hidden = st === 'ok';
-    el.floatBadge.className = 'float-badge' + (st === 'empty' ? ' is-empty' : '');
-    el.floatBadge.textContent = st === 'empty' ? '⚠️ 소진' : '⚠️ 채우기 필요';
-  }
   function recordsOf(dateStr) {
     return S.records.filter(function (r) { return r.date === dateStr; });
   }
@@ -4194,7 +4423,6 @@ h1, h2, h3, p { margin: 0; }
   }
   function renderLedger() {
     clearPendingDelete();
-    renderFloatCard();
     if (!parseYMD(S.date)) S.date = todayStr();
     var today = todayStr();
     var recs = recordsOf(S.date).slice().sort(function (a, b) { return a.ts - b.ts; });
@@ -4242,7 +4470,7 @@ h1, h2, h3, p { margin: 0; }
       var chips = [0, 0, 0, 0, 0];
       mine.forEach(function (r) {
         need += r.needed;
-        mins += sumArr(r.minutes);
+        mins += sumArr(r.minutes) + chipsToMinutes(r.ptChips);
         snack += sumSnackChips(r.snacks);
         paid += r.paid;
         r.chips.forEach(function (n, i) { chips[i] += n; });
@@ -4301,11 +4529,17 @@ h1, h2, h3, p { margin: 0; }
       var diff = '';
       if (r.paid < r.needed) diff = '<span class="mismatch short">' + fmt(r.needed - r.paid) + '칩 부족</span>';
       else if (r.paid > r.needed) diff = '<span class="mismatch over">거스름돈 ' + fmt(r.paid - r.needed) + '칩</span>';
-      var photoHtml = r.photo
+      var photoSrc = recPhotoSrc(r);
+      var photoHtml = photoSrc
         ? '<button type="button" class="rec-photo" data-photo="' + esc(r.id) + '" aria-label="' + esc(r.who) + ' CCTV 인증샷 크게 보기">' +
-            '<img src="' + esc(r.photo) + '" alt=""><span class="rec-photo-ico" aria-hidden="true">📸</span>' +
+            '<img src="' + esc(photoSrc) + '" alt=""><span class="rec-photo-ico" aria-hidden="true">📸</span>' +
           '</button>'
-        : '';
+        : r.photoId
+          ? '<button type="button" class="rec-photo is-loading" data-photo="' + esc(r.id) + '" aria-label="' + esc(r.who) + ' CCTV 인증샷 불러오는 중">' +
+              '<span class="rec-photo-wait" aria-hidden="true">📸</span>' +
+            '</button>'
+          : '';
+      if (r.photoId && !photoSrc) requestRemotePhoto(r);   // 다른 기기에서 올린 사진은 시트에서 받아 온다
       dHtml += '<div class="rec-row">' +
         '<span class="rec-time">' + hhmm(r.ts) + '</span>' +
         photoHtml +
@@ -4349,8 +4583,12 @@ h1, h2, h3, p { margin: 0; }
     for (var i = 0; i < S.records.length; i++) {
       if (S.records[i] && S.records[i].id === id) { rec = S.records[i]; break; }
     }
-    if (!rec || !rec.photo) return;
-    el.photoBig.src = rec.photo;
+    if (!rec) return;
+    var src = recPhotoSrc(rec);
+    if (!src && !rec.photoId) return;
+    el.photoBig.setAttribute('data-rid', id);
+    if (src) { el.photoBig.src = src; el.photoBig.alt = 'CCTV 인증샷'; }
+    else { try { el.photoBig.removeAttribute('src'); } catch (e) {} el.photoBig.alt = '사진 불러오는 중…'; requestRemotePhoto(rec); }
     el.photoWho.innerHTML = '<span class="who-dot" data-k="' + Math.max(0, KIDS.indexOf(rec.who)) + '"></span><b>' + esc(rec.who) + '</b>';
     el.photoWhen.textContent = fmtDateLabel(rec.date) + ' ' + hhmm(rec.ts);
     el.photoItems.textContent = (itemsSummary(rec) || '내역 없음') + ' · ' + fmt(rec.needed) + '칩';
@@ -4361,12 +4599,7 @@ h1, h2, h3, p { margin: 0; }
     try { el.photoBig.removeAttribute('src'); } catch (e) {}
   }
   function doDelete(id) {
-    var rec = null;
-    for (var i = 0; i < S.records.length; i++) {
-      if (S.records[i] && S.records[i].id === id) { rec = S.records[i]; break; }
-    }
     S.records = S.records.filter(function (r) { return r.id !== id; });
-    if (rec) floatRestore(rec.change);   // 지운 기록의 거스름돈만큼 거스름돈 통 복원
     S.deleted[id] = Date.now();
     pruneDeleted();
     saveRecords();
@@ -4546,23 +4779,6 @@ h1, h2, h3, p { margin: 0; }
       openPinModal({ mode: 'set', target: target });
       buzz(6);
     });
-    el.btnFloatEdit.addEventListener('click', function () {
-      openPinModal({ mode: 'master', onOk: openFloatModal });   // 부모님 PIN(0000) 통과 후에만 열림
-      buzz(6);
-    });
-    el.floatModal.addEventListener('click', function (ev) { if (ev.target === el.floatModal) closeFloatModal(); });
-    el.btnFloatCancel.addEventListener('click', closeFloatModal);
-    el.btnFloatSave.addEventListener('click', saveFloatModal);
-    el.floatRows.addEventListener('click', function (ev) {
-      var b = closest(ev.target, '[data-fstep]');
-      if (!b) return;
-      floatStep(b.getAttribute('data-fkey'), Number(b.getAttribute('data-fstep')) || 0);
-    });
-    el.floatRows.addEventListener('input', function (ev) {
-      var inp = closest(ev.target, '[data-fnum]');
-      if (!inp) return;
-      floatNumInput(inp.getAttribute('data-fnum'), inp.value);
-    });
     document.addEventListener('keydown', function (ev) {
       if (!el.pinModal.hidden) {
         if (ev.key === 'Escape') { closePinModal(); return; }
@@ -4571,7 +4787,6 @@ h1, h2, h3, p { margin: 0; }
         return;
       }
       if (ev.key === 'Escape') {
-        if (!el.floatModal.hidden) { closeFloatModal(); return; }
         if (!el.photoModal.hidden) { closePhotoModal(); return; }
         if (!el.scanModal.hidden) { closeScanModal(); return; }
         if (!el.menuModal.hidden) { closeMenuModal(); return; }
@@ -4605,8 +4820,12 @@ h1, h2, h3, p { margin: 0; }
       try { localStorage.removeItem(LS_API); } catch (e) {}
       el.inpApi.value = '';
       setSyncState('local');
+      hideMigrateBanner();
       setPingResult('연결을 해제했어요. 이제 이 기기에만 저장돼요.', '');
     });
+    el.migrateBtn.addEventListener('click', function () { buzz(6); runMigration(); });
+    el.btnMigrateNow.addEventListener('click', function () { buzz(6); runMigration(); });
+    el.btnBackupJson.addEventListener('click', function () { buzz(6); downloadBackupJson(); });
     el.btnShare.addEventListener('click', function () {
       var url = normalizeApiUrl(el.inpApi.value) || S.api;
       var link = location.origin + location.pathname + (url ? '?api=' + encodeURIComponent(url) : '');
@@ -4665,6 +4884,10 @@ h1, h2, h3, p { margin: 0; }
       draft.minutes[i] = m;
       renderKiosk();
       buzz(6);
+    });
+    el.itemsList.addEventListener('input', function (ev) {
+      var inp = closest(ev.target, '.pt-input');
+      if (inp) onPtInput(inp);
     });
     el.snackList.addEventListener('click', function (ev) {
       var b = closest(ev.target, '.snack-chip');
@@ -4728,7 +4951,7 @@ h1, h2, h3, p { margin: 0; }
       buzz(5);
     });
     el.btnAutoChange.addEventListener('click', function () {
-      var needed = calcNeeded(draft.minutes, draft.snacks);
+      var needed = calcNeeded(draft.minutes, draft.snacks, draft.ptChips);
       var paid = calcPaid(draft.chips);
       var due = (needed > 0 && paid > needed) ? paid - needed : 0;
       if (due <= 0) return;
@@ -4762,6 +4985,7 @@ h1, h2, h3, p { margin: 0; }
   var EL_IDS = [
     'tabKiosk', 'tabLedger', 'paneKiosk', 'paneLedger', 'syncChip', 'btnSettings', 'btnFullscreen',
     'cctvBadge', 'btnCctvToggle', 'cctvToggleState',
+    'migrateBanner', 'migrateText', 'migrateBtn',
     'wzSteps', 'stageWho', 'stageWhat', 'stagePay', 'stageChange', 'stageDone',
     'whoGrid', 'btnBackWhat', 'whatWhoBadge', 'whatWhoName', 'itemsList', 'snackMsg', 'snackList', 'shortMenu', 'shortMenuGrid',
     'needDetail', 'needTotal', 'btnNextWhat',
@@ -4771,10 +4995,9 @@ h1, h2, h3, p { margin: 0; }
     'btnClearChange', 'btnAutoChange', 'btnRecord',
     'doneTitle', 'doneItems', 'doneChange', 'donePhoto', 'donePhotoImg', 'doneCount', 'btnDoneHome', 'btnDoneLedger',
     'datePrev', 'datePicker', 'dateNext', 'btnToday', 'dateLabel', 'tubTitle', 'tubList', 'tubTotal', 'tubTotalCnt',
-    'floatCard', 'floatChips', 'floatTotal', 'floatBadge', 'btnFloatEdit',
-    'floatModal', 'floatRows', 'floatModalTotal', 'btnFloatCancel', 'btnFloatSave',
     'personList', 'recordsCount', 'recordsList',
     'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
+    'btnMigrateNow', 'btnBackupJson',
     'confirmModal', 'confirmTitle', 'confirmText', 'btnCancelShort', 'btnOkShort',
     'photoModal', 'btnPhotoClose', 'photoBig', 'photoWho', 'photoWhen', 'photoItems',
     'pinModal', 'pinTitle', 'pinWhoDot', 'pinDots', 'pinMsg', 'pinPad',
@@ -4809,9 +5032,7 @@ h1, h2, h3, p { margin: 0; }
     loadLocalPins();
     loadLocalCctv();
     loadLocalSnacks();
-    loadLocalFloat();
     buildPinUi();
-    buildFloatRows();
     knownToday = todayStr();
     S.date = knownToday;
     S.dateTouched = false;
