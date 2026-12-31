@@ -12,6 +12,7 @@ import java.util.UUID
  *  - isIncome  : true = 수입, false = 지출
  *  - amount    : 금액(원)
  *  - memo      : 내용
+ *  - category  : 분류 — 지출(간식·식사·학용품·취미·쇼핑·기타) / 수입(용돈·선물·심부름·기타), 없으면 "기타"
  *  - createdAt : 최초 입력 시각 (ms) — 화면에 "최초 입력: YYYY-MM-DD HH:mm" 로 표시
  */
 data class AllowanceEntry(
@@ -20,6 +21,7 @@ data class AllowanceEntry(
     val isIncome: Boolean,
     val amount: Int,
     val memo: String,
+    val category: String,
     val createdAt: Long
 )
 
@@ -32,6 +34,18 @@ data class AllowanceSummary(val totalIn: Int, val totalOut: Int, val balance: In
 object AllowanceStore {
 
     private const val SP = "songi_allowance"
+
+    /** v2.1 분류 목록 — 지출 6종 · 수입 4종 */
+    val EXPENSE_CATS: List<String> = listOf("간식", "식사", "학용품", "취미", "쇼핑", "기타")
+    val INCOME_CATS: List<String> = listOf("용돈", "선물", "심부름", "기타")
+
+    fun categoriesFor(isIncome: Boolean): List<String> = if (isIncome) INCOME_CATS else EXPENSE_CATS
+
+    /** 목록에 없는 분류(예전 데이터 · 빈 값)는 "기타" 로 안전하게 맞춘다 */
+    fun normalizeCategory(raw: String?, isIncome: Boolean): String {
+        val c = (raw ?: "").trim()
+        return if (c in categoriesFor(isIncome)) c else "기타"
+    }
 
     private fun sp(c: Context): SharedPreferences =
         c.applicationContext.getSharedPreferences(SP, Context.MODE_PRIVATE)
@@ -53,13 +67,15 @@ object AllowanceStore {
                 val id = o.optString("id", "")
                 val date = o.optString("date", "")
                 if (id.isEmpty() || date.isEmpty()) continue
+                val inc = o.optBoolean("income", false)
                 out.add(
                     AllowanceEntry(
                         id = id,
                         date = date,
-                        isIncome = o.optBoolean("income", false),
+                        isIncome = inc,
                         amount = Math.max(0, o.optInt("amount", 0)),
                         memo = o.optString("memo", ""),
+                        category = normalizeCategory(o.optString("category", "기타"), inc),
                         createdAt = o.optLong("createdAt", 0L)
                     )
                 )
@@ -79,6 +95,7 @@ object AllowanceStore {
                     .put("income", e.isIncome)
                     .put("amount", e.amount)
                     .put("memo", e.memo)
+                    .put("category", e.category)
                     .put("createdAt", e.createdAt)
                 arr.put(o)
             }
@@ -95,6 +112,7 @@ object AllowanceStore {
         isIncome: Boolean,
         amount: Int,
         memo: String,
+        category: String = "기타",
         now: Long = System.currentTimeMillis()
     ): AllowanceEntry {
         val entry = AllowanceEntry(
@@ -103,6 +121,7 @@ object AllowanceStore {
             isIncome = isIncome,
             amount = amount,
             memo = memo.trim(),
+            category = normalizeCategory(category, isIncome),
             createdAt = now
         )
         val cur = ArrayList(list(context, kid))
@@ -126,4 +145,27 @@ object AllowanceStore {
     }
 
     fun balance(context: Context, kid: String): Int = summary(list(context, kid)).balance
+
+    /** v2.1: 기간(YYYY-MM-DD ~ YYYY-MM-DD, 양끝 포함) 안의 분류별 합계 — 금액 큰 순 */
+    fun categoryTotals(list: List<AllowanceEntry>, start: String, end: String, isIncome: Boolean): List<Pair<String, Int>> {
+        val map = LinkedHashMap<String, Int>()
+        for (e in list) {
+            if (e.isIncome != isIncome) continue
+            if (e.date < start || e.date > end) continue
+            val c = normalizeCategory(e.category, e.isIncome)
+            map[c] = (map[c] ?: 0) + e.amount
+        }
+        return map.entries.sortedByDescending { it.value }.map { it.key to it.value }
+    }
+
+    /** v2.1: 기간 요약 (총 수입 · 총 지출 · 건수) */
+    fun periodSummary(list: List<AllowanceEntry>, start: String, end: String): AllowanceSummary {
+        var tIn = 0
+        var tOut = 0
+        for (e in list) {
+            if (e.date < start || e.date > end) continue
+            if (e.isIncome) tIn += e.amount else tOut += e.amount
+        }
+        return AllowanceSummary(tIn, tOut, tIn - tOut)
+    }
 }

@@ -23,5 +23,13 @@
     <color name="badge_red">#EF4444</color>
     <color name="red_600">#DC2626</color>
     <color name="red_100">#FEE2E2</color>
+    <!-- v2.1: 용돈기입장 분류 통계 막대 색 -->
+    <color name="cat_track">#E4EEE8</color>
+    <color name="cat_0">#2E8B6E</color>
+    <color name="cat_1">#5B8DEF</color>
+    <color name="cat_2">#E8A33D</color>
+    <color name="cat_3">#8B6BC9</color>
+    <color name="cat_4">#3FA796</color>
+    <color name="cat_5">#7A9CC6</color>
     <color name="ic_launcher_background">#16A34A</color>
 </resources>

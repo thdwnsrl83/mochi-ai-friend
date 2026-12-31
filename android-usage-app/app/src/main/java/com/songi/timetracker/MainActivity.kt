@@ -185,6 +185,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var allowToggleAll: TextView
     private lateinit var allowListBox: LinearLayout
     private lateinit var allowTvEmpty: TextView
+    /* v2.1: 내역/분류 통계 토글 · 월별/기간 직접 선택 */
+    private var allowView = "list"          // "list" = 내역 · "stats" = 분류 통계
+    private var allowStatMode = "month"     // "month" = 월별 · "range" = 기간 직접 선택
+    private var allowStatYear = 2026
+    private var allowStatMonth = 12
+    private var allowRangeStart = ""
+    private var allowRangeEnd = ""
+    private lateinit var allowTabList: TextView
+    private lateinit var allowTabStats: TextView
+    private lateinit var allowListPane: LinearLayout
+    private lateinit var allowStatsBox: LinearLayout
 
     /* ── 📚 영단어 공부 (v2.1: 자동 카운트 · 검색 · 정렬 · 좌우 슬라이드 상세 카드) ── */
     private lateinit var studyBar: DateBarView
@@ -1744,6 +1755,18 @@ class MainActivity : AppCompatActivity() {
     /* ─────────────────────────── 4. 📒 용돈기입장 ─────────────────────────── */
 
     private fun buildAllowanceScreen(): ScrollView {
+        // v2.1 통계 기본 기간 = 이번 달 (월별 ◀ YYYY년 M월 ▶ · 기간 직접 선택은 이번 달 1일~말일로 시작)
+        val td = Ui.parseDate(Ui.todayStr())
+        if (td != null) {
+            allowStatYear = td.year
+            allowStatMonth = td.monthValue
+            val first = String.format(Locale.KOREA, "%04d-%02d-01", td.year, td.monthValue)
+            val lastDay = td.lengthOfMonth()
+            val last = String.format(Locale.KOREA, "%04d-%02d-%02d", td.year, td.monthValue, lastDay)
+            allowRangeStart = first
+            allowRangeEnd = last
+        }
+
         val scroll = ScrollView(this).apply {
             setBackgroundColor(color(R.color.bg))
             visibility = View.GONE
@@ -1758,12 +1781,13 @@ class MainActivity : AppCompatActivity() {
         addBtn.textSize = 14f
         col.addView(topBar("📒 용돈기입장", addBtn))
 
-        // 수입 / 지출 / 잔액 요약 카드
+        // 수입 / 지출 / 잔액 요약 카드 (전체 누적)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Ui.cardBg(this@MainActivity, 20, R.color.card_bg, R.color.card_stroke)
-            setPadding(dp(12), dp(14), dp(12), dp(14))
+            setPadding(dp(12), dp(12), dp(12), dp(14))
         }
+        card.addView(Ui.text(this, "전체 누적", 12f, R.color.text_secondary, true).apply { setPadding(dp(4), 0, 0, dp(6)) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val c1 = summaryCell("수입")
         allowTvIn = c1.second
@@ -1779,12 +1803,23 @@ class MainActivity : AppCompatActivity() {
         card.addView(row)
         addTopMargin(col, card, 10)
 
+        // v2.1 내역 / 분류 통계 토글
+        val viewRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        allowTabList = togglePill("📋 내역", true) { selectAllowView("list") }
+        allowTabStats = togglePill("📊 분류 통계", false) { selectAllowView("stats") }
+        viewRow.addView(allowTabList, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+        viewRow.addView(allowTabStats, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
+        addTopMargin(col, viewRow, 12)
+
+        /* ── 내역 화면 ── */
+        allowListPane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
         // 전체 / 수입 / 지출 필터
         val filter = PillGroup(this, listOf("전체", "수입", "지출"), listOf("0", "1", "2"), "0") { v ->
             allowFilter = v.toInt()
             renderAllowance()
         }
-        addTopMargin(col, filter.root, 12)
+        allowListPane.addView(filter.root)
 
         // 날짜별 검색 (◀ YYYY-MM-DD ▶) + 전체 보기 토글
         val dateRow = LinearLayout(this).apply {
@@ -1812,18 +1847,55 @@ class MainActivity : AppCompatActivity() {
         dateRow.addView(allowToggleAll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             marginStart = dp(8)
         })
-        addTopMargin(col, dateRow, 10)
+        val dateRowLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dateRowLp.topMargin = dp(10)
+        allowListPane.addView(dateRow, dateRowLp)
         paintAllowToggle()
 
         allowListBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        addTopMargin(col, allowListBox, 10)
+        val listLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        listLp.topMargin = dp(10)
+        allowListPane.addView(allowListBox, listLp)
 
         allowTvEmpty = Ui.text(this, "아직 기록이 없어요 · + 입력을 눌러 적어 보세요", 14f, R.color.text_secondary, false).apply {
             setPadding(dp(4), dp(14), dp(4), 0)
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        col.addView(allowTvEmpty)
+        allowListPane.addView(allowTvEmpty)
+        addTopMargin(col, allowListPane, 10)
+
+        /* ── 분류 통계 화면 (월별/기간별 지출·수입 분류 통계) ── */
+        allowStatsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        addTopMargin(col, allowStatsBox, 10)
         return scroll
+    }
+
+    private fun togglePill(label: String, on: Boolean, onClick: () -> Unit): TextView {
+        return Ui.text(this, label, 14f, if (on) R.color.white else R.color.green_700, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            background = Ui.pillBg(this@MainActivity, if (on) R.color.green_600 else R.color.white, 12, if (on) 0 else R.color.green_200)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun selectAllowView(view: String) {
+        allowView = if (view == "stats") "stats" else "list"
+        renderAllowance()
+    }
+
+    private fun paintAllowTabs() {
+        val stats = allowView == "stats"
+        val defs = listOf(allowTabList to !stats, allowTabStats to stats)
+        for ((tv, on) in defs) {
+            tv.background = Ui.pillBg(this@MainActivity, if (on) R.color.green_600 else R.color.white, 12, if (on) 0 else R.color.green_200)
+            tv.setTextColor(color(if (on) R.color.white else R.color.green_700))
+        }
+        allowListPane.visibility = if (stats) View.GONE else View.VISIBLE
+        allowStatsBox.visibility = if (stats) View.VISIBLE else View.GONE
     }
 
     private fun paintAllowToggle() {
@@ -1845,6 +1917,11 @@ class MainActivity : AppCompatActivity() {
         allowTvIn.text = "${Ui.fmtNum(s.totalIn)}원"
         allowTvOut.text = "${Ui.fmtNum(s.totalOut)}원"
         allowTvBal.text = "${Ui.fmtNum(s.balance)}원"
+        paintAllowTabs()
+        if (allowView == "stats") {
+            renderAllowanceStats(all)
+            return
+        }
 
         val list = all.filter {
             val typeOk = when (allowFilter) {
@@ -1875,16 +1952,34 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(14), dp(12), dp(12), dp(12))
             }
             val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            // v2.1: [분류 배지] + 내용(없으면 수입/지출)
+            val titleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val cat = AllowanceStore.normalizeCategory(e.category, e.isIncome)
+            val badge = Ui.badge(
+                this,
+                if (e.isIncome) R.color.green_100 else R.color.amber_100,
+                if (e.isIncome) R.color.green_700 else R.color.warn_text
+            ).apply {
+                text = cat
+                textSize = 11.5f
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+            }
+            titleRow.addView(badge)
             val title = when {
                 e.memo.isNotBlank() -> e.memo
                 e.isIncome -> "수입"
                 else -> "지출"
             }
-            left.addView(Ui.text(this, title, 16f, R.color.text_primary, true).apply {
+            titleRow.addView(Ui.text(this, title, 15.5f, R.color.text_primary, true).apply {
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
-            })
-            left.addView(Ui.text(this, "사용 날짜 ${e.date}", 12f, R.color.text_secondary, false).apply { setPadding(0, dp(2), 0, 0) })
+                setPadding(dp(6), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            left.addView(titleRow)
+            left.addView(Ui.text(this, "사용 날짜 ${e.date}", 12f, R.color.text_secondary, false).apply { setPadding(0, dp(4), 0, 0) })
             // 핵심: 각 내역 카드의 사용 날짜 밑에 회색 작은 글씨로 "최초 입력: YYYY-MM-DD HH:mm"
             left.addView(Ui.text(this, "최초 입력: ${Ui.fmtDateTime(e.createdAt)}", 11f, R.color.text_muted, false).apply {
                 setPadding(0, dp(1), 0, 0)
@@ -1913,6 +2008,277 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /* ── v2.1 분류 통계 (월별 / 기간 직접 선택) ── */
+
+    private fun allowPeriodRange(): Pair<String, String> {
+        if (allowStatMode == "range") {
+            val s = allowRangeStart.ifBlank { Ui.todayStr() }
+            val e = allowRangeEnd.ifBlank { Ui.todayStr() }
+            return if (s <= e) s to e else e to s
+        }
+        val ym = String.format(Locale.KOREA, "%04d-%02d", allowStatYear, allowStatMonth)
+        return "$ym-01" to "$ym-31"
+    }
+
+    private fun pickAllowDate(current: String, onPick: (String) -> Unit) {
+        val cur = Ui.parseDate(current) ?: Ui.parseDate(Ui.todayStr()) ?: return
+        try {
+            android.app.DatePickerDialog(this, { _, y, m, d ->
+                onPick(String.format(Locale.KOREA, "%04d-%02d-%02d", y, m + 1, d))
+            }, cur.year, cur.monthValue - 1, cur.dayOfMonth).show()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun allowDateBox(date: String, onClick: () -> Unit): TextView {
+        return Ui.text(this, "📅 $date", 14f, R.color.text_primary, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(11), dp(8), dp(11))
+            background = Ui.cardBg(this@MainActivity, 12, R.color.white, R.color.green_200)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun categoryColorRes(cat: String): Int = when (cat) {
+        "간식" -> R.color.cat_4
+        "식사" -> R.color.cat_5
+        "학용품" -> R.color.cat_3
+        "쇼핑" -> R.color.cat_2
+        "취미" -> R.color.cat_0
+        "용돈" -> R.color.cat_0
+        "선물" -> R.color.cat_5
+        "심부름" -> R.color.cat_2
+        else -> R.color.cat_1
+    }
+
+    private fun fmtPct(p: Double): String {
+        val r = Math.round(p * 10.0) / 10.0
+        return if (Math.abs(r - Math.round(r)) < 0.05) "${Math.round(r)}%"
+        else String.format(Locale.KOREA, "%.1f%%", r)
+    }
+
+    /** 가로 진행 막대 (회색 트랙 + 색상 채움) — pct 0~100 */
+    private fun categoryBar(pct: Float, colorRes: Int): LinearLayout {
+        val p = pct.coerceIn(0f, 100f)
+        val track = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = Ui.pillBg(this@MainActivity, R.color.cat_track, 999, 0)
+        }
+        if (p > 0f) {
+            val w = p.coerceAtLeast(1.2f)
+            val fill = View(this).apply { background = Ui.pillBg(this@MainActivity, colorRes, 999, 0) }
+            track.addView(fill, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, w))
+            if (w < 100f) {
+                track.addView(View(this), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 100f - w))
+            }
+        }
+        return track
+    }
+
+    private fun categoryStatRow(cat: String, amount: Int, pct: Double): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(Ui.text(this, cat, 15.5f, R.color.text_primary, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(Ui.text(this, "${Ui.fmtNum(amount)}원", 15f, R.color.text_primary, true).apply {
+            setPadding(0, 0, dp(8), 0)
+        })
+        head.addView(Ui.text(this, fmtPct(pct), 13.5f, R.color.text_secondary, true))
+        box.addView(head)
+        val bar = categoryBar(pct.toFloat(), categoryColorRes(cat))
+        val barLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10))
+        barLp.topMargin = dp(6)
+        box.addView(bar, barLp)
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(14)
+        box.layoutParams = lp
+        return box
+    }
+
+    private fun renderAllowanceStats(all: List<AllowanceEntry>) {
+        allowStatsBox.removeAllViews()
+        val today = Ui.todayStr()
+        val td = Ui.parseDate(today)
+
+        val (start, end) = allowPeriodRange()
+        val sum = AllowanceStore.periodSummary(all, start, end)
+        val tIn = sum.totalIn
+        val tOut = sum.totalOut
+        val outCats = AllowanceStore.categoryTotals(all, start, end, isIncome = false)
+        val inCats = AllowanceStore.categoryTotals(all, start, end, isIncome = true)
+
+        // ── 기간 선택: 월별 (◀ YYYY년 M월 ▶) / 기간 직접 선택 (시작일 ~ 종료일) ──
+        val periodCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 20, R.color.card_bg, R.color.card_stroke)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        val modeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val mBtn = togglePill("월별", allowStatMode == "month") { allowStatMode = "month"; renderAllowance() }
+        val rBtn = togglePill("기간 직접 선택", allowStatMode == "range") { allowStatMode = "range"; renderAllowance() }
+        modeRow.addView(mBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+        modeRow.addView(rBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
+        periodCard.addView(modeRow)
+
+        if (allowStatMode == "month") {
+            val nav = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(12), 0, 0)
+            }
+            val prev = pillButton(this, "◀", R.color.green_100, R.color.green_700) {
+                var ym = allowStatYear * 12 + (allowStatMonth - 1) - 1
+                allowStatYear = ym / 12
+                allowStatMonth = ym % 12 + 1
+                renderAllowance()
+            }
+            prev.gravity = Gravity.CENTER
+            prev.setPadding(dp(16), dp(9), dp(16), dp(9))
+            val curYM = if (td != null) td.year * 12 + (td.monthValue - 1) else Int.MAX_VALUE
+            val selYM = allowStatYear * 12 + (allowStatMonth - 1)
+            val canNext = selYM < curYM
+            val next = pillButton(this, "▶", R.color.green_100, R.color.green_700) {
+                var ym = allowStatYear * 12 + (allowStatMonth - 1) + 1
+                allowStatYear = ym / 12
+                allowStatMonth = ym % 12 + 1
+                renderAllowance()
+            }
+            next.gravity = Gravity.CENTER
+            next.setPadding(dp(16), dp(9), dp(16), dp(9))
+            next.isEnabled = canNext
+            next.isClickable = canNext
+            next.alpha = if (canNext) 1f else 0.3f
+            nav.addView(prev)
+            nav.addView(Ui.text(this, "${allowStatYear}년 ${allowStatMonth}월", 17f, R.color.green_900, true).apply {
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            nav.addView(next)
+            periodCard.addView(nav)
+        } else {
+            val rangeRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(12), 0, 0)
+            }
+            val startBox = allowDateBox(allowRangeStart) {
+                pickAllowDate(allowRangeStart) {
+                    allowRangeStart = it
+                    if (allowRangeEnd.isBlank() || allowRangeEnd < it) allowRangeEnd = it
+                    renderAllowance()
+                }
+            }
+            val endBox = allowDateBox(allowRangeEnd) {
+                pickAllowDate(allowRangeEnd) {
+                    allowRangeEnd = it
+                    if (allowRangeStart.isBlank() || allowRangeStart > it) allowRangeStart = it
+                    renderAllowance()
+                }
+            }
+            rangeRow.addView(startBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            rangeRow.addView(Ui.text(this, "~", 16f, R.color.text_secondary, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(6), 0, dp(6), 0)
+            })
+            rangeRow.addView(endBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            periodCard.addView(rangeRow)
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = dp(10)
+            allowStatsBox.addView(periodCard, lp)
+        }
+        if (allowStatMode == "month") {
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = dp(10)
+            allowStatsBox.addView(periodCard, lp)
+        }
+
+        val isThisMonth = allowStatMode == "month" && td != null &&
+            allowStatYear == td.year && allowStatMonth == td.monthValue
+        val ratio = if (tIn > 0) tOut * 100.0 / tIn else -1.0
+        val pctText = if (ratio >= 0) String.format(Locale.KOREA, "%.1f%%", ratio) else "—"
+        val sumLabel = when {
+            allowStatMode == "range" -> "선택 기간 수입 대비 지출"
+            isThisMonth -> "이번 달 수입 대비 지출"
+            else -> "${allowStatYear}년 ${allowStatMonth}월 수입 대비 지출"
+        }
+        val subText = if (tIn > 0) "${Ui.fmtNum(tOut)}원 / ${Ui.fmtNum(tIn)}원"
+        else "수입 없음 · 지출 ${Ui.fmtNum(tOut)}원"
+
+        // ── 지출 분류 카드 ──
+        val outCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 20, R.color.card_bg, R.color.card_stroke)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        outCard.addView(Ui.text(this, "지출 분류", 18f, R.color.green_900, true))
+
+        val sumBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 16, R.color.green_50, R.color.green_100)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        sumBox.addView(Ui.text(this, sumLabel, 13f, R.color.green_700, true))
+        sumBox.addView(Ui.text(this, pctText, 30f, R.color.green_900, true).apply { setPadding(0, dp(4), 0, 0) })
+        sumBox.addView(Ui.text(this, subText, 13f, R.color.text_secondary, false).apply { setPadding(0, dp(2), 0, 0) })
+        val topBar = categoryBar(if (ratio >= 0) ratio.toFloat() else 0f, R.color.green_600)
+        val topBarLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10))
+        topBarLp.topMargin = dp(10)
+        sumBox.addView(topBar, topBarLp)
+        val sumLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        sumLp.topMargin = dp(12)
+        outCard.addView(sumBox, sumLp)
+
+        outCard.addView(Ui.text(this, "총 수입 대비 분류별 지출 비율", 13f, R.color.text_secondary, false).apply {
+            setPadding(0, dp(16), 0, 0)
+        })
+        if (outCats.isEmpty()) {
+            outCard.addView(Ui.text(this, "이 기간에는 지출이 없어요", 14f, R.color.text_muted, false).apply {
+                setPadding(0, dp(12), 0, 0)
+            })
+        } else {
+            for ((cat, amt) in outCats) {
+                val pct = if (tIn > 0) amt * 100.0 / tIn else 0.0
+                outCard.addView(categoryStatRow(cat, amt, pct))
+            }
+        }
+        val outLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        outLp.topMargin = dp(12)
+        allowStatsBox.addView(outCard, outLp)
+
+        // ── 수입 분류 카드 ──
+        val inCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 20, R.color.card_bg, R.color.card_stroke)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        val inHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        inHead.addView(Ui.text(this, "수입 분류", 18f, R.color.green_900, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        inHead.addView(Ui.text(this, "${Ui.fmtNum(tIn)}원", 18f, R.color.green_700, true))
+        inCard.addView(inHead)
+        inCard.addView(Ui.text(this, "총 수입 대비 분류별 수입 비율", 13f, R.color.text_secondary, false).apply {
+            setPadding(0, dp(12), 0, 0)
+        })
+        if (inCats.isEmpty()) {
+            inCard.addView(Ui.text(this, "이 기간에는 수입이 없어요", 14f, R.color.text_muted, false).apply {
+                setPadding(0, dp(12), 0, 0)
+            })
+        } else {
+            for ((cat, amt) in inCats) {
+                val pct = if (tIn > 0) amt * 100.0 / tIn else 0.0
+                inCard.addView(categoryStatRow(cat, amt, pct))
+            }
+        }
+        val inLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inLp.topMargin = dp(12)
+        allowStatsBox.addView(inCard, inLp)
+    }
+
     private fun askDeleteAllowance(e: AllowanceEntry) {
         AlertDialog.Builder(this)
             .setTitle("기록 삭제")
@@ -1937,9 +2303,6 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(10), dp(20), dp(4))
         }
-        val typeGroup = PillGroup(this, listOf("수입", "지출"), listOf("in", "out"), "out")
-        col.addView(Ui.text(this, "종류", 13f, R.color.text_secondary, true))
-        col.addView(typeGroup.root, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
         fun input(hint: String, inputType: Int): EditText {
             return EditText(this).apply {
@@ -1949,17 +2312,95 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(color(R.color.text_primary))
                 setHintTextColor(color(R.color.text_muted))
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = Ui.cardBg(this@MainActivity, 12)
+                background = Ui.cardBg(this@MainActivity, 12, R.color.white, R.color.card_stroke)
             }
         }
 
-        val amount = input("금액 (원)", InputType.TYPE_CLASS_NUMBER)
-        col.addView(Ui.text(this, "금액", 13f, R.color.text_secondary, true).apply { setPadding(0, dp(12), 0, 0) })
-        col.addView(amount, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        // v2.1: + 수입 / - 지출 토글 (본인 전용 — 구성원 선택 없음)
+        var type = "out"
+        var cat = AllowanceStore.categoriesFor(false).first()   // 지출 기본 = 간식
+        val typeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val typeIn = Ui.text(this, "+ 수입", 15f, R.color.text_secondary, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(14))
+        }
+        val typeOut = Ui.text(this, "− 지출", 15f, R.color.text_secondary, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(14))
+        }
+        typeRow.addView(typeIn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+        typeRow.addView(typeOut, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
 
-        val memo = input("내용 (예: 할머니 용돈, 문방구)", InputType.TYPE_CLASS_TEXT)
-        col.addView(Ui.text(this, "내용", 13f, R.color.text_secondary, true).apply { setPadding(0, dp(12), 0, 0) })
-        col.addView(memo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        lateinit var paintType: () -> Unit
+        paintType = {
+            for ((tv, key) in listOf(typeIn to "in", typeOut to "out")) {
+                val on = type == key
+                tv.background = Ui.pillBg(
+                    this@MainActivity,
+                    if (on) R.color.green_100 else R.color.white,
+                    14,
+                    if (on) R.color.green_600 else R.color.card_stroke
+                )
+                tv.setTextColor(color(if (on) R.color.green_900 else R.color.text_secondary))
+            }
+        }
+
+        val catBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var paintCats: () -> Unit
+        paintCats = {
+            catBox.removeAllViews()
+            val cats = AllowanceStore.categoriesFor(type == "in")
+            var idx = 0
+            while (idx < cats.size) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (j in 0 until 3) {
+                    val k = idx + j
+                    if (k >= cats.size) {
+                        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                        continue
+                    }
+                    val c = cats[k]
+                    val on = c == cat
+                    val tv = Ui.text(this, c, 14.5f, if (on) R.color.white else R.color.green_700, true).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(dp(4), dp(11), dp(4), dp(11))
+                        background = Ui.pillBg(this@MainActivity, if (on) R.color.green_600 else R.color.white, 12, if (on) 0 else R.color.green_200)
+                        setOnClickListener { cat = c; paintCats() }
+                    }
+                    row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = if (j < 2) dp(6) else 0
+                    })
+                }
+                val rlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                rlp.topMargin = dp(6)
+                catBox.addView(row, rlp)
+                idx += 3
+            }
+        }
+        typeIn.setOnClickListener {
+            if (type != "in") {
+                type = "in"
+                cat = AllowanceStore.categoriesFor(true).first()
+                paintType()
+                paintCats()
+            }
+        }
+        typeOut.setOnClickListener {
+            if (type != "out") {
+                type = "out"
+                cat = AllowanceStore.categoriesFor(false).first()
+                paintType()
+                paintCats()
+            }
+        }
+        paintType()
+        paintCats()
+
+        col.addView(typeRow)
+
+        val amount = input("금액 (원)", InputType.TYPE_CLASS_NUMBER)
+        col.addView(Ui.text(this, "금액 (원)", 13f, R.color.text_secondary, true).apply { setPadding(0, dp(14), 0, 0) })
+        col.addView(amount, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
         val dateEt = input("YYYY-MM-DD (눌러서 달력에서 고르기)", InputType.TYPE_CLASS_TEXT)
         dateEt.setText(Ui.todayStr())
@@ -1970,24 +2411,31 @@ class MainActivity : AppCompatActivity() {
             if (cur != null) {
                 try {
                     android.app.DatePickerDialog(this@MainActivity, { _, y, m, dd ->
-                        dateEt.setText(String.format("%04d-%02d-%02d", y, m + 1, dd))
+                        dateEt.setText(String.format(Locale.KOREA, "%04d-%02d-%02d", y, m + 1, dd))
                     }, cur.year, cur.monthValue - 1, cur.dayOfMonth).show()
                 } catch (_: Throwable) {
                 }
             }
         }
-        col.addView(Ui.text(this, "사용 날짜", 13f, R.color.text_secondary, true).apply { setPadding(0, dp(12), 0, 0) })
+        col.addView(Ui.text(this, "날짜", 13f, R.color.text_secondary, true).apply { setPadding(0, dp(14), 0, 0) })
         val dateRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         dateRow.addView(dateEt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val todayBtn = pillButton(this, "오늘", R.color.green_100, R.color.green_700) { dateEt.setText(Ui.todayStr()) }
         dateRow.addView(todayBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
         col.addView(dateRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
+        col.addView(Ui.text(this, "분류", 13f, R.color.text_secondary, true).apply { setPadding(0, dp(14), 0, 0) })
+        col.addView(catBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
+
+        val memo = input("무엇을 받거나 사용했나요?", InputType.TYPE_CLASS_TEXT)
+        col.addView(Ui.text(this, "내용 (선택)", 13f, R.color.text_secondary, true).apply { setPadding(0, dp(14), 0, 0) })
+        col.addView(memo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+
         val dialog = AlertDialog.Builder(this)
-            .setTitle("용돈기입장 입력")
+            .setTitle("용돈 기록 추가")
             .setView(ScrollView(this).apply { addView(col) })
             .setNegativeButton("취소", null)
-            .setPositiveButton("저장", null)
+            .setPositiveButton("저장하기", null)
             .create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -1998,16 +2446,18 @@ class MainActivity : AppCompatActivity() {
                 }
                 val dstr = dateEt.text.toString().trim()
                 val d = Ui.parseDate(dstr)
-                if (d == null || String.format("%04d-%02d-%02d", d.year, d.monthValue, d.dayOfMonth) != dstr) {
+                if (d == null || String.format(Locale.KOREA, "%04d-%02d-%02d", d.year, d.monthValue, d.dayOfMonth) != dstr) {
                     Toast.makeText(this, "날짜를 YYYY-MM-DD 형식으로 적어 주세요", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
                 val kid = prefs.kid ?: return@setOnClickListener
+                val isIncome = type == "in"
                 AllowanceStore.add(
                     this, kid, dstr,
-                    isIncome = typeGroup.selected == "in",
+                    isIncome = isIncome,
                     amount = amt,
-                    memo = memo.text.toString()
+                    memo = memo.text.toString(),
+                    category = AllowanceStore.normalizeCategory(cat, isIncome)
                 )
                 dialog.dismiss()
                 renderAllowance()
