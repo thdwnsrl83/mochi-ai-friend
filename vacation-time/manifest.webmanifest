@@ -1,6 +1,6 @@
 {
-  "name": "사용시간 정산기",
-  "short_name": "사용시간 정산",
+  "name": "핸드폰사용시간 정산기",
+  "short_name": "핸드폰사용시간",
   "description": "다섯 아이의 하루 사용시간을 적고 초과분만큼 칩을 정산하는 우리집 웹앱",
   "lang": "ko",
   "id": "/mochi-ai-friend/vacation-time/",
