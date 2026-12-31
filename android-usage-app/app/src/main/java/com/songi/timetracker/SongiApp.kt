@@ -15,7 +15,8 @@ class SongiApp : Application() {
         } catch (_: Throwable) {
         }
         try {
-            // WorkManager 주기 최소값인 15분마다 실행 (v1.1: 30분 → 15분)
+            // WorkManager 주기 최소값인 15분마다 실행 — '화면 꺼짐 시간 자동 유지' + '미전송 기록 재시도' 전용
+            // (당일 사용시간은 21:00 알람 이후에만 전송된다)
             val req = PeriodicWorkRequestBuilder<PeriodicWorker>(15, TimeUnit.MINUTES)
                 .setInitialDelay(1, TimeUnit.MINUTES)
                 .build()
@@ -23,6 +24,8 @@ class SongiApp : Application() {
                 .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
         } catch (_: Throwable) {
         }
+        // 매일 오후 9시 자동 전송 알람 예약
+        SendSchedule.scheduleNext(this)
     }
 
     companion object {

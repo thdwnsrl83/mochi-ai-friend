@@ -2,13 +2,16 @@ package com.songi.timetracker
 
 import android.content.Context
 import android.content.SharedPreferences
+import org.json.JSONObject
+import java.time.LocalDate
 
 /**
  * 이 기기의 설정값 (SharedPreferences).
- * - kid / deviceType : 누구 기기인지 (이산~이솔 · 폰/태블릿)
+ * - kid / deviceType : 누구 기기인지 (이산~이솔 · 폰/태블릿) — 부모님 PIN 으로만 변경
+ * - screenOffMs : 화면 꺼짐 시간 (15초/30초/1분, 기본 30초) — 부모님 PIN 으로만 변경
  * - apiUrl : 사용시간 정산 시트 Apps Script 웹 앱 주소
- * - auto30 : 30초로 자동 유지 여부
- * - autoSend : 15분마다 + 화면 꺼질 때 자동 전송 여부
+ * - auto30 : 화면 꺼짐 시간 자동 유지 여부 (항상 true 로 유지)
+ * - sentDates : 날짜별 자동 전송 성공 기록 (YYYY-MM-DD → 전송 시각 ms)
  * - freeMin / chipPer30 / payoutRound100 : 시트 Config 값 (기본 180분 · 500칩/30분 · 100칩 반올림)
  */
 class Prefs(context: Context) {
@@ -35,6 +38,13 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("auto30", true)
         set(v) {
             sp.edit().putBoolean("auto30", v).apply()
+        }
+
+    /** 화면 꺼짐 시간(ms) — 15초(15000) / 30초(30000) / 1분(60000) */
+    var screenOffMs: Int
+        get() = sp.getInt("screenOffMs", 30_000)
+        set(v) {
+            sp.edit().putInt("screenOffMs", v).apply()
         }
 
     var autoSend: Boolean
@@ -99,6 +109,53 @@ class Prefs(context: Context) {
         set(v) {
             sp.edit().putInt("lastSendMinutes", v).apply()
         }
+
+    /** 날짜별 전송 성공 기록 읽기 (없으면 빈 맵) */
+    fun sentMap(): Map<String, Long> {
+        val out = HashMap<String, Long>()
+        val raw = try {
+            sp.getString("sentDates", null)
+        } catch (_: Throwable) {
+            null
+        }
+        if (raw.isNullOrBlank()) return out
+        try {
+            val j = JSONObject(raw)
+            val keys = j.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = j.optLong(k, 0L)
+                if (v > 0) out[k] = v
+            }
+        } catch (_: Throwable) {
+        }
+        return out
+    }
+
+    fun sentAt(date: String): Long = sentMap()[date] ?: 0L
+
+    fun isSent(date: String): Boolean = sentAt(date) > 0L
+
+    /** 이 날짜를 시트(DeviceUsage)로 보낸 사실을 기록한다. 오래된 기록은 정리한다. */
+    fun markSent(date: String, ts: Long = System.currentTimeMillis()) {
+        val map = HashMap(sentMap())
+        map[date] = ts
+        try {
+            val cutoff = LocalDate.parse(date).minusDays(60).toString()
+            val j = JSONObject()
+            for ((k, v) in map) {
+                if (k >= cutoff) j.put(k, v)
+            }
+            sp.edit().putString("sentDates", j.toString()).apply()
+        } catch (_: Throwable) {
+            try {
+                val j = JSONObject()
+                for ((k, v) in map) j.put(k, v)
+                sp.edit().putString("sentDates", j.toString()).apply()
+            } catch (_: Throwable) {
+            }
+        }
+    }
 
     fun saveRemoteConfig(freeMin: Int, chipPer30: Int, payoutMode: String) {
         sp.edit()

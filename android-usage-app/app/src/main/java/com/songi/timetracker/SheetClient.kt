@@ -18,18 +18,11 @@ import java.net.URL
  *
  * 쓰기(write) action 은 코드와 정확히 같은 모양으로만 보낸다:
  *  - saveDeviceUsage : 앱 전용 기기별 사용시간 → DeviceUsage 시트 (정산표 Records 와 별개)
- *  - markPaid        : v1.2 「정산 확인」 탭의 '칩 내고 정산완료'
- *                      POST { action:'markPaid', date:'YYYY-MM-DD', kid:'이산' }
- *                      → 확정(confirmed=true)된 기록만 paid=true 로 저장
- *                      → { ok:true, action:'markPaid', record:{date,kid,minutes,overMin,exactChips,payoutChips,paid,confirmed,updatedAt}, serverTime }
- *                      → 실패 { ok:false, error:'not confirmed' | 'record not found' | ... }
+ *                      POST { action:'saveDeviceUsage', date, kid, device, minutes, deviceId, model, appVersion }
+ *                      → (날짜·아이·기기) 1행 upsert. Records(정산표)는 절대 건드리지 않는다.
+ *  - markPaid        : (v1.2 호환) POST { action:'markPaid', date, kid } — 확정(confirmed=true) 기록만 paid=true
  *
- * 이 앱은 기존 정산표(Records)에 직접 쓰지 않는다.
- *  - 기존 saveDay 는 (날짜,아이) 한 줄에 minutes 하나만 저장하고, 목록에 없는 아이의 그 날 행을 지운다.
- *    → 앱이 saveDay 를 부르면 아빠가 입력한 다른 아이 기록·폰/태블릿 기록을 덮어쓰게 된다.
- *  - 그래서 기기별 사용시간은 별도 시트(DeviceUsage)에 쌓는 새 action 'saveDeviceUsage' 로 보낸다.
- *    (android-usage-app/apps-script/Code.gs 패치를 Apps Script 에 붙이고 새 버전으로 배포하면 켜진다.
- *     패치 전 서버는 { ok:false, error:'unknown action: saveDeviceUsage' } 를 돌려주고, 아무것도 바뀌지 않는다.)
+ * 이 앱은 기존 정산표(Records)에 직접 쓰지 않는다 — 기기별 사용시간은 DeviceUsage 시트에만 쌓는다.
  */
 object SheetClient {
 
@@ -41,6 +34,7 @@ object SheetClient {
     data class ListResult(
         val ok: Boolean,
         val records: List<SettleRec>,
+        val deviceUsage: List<DeviceUse>,
         val config: RemoteConfig?,
         val error: String
     )
@@ -61,7 +55,7 @@ object SheetClient {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/1.2 (Android ${Build.VERSION.RELEASE})")
+                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.0 (Android ${Build.VERSION.RELEASE})")
                 if (method == "POST" && payload != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "text/plain;charset=utf-8")
@@ -107,20 +101,20 @@ object SheetClient {
         }
     }
 
-    /* ─────────────────────── v1.2 정산 확인 — GET ?action=list ─────────────────────── */
+    /* ─────────────────────── 정산내역 — GET ?action=list ─────────────────────── */
 
     /**
-     * GET ?action=list (읽기 전용) → records 전체 + config.
+     * GET ?action=list (읽기 전용) → records 전체 + deviceUsage + config.
      * 응답 모양은 Code.gs doGet 과 동일: { ok:true, records:[...], config:{freeMin,chipPer30,payoutMode}, deviceUsage, serverTime }
      */
     fun fetchList(apiUrl: String): ListResult {
         return try {
             val sep = if (apiUrl.contains("?")) "&" else "?"
             val r = request(apiUrl + sep + "action=list", "GET", null)
-            if (r.code !in 200..299) return ListResult(false, emptyList(), null, "HTTP ${r.code}")
+            if (r.code !in 200..299) return ListResult(false, emptyList(), emptyList(), null, "HTTP ${r.code}")
             val j = JSONObject(r.body)
             if (!j.optBoolean("ok")) {
-                return ListResult(false, emptyList(), null, j.optString("error", "알 수 없는 오류"))
+                return ListResult(false, emptyList(), emptyList(), null, j.optString("error", "알 수 없는 오류"))
             }
             val out = ArrayList<SettleRec>()
             val arr = j.optJSONArray("records")
@@ -130,6 +124,26 @@ object SheetClient {
                     parseRec(o)?.let { out.add(it) }
                 }
             }
+            val usage = ArrayList<DeviceUse>()
+            val arrU = j.optJSONArray("deviceUsage")
+            if (arrU != null) {
+                for (i in 0 until arrU.length()) {
+                    val o = arrU.optJSONObject(i) ?: continue
+                    val date = o.optString("date", "").trim()
+                    val kid = o.optString("kid", "").trim()
+                    if (date.isEmpty() || kid.isEmpty()) continue
+                    val dev = o.optString("device", "폰").trim()
+                    usage.add(
+                        DeviceUse(
+                            date = date,
+                            kid = kid,
+                            device = if (dev == "태블릿") "태블릿" else "폰",
+                            minutes = o.optInt("minutes", 0),
+                            updatedAt = o.optString("updatedAt", "")
+                        )
+                    )
+                }
+            }
             val cfg = j.optJSONObject("config")?.let { c ->
                 RemoteConfig(
                     freeMin = c.optInt("freeMin", 180),
@@ -137,18 +151,14 @@ object SheetClient {
                     payoutMode = c.optString("payoutMode", "round100")
                 )
             }
-            ListResult(true, out, cfg, "")
+            ListResult(true, out, usage, cfg, "")
         } catch (e: Throwable) {
-            ListResult(false, emptyList(), null, e.message ?: e.javaClass.simpleName)
+            ListResult(false, emptyList(), emptyList(), null, e.message ?: e.javaClass.simpleName)
         }
     }
 
-    /* ─────────────────────── v1.2 정산 확인 — POST markPaid ─────────────────────── */
+    /* ─────────────────────── POST markPaid (v1.2 호환) ─────────────────────── */
 
-    /**
-     * POST { action:'markPaid', date, kid } — Code.gs doPost 의 markPaid 와 파라미터 이름까지 동일.
-     * 확정(confirmed)된 기록만 정산완료(paid=true)로 바꾼다. 확인 다이얼로그에서 사용자가 한 번 더 확인한 뒤에만 부른다.
-     */
     fun markPaid(apiUrl: String, date: String, kid: String): PayResult {
         return try {
             val body = JSONObject()
@@ -199,19 +209,23 @@ object SheetClient {
         }
     }
 
-    /* ─────────────────────── 기기별 사용시간 전송 (v1.1) ─────────────────────── */
+    /* ─────────────────────── 기기별 사용시간 전송 (v1.1 ~ v2.0) ─────────────────────── */
 
-    /** 이 기기의 오늘 실제 앱 사용시간(분)을 시트 DeviceUsage 로 전송 */
+    /**
+     * 이 기기의 실제 앱 사용시간(분)을 시트 DeviceUsage 로 전송.
+     * 성공하면 prefs.markSent(date) 로 그 날짜 전송 완료를 기록한다.
+     */
     fun sendDeviceUsage(
         context: Context,
         prefs: Prefs,
         minutes: Int,
+        date: String = UsageCollector.todayString(),
         now: Long = System.currentTimeMillis()
     ): SendResult {
         val result = try {
             val body = JSONObject()
                 .put("action", "saveDeviceUsage")
-                .put("date", UsageCollector.todayString(now))
+                .put("date", date)
                 .put("kid", prefs.kid ?: "")
                 .put("device", prefs.deviceType)
                 .put("minutes", minutes)
@@ -222,6 +236,7 @@ object SheetClient {
             if (r.code !in 200..299) throw IOException("HTTP ${r.code}")
             val j = JSONObject(r.body)
             if (j.optBoolean("ok")) {
+                prefs.markSent(date, now)
                 SendResult(true, "성공", minutes)
             } else {
                 val err = j.optString("error", "알 수 없는 오류")
@@ -259,9 +274,9 @@ object SheetClient {
 
     private fun appVersion(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.2"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "2.0"
         } catch (_: Throwable) {
-            "1.2"
+            "2.0"
         }
     }
 }

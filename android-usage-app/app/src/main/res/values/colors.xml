@@ -19,5 +19,9 @@
     <color name="amber_100">#FFEDD5</color>
     <color name="gray_100">#F3F4F6</color>
     <color name="orange_600">#EA580C</color>
+    <!-- v2.0: 미정산 빨간 점 배지 · 용돈기입장 지출 -->
+    <color name="badge_red">#EF4444</color>
+    <color name="red_600">#DC2626</color>
+    <color name="red_100">#FEE2E2</color>
     <color name="ic_launcher_background">#16A34A</color>
 </resources>

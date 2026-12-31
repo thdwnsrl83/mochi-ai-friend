@@ -1713,6 +1713,9 @@ h1, h2, h3, p { margin: 0; }
   .reg-calc b { font-size: .92rem; }
   .hit-chips { font-size: 1.7rem; }
 }
+  /* 애들용 통합앱(kidApp=1): 이름 선택 단계·이전 버튼 숨김 */
+  body.kid-app #stageWho { display: none !important; }
+  body.kid-app #btnBackWhat { display: none !important; }
 </style>
 </head>
 <body>
@@ -2086,6 +2089,26 @@ h1, h2, h3, p { margin: 0; }
 
   /* ─────────── consts / state ─────────── */
   var KIDS = ['이산', '이서', '이설', '이수', '이솔'];
+  /* 애들용 통합앱(핸드폰 사용시간 v2.0 WebView) 전용 파라미터 — 없으면(기존 태블릿·웹) 동작 100% 그대로 */
+  var KID_QS = (function () {
+    try { return new URLSearchParams(location.search); } catch (e) { return { get: function () { return null; } }; }
+  })();
+  var KID_KID = String(KID_QS.get('kid') || '');
+  var KID_APP = KID_QS.get('kidApp') === '1' && KIDS.indexOf(KID_KID) >= 0;
+  var KID_SETTLE = { date: '', chips: 0 };
+  if (KID_APP) {
+    var kidSdQ = String(KID_QS.get('settleDate') || '');
+    var kidScQ = Math.max(0, Math.round(Number(KID_QS.get('settleChips')) || 0));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(kidSdQ) && kidScQ > 0) {
+      var kidSdD = new Date(kidSdQ + 'T00:00:00');
+      if (!isNaN(kidSdD.getTime()) && kidSdD.getFullYear() === Number(kidSdQ.slice(0, 4))
+          && (kidSdD.getMonth() + 1) === Number(kidSdQ.slice(5, 7))
+          && kidSdD.getDate() === Number(kidSdQ.slice(8, 10))) KID_SETTLE = { date: kidSdQ, chips: kidScQ };
+    }
+  }
+  var kidSettleActive = false;   // 정산 결제 화면 직행 상태(완료 시 AndroidBridge.onSettled)
+  var LS_SETTLE_LABELS = 'chip_ledger_kid_settle_labels_v1';
+  var settleLabels = {};         // 기록 id → 정산 날짜(YYYY-MM-DD) — kidApp 정산 기록 표시용
   /* STEP 2 항목: PC 시간 → 핸드폰&태블릿 → TV 시간.
      slot = 기록의 minutes 배열 자리(과거 기록 호환: 0=PC, 1=핸드폰, 2=태블릿, 3=TV).
      핸드폰&태블릿은 slot 대신 ptChips(직접 입력한 칩)로 저장하고, 시간은 500칩 = 30분으로 환산한다. */
@@ -2286,7 +2309,9 @@ h1, h2, h3, p { margin: 0; }
     var tv = Number(ms[3]) || 0;          // 3 = TV
     var pt = Math.max(0, Math.round(Number(r && r.ptChips) || 0));
     if (pc > 0) parts.push('PC ' + pc + '분');
-    if (pt > 0) parts.push(ptSummaryText(pt));
+    if (pt > 0) parts.push((KID_APP && r && r.id && settleLabels[r.id])
+      ? ('핸드폰 정산 ' + settleLabels[r.id] + ' (' + fmt(pt) + '칩)')
+      : ptSummaryText(pt));
     if (ph > 0) parts.push('핸드폰 ' + ph + '분');
     if (tb > 0) parts.push('태블릿 ' + tb + '분');
     if (tv > 0) parts.push('TV ' + tv + '분');
@@ -2301,6 +2326,18 @@ h1, h2, h3, p { margin: 0; }
       }
     }
     return parts.join(' + ');
+  }
+  function saveSettleLabels() { try { localStorage.setItem(LS_SETTLE_LABELS, JSON.stringify(settleLabels)); } catch (e) {} }
+  function draftSummary() {
+    if (KID_APP && kidSettleActive && KID_SETTLE.date) {
+      var parts = [];
+      var tv = Number(draft.minutes && draft.minutes[3]) || 0;
+      var pt = Math.max(0, Math.round(Number(draft.ptChips) || 0));
+      if (tv > 0) parts.push('TV ' + tv + '분');
+      if (pt > 0) parts.push('핸드폰 정산 ' + KID_SETTLE.date + ' (' + fmt(pt) + '칩)');
+      return parts.join(' + ');
+    }
+    return itemsSummary({ minutes: draft.minutes, ptChips: draft.ptChips, snacks: draft.snacks });
   }
   function normPhoto(v) {
     if (typeof v !== 'string') return '';
@@ -2978,6 +3015,7 @@ h1, h2, h3, p { margin: 0; }
       { key: 'what', n: '2', lab: '살 것' },
       { key: 'pay', n: '3', lab: '낼 칩' }
     ];
+    if (KID_APP) { defs.shift(); defs.forEach(function (x, i) { x.n = String(i + 1); }); }
     if (stageHasChange()) defs.push({ key: 'change', n: '↩', lab: '거스름돈' });
     defs.push({ key: 'done', n: '✓', lab: '완료' });
     var curIdx = STEP_ORDER[W.step];
@@ -2988,7 +3026,7 @@ h1, h2, h3, p { margin: 0; }
       var isPast = idx < curIdx;
       var cls = 'wz-step' + (isCur ? ' active' : isPast ? ' done' : '');
       var inner = '<span class="wz-n" aria-hidden="true">' + d.n + '</span><span class="wz-lab">' + d.lab + '</span>';
-      if (isPast && W.step !== 'done') {
+      if (isPast && W.step !== 'done' && !(KID_APP && (d.key === 'who' || (kidSettleActive && d.key === 'what')))) {
         h += '<button type="button" class="' + cls + '" data-wzback="' + d.key + '" aria-label="' + d.lab + ' 단계로 돌아가기">' + inner + '</button>';
       } else {
         h += '<span class="' + cls + '"' + (isCur ? ' aria-current="step"' : '') + '>' + inner + '</span>';
@@ -3000,6 +3038,8 @@ h1, h2, h3, p { margin: 0; }
   function goStep(next) {
     if (W.whoTimer) { clearTimeout(W.whoTimer); W.whoTimer = 0; }
     if (next !== 'done') stopDoneTimer();
+    if (KID_APP && next === 'who') next = 'what';
+    if (KID_APP && kidSettleActive && next === 'what') return;
     if (next === 'what' && !draft.who) return;
     if (next === 'pay' && !(draft.who && kioskNeeded() > 0)) return;
     if (next === 'change' && kioskDue() <= 0) next = 'pay';
@@ -3043,18 +3083,21 @@ h1, h2, h3, p { margin: 0; }
   function goHomeFresh() {
     stopDoneTimer();
     if (W.whoTimer) { clearTimeout(W.whoTimer); W.whoTimer = 0; }
+    kidSettleActive = false;
     resetDraft();
     W.done = null;
-    W.anim = W.step === 'who' ? '' : 'back';
-    W.step = 'who';
+    var homeStep = KID_APP ? 'what' : 'who';
+    W.anim = W.step === homeStep ? '' : 'back';
+    W.step = homeStep;
     renderWizard();
     try { window.scrollTo(0, 0); } catch (e) {}
   }
   function goLedgerFromDone() {
     stopDoneTimer();
+    kidSettleActive = false;
     resetDraft();
     W.done = null;
-    W.step = 'who';
+    W.step = KID_APP ? 'what' : 'who';
     W.anim = '';
     renderWizard();
     switchTab('ledger');
@@ -3108,7 +3151,7 @@ h1, h2, h3, p { margin: 0; }
   function renderNeedBar() {
     var needed = kioskNeeded();
     el.needTotal.textContent = fmt(needed) + ' 칩';
-    var sum = itemsSummary({ minutes: draft.minutes, ptChips: draft.ptChips, snacks: draft.snacks });
+    var sum = draftSummary();
     el.needDetail.textContent = sum || '담은 것 없음';
     el.needDetail.title = sum || '';
     var ready = needed > 0;
@@ -3127,7 +3170,7 @@ h1, h2, h3, p { margin: 0; }
     var needed = kioskNeeded();
     el.payWhoDot.setAttribute('data-k', String(Math.max(0, KIDS.indexOf(draft.who))));
     el.payWhoName.textContent = draft.who || '—';
-    el.payItems.textContent = itemsSummary({ minutes: draft.minutes, ptChips: draft.ptChips, snacks: draft.snacks }) || '살 것 없음';
+    el.payItems.textContent = draftSummary() || '살 것 없음';
     el.payNeed.textContent = '(' + fmt(needed) + '칩)';
     renderWzSteps();
   }
@@ -3307,6 +3350,10 @@ h1, h2, h3, p { margin: 0; }
     draft.chips = [0, 0, 0, 0, 0];
     draft.change = [0, 0, 0, 0, 0];
     snackMessage('');
+    if (KID_APP) {
+      draft.who = KID_KID;
+      if (kidSettleActive && KID_SETTLE.date) draft.ptChips = KID_SETTLE.chips;
+    }
   }
   /* 핸드폰&태블릿: 칩 직접 입력 칸 — 숫자만(최대 5자리), 입력 즉시 구매 시간 표시 */
   function normPtDigits(raw) {
@@ -3356,6 +3403,7 @@ h1, h2, h3, p { margin: 0; }
         return;
       }
     }
+    if (KID_APP) { commitRecord(); return; }
     openPinForRecord();
   }
   function openPinForRecord() {
@@ -3381,6 +3429,10 @@ h1, h2, h3, p { margin: 0; }
       change: changeToMap(draft.change),
       updatedAt: new Date(now).toISOString()
     });
+    if (KID_APP && kidSettleActive && KID_SETTLE.date) { settleLabels[rec.id] = KID_SETTLE.date; saveSettleLabels(); }
+    var didSettle = !!(KID_APP && kidSettleActive && KID_SETTLE.date && rec.paid >= rec.needed);
+    var settleDateDone = KID_SETTLE.date;
+    if (didSettle) kidSettleActive = false;
     S.records.push(rec);
     saveRecords();
     if (S.api) {
@@ -3405,6 +3457,13 @@ h1, h2, h3, p { margin: 0; }
     goStep('done');
     startDoneTimer();
     buzz(20);
+    if (didSettle) {
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.onSettled === 'function') {
+          window.AndroidBridge.onSettled(settleDateDone, String(rec.needed));
+        }
+      } catch (e) {}
+    }
     if (S.cctv) takeRecordPhoto(rec.id);
   }
 
@@ -4624,9 +4683,10 @@ h1, h2, h3, p { margin: 0; }
     if (!onKiosk) {
       if (W.step === 'done') {
         stopDoneTimer();
+        kidSettleActive = false;
         resetDraft();
         W.done = null;
-        W.step = 'who';
+        W.step = KID_APP ? 'what' : 'who';
         W.anim = '';
         renderKiosk();
       }
@@ -4758,7 +4818,7 @@ h1, h2, h3, p { margin: 0; }
     el.photoModal.addEventListener('click', function (ev) { if (ev.target === el.photoModal) closePhotoModal(); });
     el.confirmModal.addEventListener('click', function (ev) { if (ev.target === el.confirmModal) el.confirmModal.hidden = true; });
     el.btnCancelShort.addEventListener('click', function () { el.confirmModal.hidden = true; });
-    el.btnOkShort.addEventListener('click', function () { el.confirmModal.hidden = true; openPinForRecord(); });
+    el.btnOkShort.addEventListener('click', function () { el.confirmModal.hidden = true; if (KID_APP) commitRecord(); else openPinForRecord(); });
     el.pinModal.addEventListener('click', function (ev) { if (ev.target === el.pinModal) closePinModal(); });
     el.pinPad.addEventListener('click', function (ev) {
       var b = closest(ev.target, '[data-pin]');
@@ -5034,6 +5094,7 @@ h1, h2, h3, p { margin: 0; }
     loadLocalPins();
     loadLocalCctv();
     loadLocalSnacks();
+    try { settleLabels = JSON.parse(localStorage.getItem(LS_SETTLE_LABELS) || '{}') || {}; } catch (e) { settleLabels = {}; }
     buildPinUi();
     knownToday = todayStr();
     S.date = knownToday;
@@ -5042,6 +5103,19 @@ h1, h2, h3, p { margin: 0; }
     syncFsUi();
     if ('serviceWorker' in navigator) {
       try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+    }
+    if (KID_APP) {
+      try { document.body.classList.add('kid-app'); } catch (e) {}
+      if (el.stageWho) el.stageWho.style.display = 'none';
+      if (el.btnBackWhat) el.btnBackWhat.style.display = 'none';
+      D.rows.forEach(function (row, i) {
+        var it = TIME_ITEMS[i];
+        if (it && (it.key === 'pc' || it.key === 'pt')) row.style.display = 'none';
+      });
+      kidSettleActive = !!(KID_SETTLE.date && KID_SETTLE.chips > 0);
+      resetDraft();
+      W.step = kidSettleActive ? 'pay' : 'what';
+      W.anim = '';
     }
     S.syncState = S.api ? 'syncing' : 'local';
     renderAll();

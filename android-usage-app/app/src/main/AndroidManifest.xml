@@ -61,7 +61,7 @@
                 android:value="Sends today's app usage time to the family usage sheet right when the screen turns off" />
         </service>
 
-        <!-- 재부팅되면 화면 꺼짐 감시 서비스를 다시 시작 -->
+        <!-- 재부팅되면 화면 꺼짐 감시 서비스를 다시 시작하고, 매일 오후 9시 자동 전송 알람을 다시 예약 -->
         <receiver
             android:name=".BootReceiver"
             android:enabled="true"
@@ -69,6 +69,19 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 매일 오후 9시(21:00) 자동 전송 알람 수신 → SendWorker(NetworkType.CONNECTED) 큐에 넣고 다음 알람 재예약 -->
+        <receiver
+            android:name=".DailySendReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.songi.timetracker.ACTION_DAILY_SEND" />
             </intent-filter>
         </receiver>
     </application>

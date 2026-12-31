@@ -11,6 +11,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Telephony
 import android.telecom.TelecomManager
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -18,8 +20,10 @@ data class AppUsage(
     val pkg: String,
     val label: String,
     val ms: Long,
-    /** 지금 이 폰에 설치되어 있지 않아서(삭제됨) 오늘 캐시에 남은 기록으로 보여 주는 앱 */
-    val deleted: Boolean = false
+    /** 지금 이 기기에 설치되어 있지 않아서(삭제됨) 캐시에 남은 기록으로 보여 주는 앱 */
+    val deleted: Boolean = false,
+    /** 이 날짜에 새로 설치된 앱 */
+    val installedToday: Boolean = false
 )
 
 data class UsageResult(
@@ -32,7 +36,7 @@ data class UsageResult(
 )
 
 /**
- * 오늘(00:00 ~ 현재, Asia/Seoul) 실제 앱 사용시간 집계.
+ * 실제 앱 사용시간 집계 (Asia/Seoul 날짜 기준).
  *
  * UsageStatsManager.queryEvents() 로 받은 이벤트를 순서대로 따라가며
  * "화면이 켜져 있고(잠금 아님) + 앱이 앞에 떠 있는" 구간만 더한다.
@@ -49,19 +53,20 @@ data class UsageResult(
  *  - 카카오톡 같은 메신저/채팅 앱은 전화·문자가 아니므로 그대로 포함
  *
  * v1.1 — 삭제된 앱 사용시간 보존:
- *  - 예전에는 런처 아이콘(CATEGORY_LAUNCHER)이 있는 패키지만 집계해서, 이미 지운 앱은 이벤트가 있어도 빠졌다.
- *    이제는 이벤트(ACTIVITY_RESUMED 등)에 실제로 잡힌 패키지라면, 지금 설치되어 있지 않거나 런처 아이콘이 없어도
- *    (위 제외 목록만 아니라면) 오늘 사용시간에 포함한다.
- *  - 집계할 때마다 UsageCache(SharedPreferences JSON, 날짜 키 YYYY-MM-DD)에
- *    {packageName: {label, maxDurationMs}} 를 저장하고, 같은 날 기록은 절대 줄어들지 않게
- *    maxOf(지금 이벤트 합계, 오늘 캐시값) 으로 보존한다.
- *  - 앱이 나중에 삭제되면 캐시에 남은 원래 앱 이름 + "(삭제됨)" 으로 표시한다.
- *    캐시 전에 이미 삭제된 앱은 "삭제된 앱 (패키지명)" 으로 표시한다.
+ *  - 이벤트(ACTIVITY_RESUMED 등)에 실제로 잡힌 패키지라면, 지금 설치되어 있지 않거나
+ *    런처 아이콘이 없어도 (위 제외 목록만 아니라면) 사용시간에 포함한다.
+ *  - 집계할 때마다 UsageCache(날짜별 JSON, 최근 30일)에
+ *    {packageName: {label, maxDurationMs, installedToday, uninstalled}} 를 저장하고,
+ *    같은 날 기록은 절대 줄어들지 않게 maxOf(지금 이벤트 합계, 캐시값)으로 보존한다.
+ *
+ * v2.0 — 날짜별 검색:
+ *  - collect(context, now)        : 오늘 00:00 ~ now
+ *  - collectDay(context, date)    : 지난 날짜(최근 7일 이내) 00:00 ~ 24:00 — 놓친 전날 기록 재전송·과거 조회용
  */
 object UsageCollector {
 
     private val TZ: TimeZone = TimeZone.getTimeZone("Asia/Seoul")
-
+    private const val DAY_MS = 24L * 60L * 60L * 1000L
     private const val SYSTEM_UI = "com.android.systemui"
 
     private val SETTINGS_PKGS = setOf(
@@ -114,6 +119,18 @@ object UsageCollector {
             "%04d-%02d-%02d",
             c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)
         )
+    }
+
+    /** "YYYY-MM-DD" 의 KST 하루 경계 [시작, 끝) */
+    fun dayBoundsMs(date: String): LongArray {
+        return try {
+            val d = LocalDate.parse(date)
+            val s = d.atStartOfDay(TZ.toZoneId()).toInstant().toEpochMilli()
+            longArrayOf(s, s + DAY_MS)
+        } catch (_: Throwable) {
+            val s = todayStartMs()
+            longArrayOf(s, s + DAY_MS)
+        }
     }
 
     private fun resolvePackages(pm: PackageManager, intent: Intent): Set<String> {
@@ -218,7 +235,7 @@ object UsageCollector {
     }
 
     /** 지금 설치되어 있는 앱의 이름 — 설치되어 있지 않으면(삭제됨) null */
-    private fun installedLabel(pm: PackageManager, pkg: String): String? {
+    fun installedLabel(pm: PackageManager, pkg: String): String? {
         return try {
             val ai = pm.getApplicationInfo(pkg, 0)
             try {
@@ -226,6 +243,16 @@ object UsageCollector {
             } catch (_: Throwable) {
                 pkg
             }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /** 그 앱의 첫 설치 시각(ms) — 설치되어 있지 않으면 null */
+    fun firstInstallTime(pm: PackageManager, pkg: String): Long? {
+        return try {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(pkg, 0).firstInstallTime
         } catch (_: Throwable) {
             null
         }
@@ -240,17 +267,42 @@ object UsageCollector {
         return out
     }
 
+    /** 오늘(00:00 ~ now) 실제 앱 사용시간 집계 → UsageCache 에 스냅샷 저장 */
     fun collect(context: Context, now: Long = System.currentTimeMillis()): UsageResult {
+        val start = todayStartMs(now)
+        return collectRange(context, start, now, todayString(now))
+    }
+
+    /**
+     * 지난 날짜(오늘 이전, 최근 7일 이내)의 하루 사용시간을 UsageEvents 로 다시 계산해 캐시에 저장한다.
+     * 이벤트 보존 기간 밖(7일보다 오래된 날)이거나 미래 날짜면 null.
+     */
+    fun collectDay(context: Context, date: String): UsageResult? {
+        val d = try {
+            LocalDate.parse(date)
+        } catch (_: Throwable) {
+            return null
+        }
+        val zone: ZoneId = TZ.toZoneId()
+        val today = LocalDate.now(zone)
+        if (d.isAfter(today)) return null
+        if (d == today) return collect(context)
+        if (d.isBefore(today.minusDays(7))) return null
+        val start = d.atStartOfDay(zone).toInstant().toEpochMilli()
+        return collectRange(context, start, start + DAY_MS, date)
+    }
+
+    private fun collectRange(context: Context, startMs: Long, endMs: Long, date: String): UsageResult {
         val pm = context.packageManager
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val start = todayStartMs(now)
-        val date = todayString(now)
+        val start = startMs
+        val end = maxOf(endMs, startMs)
+        val dayEnd = start + DAY_MS
 
         val dialer = dialerPackages(context, pm)
         val sms = smsPackages(context, pm)
 
         // 제외: 시스템UI · 이 앱 · 홈 런처 · 설정 · 인스톨러/권한 대화상자
-        // (런처 아이콘이 없는 패키지·이미 삭제된 패키지라도, 이 제외 목록만 아니면 집계한다)
         val excludedOther = HashSet<String>()
         excludedOther.add(SYSTEM_UI)
         excludedOther.add(context.packageName)
@@ -259,7 +311,7 @@ object UsageCollector {
         excludedOther.addAll(INSTALLER_PKGS)
 
         val acc = HashMap<String, Long>()
-        val events = usm.queryEvents(start, now)
+        val events = usm.queryEvents(start, end)
         val ev = UsageEvents.Event()
         var screenOn = false
         var fgPkg: String? = null
@@ -279,6 +331,7 @@ object UsageCollector {
                 if (!events.getNextEvent(ev)) break
                 val t = ev.timeStamp
                 if (t < start) continue
+                if (t > end) break
                 val pkg = ev.packageName
                 val type = ev.eventType
                 // ACTIVITY_RESUMED(API 29+) 와 MOVE_TO_FOREGROUND(하위) 는 같은 값(1)
@@ -308,7 +361,7 @@ object UsageCollector {
                 }
             }
         }
-        close(now)
+        close(end)
 
         var phoneMs = 0L
         var smsMs = 0L
@@ -324,7 +377,7 @@ object UsageCollector {
             }
         }
 
-        // 지금 설치되어 있는 앱 이름 읽기 (오늘 캐시에 있던 패키지까지 합쳐서 — 나중에 삭제돼도 이름을 붙이려고)
+        // 지금 설치되어 있는 앱 이름 읽기 (그 날 캐시에 있던 패키지까지 합쳐서 — 나중에 삭제돼도 이름을 붙이려고)
         val cached = try {
             UsageCache.load(context, date)
         } catch (_: Throwable) {
@@ -335,28 +388,35 @@ object UsageCollector {
         allPkgs.addAll(cached.keys)
         val installedLabels = resolveInstalledLabels(pm, allPkgs)
 
-        // 오늘 캐시와 max 로 합치고 저장 — 같은 날 기록은 줄어들지 않는다
-        val merged = UsageCache.merge(context, date, countedNow, phoneMs, smsMs, installedLabels)
+        // 이 날짜(KST 00:00~23:59)에 새로 설치된 앱
+        val installedTodayPkgs = HashSet<String>()
+        for (pkg in allPkgs) {
+            val fit = firstInstallTime(pm, pkg)
+            if (fit != null && fit >= start && fit < dayEnd) installedTodayPkgs.add(pkg)
+        }
+
+        // 그 날 캐시와 max 로 합치고 저장 — 같은 날 기록은 줄어들지 않는다
+        val merged = UsageCache.merge(
+            context, date, countedNow, phoneMs, smsMs, installedLabels, installedTodayPkgs
+        )
 
         var total = 0L
         val apps = ArrayList<AppUsage>()
-        for ((pkg, ms) in merged.packages) {
+        for ((pkg, snap) in merged) {
+            val ms = snap.maxDurationMs
             if (ms <= 0) continue
             total += ms
             val installed = installedLabels[pkg]
-            val cachedName = merged.labels[pkg]
+            val cachedName = snap.label
+            val isNew = snap.installedToday
             if (installed != null) {
-                apps.add(AppUsage(pkg, installed, ms, deleted = false))
+                apps.add(AppUsage(pkg, installed, ms, deleted = false, installedToday = isNew))
             } else {
-                val name = if (!cachedName.isNullOrBlank()) {
-                    "$cachedName (삭제됨)"
-                } else {
-                    "삭제된 앱 ($pkg)"
-                }
-                apps.add(AppUsage(pkg, name, ms, deleted = true))
+                val name = if (!cachedName.isNullOrBlank()) cachedName else "삭제된 앱 ($pkg)"
+                apps.add(AppUsage(pkg, name, ms, deleted = true, installedToday = false))
             }
         }
         apps.sortByDescending { it.ms }
-        return UsageResult(total, apps, merged.phoneMs, merged.smsMs, start, now)
+        return UsageResult(total, apps, UsageCache.phoneMs(context, date), UsageCache.smsMs(context, date), start, end)
     }
 }
