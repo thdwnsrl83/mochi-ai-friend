@@ -1007,14 +1007,14 @@ input[type="number"] { -moz-appearance: textfield; }
         <div class="field">
           <label for="in-height">키</label>
           <div class="input-wrap">
-            <input class="num-input" id="in-height" type="number" step="0.1" min="80" max="230" inputmode="decimal" placeholder="161">
+            <input class="num-input" id="in-height" type="number" step="0.1" min="80" max="230" inputmode="decimal">
             <span class="unit">cm</span>
           </div>
         </div>
         <div class="field">
           <label for="in-weight">체중</label>
           <div class="input-wrap">
-            <input class="num-input" id="in-weight" type="number" step="0.1" min="20" max="200" inputmode="decimal" placeholder="63.0">
+            <input class="num-input" id="in-weight" type="number" step="0.1" min="20" max="200" inputmode="decimal">
             <span class="unit">kg</span>
           </div>
         </div>
@@ -1258,13 +1258,12 @@ input[type="number"] { -moz-appearance: textfield; }
   const roleLabel = r => ROLE_LABELS[r] || r;
 
   const DEFAULT_PROFILES = {
-    // 이서: 키 161cm·체중 63.0kg 기준, 목표 53.0kg (-10kg), 2014년생 여 / 아빠: 1983년생 남
+    // 이서: 목표 53.0kg, 2014년생 여 / 아빠: 1983년생 남 — 키·체중은 기본값 없이 직접 입력한 기록만 씁니다.
     daughter: { goal: 53, birthYear: 2014, sex: 'F' },
     dad: { goal: null, birthYear: 1983, sex: 'M' }
   };
 
-  // 초기 시드: 이서 2026-12-28에 아직 기록이 전혀 없을 때만 화면에 보여 주는 기본값(저장 전 표시용)
-  const SEED_ENTRY = { role: 'daughter', date: '2026-12-28', height: 161, weight: 63.0 };
+  // 키·체중 기본값(씨앗) 없음 — 기록이 없는 날은 빈칸으로 시작합니다.
 
   // 운동 2종: 30분 단위 스텝퍼. kcal = MET × 체중kg × (분/60)
   // (시트에는 name: 'running' / 'strength', mins: 30·60·…, kcal 로 저장)
@@ -1273,7 +1272,6 @@ input[type="number"] { -moz-appearance: textfield; }
     { key: 'strength', label: '근력운동', met: 4.5 }
   ];
   const WORKOUT_STEP = 30;
-  const EX_DEFAULT_WEIGHT = 60;
 
   const pad = n => String(n).padStart(2, '0');
   const toKeyDate = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -1406,18 +1404,9 @@ input[type="number"] { -moz-appearance: textfield; }
     } catch (_) { return null; }
   }
 
-  function getSeedEntry(role, date) {
-    if (role !== SEED_ENTRY.role || date !== SEED_ENTRY.date) return null;
-    return {
-      height: SEED_ENTRY.height, weight: SEED_ENTRY.weight,
-      intake: null, note: '', workouts: [],
-      checks: [], meals: [], snacks: [], updatedAt: ''
-    };
-  }
-
   function getOrBlank(role, date) {
-    // 저장된 기록이 없으면 씨앗(이서 2026-12-28: 161cm·63.0kg)을 기본값으로 시작해, 첫 저장 때 함께 기록됩니다.
-    return readEntry(role, date) || getSeedEntry(role, date) || {
+    // 저장된 기록이 없으면 키·체중 모두 빈칸인 새 기록으로 시작합니다.
+    return readEntry(role, date) || {
       height: null, weight: null, intake: null, note: '', workouts: [],
       checks: [], meals: [], snacks: [], updatedAt: ''
     };
@@ -1489,8 +1478,7 @@ input[type="number"] { -moz-appearance: textfield; }
   const inNote = document.getElementById('in-note');
 
   function renderSummaryTile(role) {
-    const stored = readEntry(role, currentDate);
-    const entry = stored || getSeedEntry(role, currentDate);
+    const entry = readEntry(role, currentDate);
     const prev = getLatestBefore(role, currentDate);
     const wEl = document.getElementById(`tile-${role}-w`);
     const rEl = document.getElementById(`tile-${role}-remain`);
@@ -1638,21 +1626,26 @@ input[type="number"] { -moz-appearance: textfield; }
     renderRemain('ex', e);
   }
 
-  // 운동 kcal 계산: MET × 현재 체중(입력값 → 최근 기록 → 60kg) × (분/60)
+  // 운동 kcal 계산: MET × 현재 체중(입력값 → 최근 기록) × (분/60)
+  // 체중을 아직 모르면(기본값 없음) 계산하지 않습니다.
   function getCurrentWeightKg() {
     const typed = parseFloat(inW.value);
     if (Number.isFinite(typed) && typed > 0) return typed;
     const rec = readEntry(currentRole, currentDate) || getLatestBefore(currentRole, currentDate)
       || readEntry(currentRole, todayStr) || getLatestBefore(currentRole, todayStr);
     if (rec && Number.isFinite(Number(rec.weight)) && rec.weight > 0) return Number(rec.weight);
-    return EX_DEFAULT_WEIGHT;
+    return null;
+  }
+  function workoutKcalAt(kind, mins, weightKg) {
+    const t = WORKOUT_TYPES.find(x => x.key === kind);
+    const w = Number(weightKg);
+    const m = Number(mins);
+    if (!t || !Number.isFinite(w) || w <= 0) return 0;
+    if (!Number.isFinite(m) || m <= 0) return 0;
+    return Math.max(1, Math.round(t.met * w * (m / 60)));
   }
   function workoutKcal(kind, mins) {
-    const t = WORKOUT_TYPES.find(x => x.key === kind);
-    if (!t) return 0;
-    const m = Number(mins);
-    if (!Number.isFinite(m) || m <= 0) return 0;
-    return Math.max(1, Math.round(t.met * getCurrentWeightKg() * (m / 60)));
+    return workoutKcalAt(kind, mins, getCurrentWeightKg());
   }
 
   function setWorkoutMins(kind, mins) {
@@ -1675,6 +1668,7 @@ input[type="number"] { -moz-appearance: textfield; }
     writeEntry(currentRole, currentDate, cur);
     buzz(next > prevMins ? 14 : 8);
     if (next === 0) toast(`${t.label} 0분 (해제)`);
+    else if (!getCurrentWeightKg()) toast(`${t.label} ${next}분 · 오늘 몸무게를 입력하면 칼로리가 계산돼요`);
     else if (next > prevMins) toast(`${t.label} ${next}분 (+${kcal.toLocaleString()} kcal)`);
     else toast(`${t.label} ${next}분 (${kcal.toLocaleString()} kcal)`);
     loadAll();
@@ -1689,7 +1683,9 @@ input[type="number"] { -moz-appearance: textfield; }
   function renderExerciseCards() {
     const cur = getOrBlank(currentRole, currentDate);
     const w = getCurrentWeightKg();
-    document.getElementById('ex-weight-hint').textContent = `오늘 몸무게 ${Number(w).toFixed(1)}kg 기준이에요`;
+    document.getElementById('ex-weight-hint').textContent = w
+      ? `오늘 몸무게 ${Number(w).toFixed(1)}kg 기준이에요`
+      : '오늘 몸무게를 입력하면 운동 칼로리를 계산해요';
     WORKOUT_TYPES.forEach(t => {
       const card = document.getElementById(`ex-card-${t.key}`);
       const meta = document.getElementById(`ex-meta-${t.key}`);
@@ -1703,7 +1699,7 @@ input[type="number"] { -moz-appearance: textfield; }
       const kcal = mins > 0 ? ((Number.isFinite(storedKcal) && storedKcal > 0) ? storedKcal : workoutKcal(t.key, mins)) : 0;
       card.setAttribute('aria-checked', String(mins > 0));
       val.textContent = `${mins}분`;
-      meta.textContent = `${kcal.toLocaleString()} kcal`;
+      meta.textContent = (mins > 0 && !kcal) ? '몸무게 입력 후 계산' : `${kcal.toLocaleString()} kcal`;
       minus.disabled = mins <= 0;
       main.setAttribute('aria-label', `${t.label} 30분 추가`);
     });
@@ -2118,11 +2114,10 @@ input[type="number"] { -moz-appearance: textfield; }
         const intakeNow = entryIntake(entry);
         inIntake.value = intakeNow > 0 ? String(intakeNow) : '';
       } else {
-        // 이서 2026-12-28에 기록이 전혀 없을 때만 기본값(161cm · 63.0kg)을 미리 보여 줍니다.
-        const seed = getSeedEntry(currentRole, currentDate);
+        // 기록이 없는 날: 체중은 빈칸, 키는 전에 입력한 키가 있으면 그 값만 미리 보여 줍니다.
         const prev = getLatestBefore(currentRole, currentDate);
-        inH.value = seed ? seed.height : (prev && prev.height ? prev.height : '');
-        inW.value = seed ? Number(seed.weight).toFixed(1) : '';
+        inH.value = prev && prev.height ? prev.height : '';
+        inW.value = '';
         inIntake.value = '';
         inNote.value = '';
       }
@@ -2156,6 +2151,8 @@ input[type="number"] { -moz-appearance: textfield; }
     cur.weight = v.weight;
     cur.intake = v.intake;
     cur.note = v.note;
+    // 몸무게 없이 담아 둔 운동(kcal 0)은 체중을 입력해 저장할 때 다시 계산합니다.
+    if (cur.weight > 0) cur.workouts = cur.workouts.map(wk => (wk.kcal > 0 ? wk : { ...wk, kcal: workoutKcalAt(wk.name, wk.mins, cur.weight) }));
     writeEntry(currentRole, currentDate, cur);
     loadAll();
     if (!silent) { buzz(18); toast('저장했어요'); }
@@ -2230,7 +2227,7 @@ input[type="number"] { -moz-appearance: textfield; }
   inIntake.addEventListener('input', updateMetrics);
   // 섭취 칼로리는 입력을 마치고 칸을 벗어나면(또는 Enter) 바로 저장합니다.
   inIntake.addEventListener('change', () => {
-    const stored = readEntry(currentRole, currentDate) || getSeedEntry(currentRole, currentDate);
+    const stored = readEntry(currentRole, currentDate);
     const v = formValues();
     if (stored && stored.height === v.height && stored.weight === v.weight
       && entryIntake(stored) === v.intake && stored.note === v.note) return;
@@ -2368,12 +2365,46 @@ input[type="number"] { -moz-appearance: textfield; }
     };
   }
 
+  // ── 데이터 초기화 표시 ──
+  // 시트 profiles 탭에 key 'reset', value {"at":"<ISO 시각>"} 행이 있으면
+  // 그 시각보다 먼저 만들어지거나 고쳐진 기기(localStorage) 기록은 지웁니다.
+  // (시트에서 지운 옛 기록을 기기에 남아 있던 사본이 다시 올리는 것을 막습니다)
+  const RESET_MARK_KEY = 'wd_data_reset_at';
+  function applyServerReset(serverProfiles) {
+    const r = serverProfiles ? serverProfiles.reset : null;
+    const at = (r && typeof r === 'object') ? String(r.at || '') : '';
+    const atMs = Date.parse(at);
+    if (!at || !Number.isFinite(atMs)) return false;
+    let appliedMs = NaN;
+    try { appliedMs = Date.parse(localStorage.getItem(RESET_MARK_KEY) || ''); } catch (_) {}
+    if (Number.isFinite(appliedMs) && appliedMs >= atMs) return false;
+    let removed = 0;
+    ['daughter', 'dad'].forEach(role => {
+      const prefix = `wd:${role}:`;
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(prefix) && /^\d{4}-\d{2}-\d{2}$/.test(k.slice(prefix.length))) keys.push(k);
+      }
+      keys.forEach(k => {
+        let t = NaN;
+        try { t = Date.parse(JSON.parse(localStorage.getItem(k)).updatedAt || ''); } catch (_) {}
+        if (!(Number.isFinite(t) && t >= atMs)) { localStorage.removeItem(k); removed++; }
+      });
+    });
+    try { localStorage.setItem(RESET_MARK_KEY, at); } catch (_) {}
+    return removed > 0;
+  }
+
   // 서버(시트) 데이터를 양방향 병합: 최신 updatedAt 우선, 로컬에만 있는 항목은 시트로 올림
   function mergeFromServer(data) {
     let changed = false;
     const handled = new Set();
     const serverEntries = (data && data.entries && typeof data.entries === 'object') ? data.entries : {};
     const serverProfiles = (data && data.profiles && typeof data.profiles === 'object') ? data.profiles : {};
+
+    // 시트의 초기화 표시보다 오래된 기기 기록은 먼저 지워, 아래 '로컬에만 있는 항목 올리기'에서 되살아나지 않게 합니다.
+    if (applyServerReset(serverProfiles)) changed = true;
 
     Object.keys(serverEntries).forEach(key => {
       const m = /^(daughter|dad):(\d{4}-\d{2}-\d{2})$/.exec(key);
