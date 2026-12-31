@@ -2370,11 +2370,14 @@ input[type="number"] { -moz-appearance: textfield; }
   // 그 시각보다 먼저 만들어지거나 고쳐진 기기(localStorage) 기록은 지웁니다.
   // (시트에서 지운 옛 기록을 기기에 남아 있던 사본이 다시 올리는 것을 막습니다)
   const RESET_MARK_KEY = 'wd_data_reset_at';
-  function applyServerReset(serverProfiles) {
+  function serverResetMs(serverProfiles) {
     const r = serverProfiles ? serverProfiles.reset : null;
-    const at = (r && typeof r === 'object') ? String(r.at || '') : '';
-    const atMs = Date.parse(at);
-    if (!at || !Number.isFinite(atMs)) return false;
+    const atMs = (r && typeof r === 'object') ? Date.parse(String(r.at || '')) : NaN;
+    return Number.isFinite(atMs) ? atMs : 0;
+  }
+  function applyServerReset(serverProfiles) {
+    const atMs = serverResetMs(serverProfiles);
+    if (!atMs) return false;
     let appliedMs = NaN;
     try { appliedMs = Date.parse(localStorage.getItem(RESET_MARK_KEY) || ''); } catch (_) {}
     if (Number.isFinite(appliedMs) && appliedMs >= atMs) return false;
@@ -2392,7 +2395,7 @@ input[type="number"] { -moz-appearance: textfield; }
         if (!(Number.isFinite(t) && t >= atMs)) { localStorage.removeItem(k); removed++; }
       });
     });
-    try { localStorage.setItem(RESET_MARK_KEY, at); } catch (_) {}
+    try { localStorage.setItem(RESET_MARK_KEY, new Date(atMs).toISOString()); } catch (_) {}
     return removed > 0;
   }
 
@@ -2402,6 +2405,7 @@ input[type="number"] { -moz-appearance: textfield; }
     const handled = new Set();
     const serverEntries = (data && data.entries && typeof data.entries === 'object') ? data.entries : {};
     const serverProfiles = (data && data.profiles && typeof data.profiles === 'object') ? data.profiles : {};
+    const resetMs = serverResetMs(serverProfiles);
 
     // 시트의 초기화 표시보다 오래된 기기 기록은 먼저 지워, 아래 '로컬에만 있는 항목 올리기'에서 되살아나지 않게 합니다.
     if (applyServerReset(serverProfiles)) changed = true;
@@ -2410,8 +2414,10 @@ input[type="number"] { -moz-appearance: textfield; }
       const m = /^(daughter|dad):(\d{4}-\d{2}-\d{2})$/.exec(key);
       if (!m) return;
       const role = m[1], date = m[2];
-      handled.add(key);
       const remote = normalizeEntry(serverEntries[key]);
+      // 초기화 표시보다 오래된 서버 기록은 없는 것으로 봅니다(초기화 전에 캐시된 옛 페이지가 다시 올린 사본 포함).
+      if (resetMs && !(Date.parse(remote.updatedAt || '') >= resetMs)) return;
+      handled.add(key);
       const localStored = readEntry(role, date);
       const local = localStored ? normalizeEntry(localStored) : null;
       const rAt = remote.updatedAt || '';
