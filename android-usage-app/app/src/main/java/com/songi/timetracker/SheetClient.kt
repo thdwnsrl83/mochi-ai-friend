@@ -20,6 +20,8 @@ import java.net.URL
  *  - saveDeviceUsage : 앱 전용 기기별 사용시간 → DeviceUsage 시트 (정산표 Records 와 별개)
  *                      POST { action:'saveDeviceUsage', date, kid, device, minutes, deviceId, model, appVersion }
  *                      → (날짜·아이·기기) 1행 upsert. Records(정산표)는 절대 건드리지 않는다.
+ *                      v2.3: 최종 전송(sendDeviceUsage, markSent O)과 별개로, 하루 중 누적 시간을 조용히 upsert 하는
+ *                            shareDeviceUsage(전송 완료 표시 X)도 같은 action 을 쓴다 — 다른 기기가 최신 시간을 읽는다.
  *  - markPaid        : (v1.2 호환) POST { action:'markPaid', date, kid } — 확정(confirmed=true) 기록만 paid=true
  *
  * 이 앱은 기존 정산표(Records)에 직접 쓰지 않는다 — 기기별 사용시간은 DeviceUsage 시트에만 쌓는다.
@@ -55,7 +57,7 @@ object SheetClient {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.0 (Android ${Build.VERSION.RELEASE})")
+                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.3 (Android ${Build.VERSION.RELEASE})")
                 if (method == "POST" && payload != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "text/plain;charset=utf-8")
@@ -222,7 +224,39 @@ object SheetClient {
         date: String = UsageCollector.todayString(),
         now: Long = System.currentTimeMillis()
     ): SendResult {
-        val result = try {
+        val result = postDeviceUsage(context, prefs, minutes, date)
+        if (result.ok) prefs.markSent(date, now)
+
+        prefs.lastSendAt = now
+        prefs.lastSendOk = result.ok
+        prefs.lastSendMsg = result.message
+        prefs.lastSendMinutes = minutes
+        try {
+            context.sendBroadcast(Intent(SongiApp.ACTION_SENT).setPackage(context.packageName))
+        } catch (_: Throwable) {
+        }
+        return result
+    }
+
+    /**
+     * v2.3 실시간 공유 — 당일 누적 사용시간(분)을 DeviceUsage 시트에 조용히 upsert.
+     *  - 서버의 saveDeviceUsage 는 (날짜·아이·기기) 1행 upsert 라 다른 기기의 GET list 에 바로 최신 분이 읽힌다.
+     *  - 최종 전송(sendDeviceUsage)과 달리 prefs.markSent / lastSend* / ACTION_SENT 를 건드리지 않는다
+     *    → 21:00 정각 최종 전송·전송 완료 표시·정산내역에 영향이 없다. Records(정산표)도 건드리지 않는다.
+     */
+    fun shareDeviceUsage(context: Context, prefs: Prefs, minutes: Int, date: String): Boolean {
+        if (prefs.kid.isNullOrEmpty()) return false
+        return postDeviceUsage(context, prefs, minutes, date).ok
+    }
+
+    /** saveDeviceUsage POST 한 번 (전송 완료 표시·상태 갱신 없음) */
+    private fun postDeviceUsage(
+        context: Context,
+        prefs: Prefs,
+        minutes: Int,
+        date: String
+    ): SendResult {
+        return try {
             val body = JSONObject()
                 .put("action", "saveDeviceUsage")
                 .put("date", date)
@@ -236,7 +270,6 @@ object SheetClient {
             if (r.code !in 200..299) throw IOException("HTTP ${r.code}")
             val j = JSONObject(r.body)
             if (j.optBoolean("ok")) {
-                prefs.markSent(date, now)
                 SendResult(true, "성공", minutes)
             } else {
                 val err = j.optString("error", "알 수 없는 오류")
@@ -252,16 +285,6 @@ object SheetClient {
         } catch (e: Throwable) {
             SendResult(false, e.message ?: e.javaClass.simpleName)
         }
-
-        prefs.lastSendAt = now
-        prefs.lastSendOk = result.ok
-        prefs.lastSendMsg = result.message
-        prefs.lastSendMinutes = minutes
-        try {
-            context.sendBroadcast(Intent(SongiApp.ACTION_SENT).setPackage(context.packageName))
-        } catch (_: Throwable) {
-        }
-        return result
     }
 
     private fun androidDeviceId(context: Context): String {

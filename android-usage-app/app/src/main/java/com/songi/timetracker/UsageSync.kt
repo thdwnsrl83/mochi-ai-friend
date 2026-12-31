@@ -12,11 +12,14 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
 /**
- * 사용시간 스냅샷 갱신 + 시트(DeviceUsage) 자동 전송 규칙 (v2.0).
+ * 사용시간 스냅샷 갱신 + 시트(DeviceUsage) 자동 전송 규칙 (v2.0 ~ v2.3).
  *
  *  - 매일 저녁 9시(21:00, Asia/Seoul) 정각 알람(SendSchedule → DailySendReceiver → SendWorker)으로
  *    그날 사용시간을 시트로 자동 전송한다. (아이들이 누르는 수동 전송 버튼은 없다)
- *  - 당일 21:00 전에는 당일 사용시간을 절대 미리 보내지 않는다. (스냅샷 캐시만 갱신)
+ *  - v2.3 실시간 공유: 화면 꺼질 때(ScreenOffWorker) · 15분 주기(PeriodicWorker) · 앱 열기(MainActivity)
+ *    에는 당일 누적 사용시간을 DeviceUsage 시트로 '조용히' upsert 해 다른 기기가 최신 시간을 읽게 한다.
+ *    — (날짜·아이·기기) 1행 upsert 이고 전송 완료 표시(prefs.markSent)를 남기지 않아
+ *      21:00 정각 최종 전송 · 정산내역(Records 무변경)에 영향을 주지 않는다.
  *  - 21:00 이후 아직 못 보낸 오늘 기록, 그리고 놓친 지난 날(어제 등) 미전송 기록은
  *    15분 주기 워커 · 화면 꺼짐 워커 · 네트워크 복귀 워커가 "즉시" 보낸다.
  *  - 15분 주기 워커는 '화면 꺼짐 시간 자동 유지'와 '미전송 전날 기록 재시도'를 위한 보완이다.
@@ -31,6 +34,9 @@ object UsageSync {
 
     /** 자동 전송 시각 (오후 9시) */
     const val SEND_HOUR = 21
+
+    /** v2.3: 앱을 자주 껐다 켜도 실시간 공유 요청이 몰리지 않게 하는 최소 간격 (ms) */
+    const val LIVE_SHARE_OPEN_GAP_MS = 30_000L
 
     private val TZ: TimeZone = TimeZone.getTimeZone("Asia/Seoul")
 
@@ -62,9 +68,11 @@ object UsageSync {
 
     /**
      * 오늘 사용시간 스냅샷을 갱신하고, 전송할 때가 된 날짜만 시트로 보낸다.
+     * v2.3: 전송과 별개로 오늘 누적 시간을 조용히 실시간 공유(DeviceUsage upsert)한다.
+     *       — 21:00 전에도 공유한다 (정산내역은 21시 전 오늘 기록을 무시하므로 오염 없음).
      *
      * @param forceToday 부모님 PIN 설정의 '지금 시트로 전송' — 21시 전이라도 오늘 기록을 바로 보낸다
-     * @return 보낼 것이 있었다면 모두 성공했는지 (보낼 것이 없었으면 true)
+     * @return 보낼 것이 있었다면 모두 성공했는지 (보낼 것이 없었으면 true) — 실시간 공유 결과는 포함하지 않는다
      */
     fun collectAndSendIfDue(
         context: Context,
@@ -83,19 +91,19 @@ object UsageSync {
         } catch (_: Throwable) {
             null
         }
+        fun todayMinutes(): Int =
+            if (res != null) Math.round(res.totalMs / 60000.0).toInt()
+            else Math.round(UsageCache.totalMs(context, today) / 60000.0).toInt()
 
         var allOk = true
+        var sentTodayNow = false
 
         // 2) 오늘 기록: 21시 이후 && 아직 미전송이거나, 부모님 수동 전송(forceToday)
         val after21 = hourOfDayKst(now) >= SEND_HOUR
         if ((after21 || forceToday) && !prefs.isSent(today)) {
-            val minutes = if (res != null) {
-                Math.round(res.totalMs / 60000.0).toInt()
-            } else {
-                Math.round(UsageCache.totalMs(context, today) / 60000.0).toInt()
-            }
+            val minutes = todayMinutes()
             val r = SheetClient.sendDeviceUsage(context, prefs, minutes, today, now)
-            if (!r.ok) allOk = false
+            if (!r.ok) allOk = false else sentTodayNow = true
         }
 
         // 3) 놓친 지난 날 미전송 기록 재전송 (어제 등, 최근 30일 스냅샷 기준)
@@ -104,7 +112,47 @@ object UsageSync {
             val r = SheetClient.sendDeviceUsage(context, prefs, minutes, d, now)
             if (!r.ok) allOk = false
         }
+
+        // 4) v2.3 실시간 공유 — 오늘 누적 시간을 조용히 DeviceUsage 로 upsert (방금 최종 전송했으면 생략)
+        if (!sentTodayNow && prefs.autoSend) {
+            try {
+                SheetClient.shareDeviceUsage(context, prefs, todayMinutes(), today)
+            } catch (_: Throwable) {
+            }
+            prefs.lastShareAt = now
+        }
         return allOk
+    }
+
+    /**
+     * v2.3: 앱을 열었을 때 오늘 누적 사용시간을 조용히 시트로 upsert (다른 기기가 최신 시간을 읽게).
+     *  - 전송 완료 표시(prefs.markSent)를 남기지 않는다 — 21:00 최종 전송과는 별개.
+     *  - minGapMs 안에 이미 공유했으면 건너뛴다 (앱을 자주 껐다 켜도 요청이 몰리지 않게).
+     */
+    fun shareTodayLive(
+        context: Context,
+        prefs: Prefs,
+        now: Long = System.currentTimeMillis(),
+        minGapMs: Long = 0L
+    ): Boolean {
+        if (prefs.kid.isNullOrEmpty()) return false
+        if (!canSend(context, prefs)) return false
+        if (minGapMs > 0 && now - prefs.lastShareAt < minGapMs) return false
+        val today = UsageCollector.todayString(now)
+        val res = try {
+            UsageCollector.collect(context, now)
+        } catch (_: Throwable) {
+            null
+        }
+        val minutes = if (res != null) Math.round(res.totalMs / 60000.0).toInt()
+        else Math.round(UsageCache.totalMs(context, today) / 60000.0).toInt()
+        val ok = try {
+            SheetClient.shareDeviceUsage(context, prefs, minutes, today)
+        } catch (_: Throwable) {
+            false
+        }
+        prefs.lastShareAt = now
+        return ok
     }
 
     /** today 이전 날짜 중 캐시 스냅샷이 있고 아직 시트로 못 보낸 날짜들 (오래된 날 → 최근 날 순) */

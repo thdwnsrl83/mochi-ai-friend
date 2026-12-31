@@ -81,7 +81,8 @@ class MainActivity : AppCompatActivity() {
 
         private const val PARENT_PIN = "0000"
         private const val STUDY_IDLE_LIMIT_SEC = 120
-        private const val SETTLE_MIN_GAP_MS = 2500L
+        /** v2.3: 홈/사용시간 탭 진입 등 자동 list 조회 최소 간격 (탭을 오가도 요청이 몰리지 않게) */
+        private const val LIST_FETCH_AUTO_GAP_MS = 10_000L
         private const val KIDS_CSV = "이산,이서,이설,이수,이솔"
 
         /** 키오스크(chip-ledger) GitHub Pages + ?api= Apps Script 배포 URL (2026-12-31 배포본) */
@@ -149,6 +150,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var usageTvChips: TextView
     private lateinit var usageTvRule: TextView
     private lateinit var usageTvInfo: TextView
+    /** v2.3: 요약 카드 바로 아래 합산 내역 한 줄 — "📱 핸드폰 X + 📟 태블릿 Y" (합산일 때만) */
+    private lateinit var usageTvSplit: TextView
+    /** v2.3: 앱별 목록은 이 기기 기록만 — 합산 안내 한 줄 */
+    private lateinit var usageTvScope: TextView
     private lateinit var usageAppsBox: LinearLayout
     private lateinit var usageTvEmpty: TextView
     private lateinit var usageTvExcluded: TextView
@@ -170,6 +175,8 @@ class MainActivity : AppCompatActivity() {
     private var settleError = ""
     private var settleFetching = false
     private var settleLastFetchAt = 0L
+    /** v2.3: 저녁 9시 최종 전송(sentAt) 뒤 list 를 한 번 다시 읽었는지 — 그 sentAt 값 */
+    private var postSendRefreshedFor = 0L
 
     /* ── 🛒 키오스크 ── */
     private lateinit var kioskContainer: FrameLayout
@@ -272,9 +279,27 @@ class MainActivity : AppCompatActivity() {
             if (mainShown) {
                 if (currentScreen == SCR_HOME) refreshHomeData()
                 if (currentScreen == SCR_USAGE && usageDate == Ui.todayStr()) refreshUsage()
+                maybeRefreshAfterDailySend()
             }
             handler.postDelayed(this, 30_000L)
         }
+    }
+
+    /**
+     * v2.3: 21시 최종 전송(prefs.sentAt)이 끝난 뒤 한 번 list 를 다시 읽어
+     * 오늘 기록(폰+태블릿 합산)을 정산내역·홈 빨간 점 배지에 반영한다. (전송 시각마다 1회)
+     */
+    private fun maybeRefreshAfterDailySend() {
+        if (!mainShown) return
+        if (!bothPermissionsGranted()) return
+        if (prefs.kid.isNullOrEmpty()) return
+        val today = Ui.todayStr()
+        val sentAt = prefs.sentAt(today)
+        if (sentAt <= 0L || !SettleLogic.isAfter21(System.currentTimeMillis())) return
+        if (postSendRefreshedFor >= sentAt) return
+        if (settleFetching) return
+        postSendRefreshedFor = sentAt
+        refreshSettle(force = true)
     }
 
     private val sentReceiver = object : BroadcastReceiver() {
@@ -500,7 +525,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         refreshHomeData()
-        refreshSettle(force = false) // 읽기 전용 list 조회 (홈 미정산 배지 · 정산내역)
+        refreshSettle(force = false) // 읽기 전용 list 조회 (홈 미정산 배지 · 정산내역 · v2.3 다른 기기 시간)
+
+        // v2.3: 앱을 열면 오늘 누적 사용시간을 조용히 시트로 upsert (다른 기기가 최신 시간을 읽게 · 30초에 한 번)
+        if (UsageSync.canSend(this, prefs)) {
+            Thread {
+                try {
+                    UsageSync.shareTodayLive(this, prefs, System.currentTimeMillis(), UsageSync.LIVE_SHARE_OPEN_GAP_MS)
+                } catch (_: Throwable) {
+                }
+            }.start()
+        }
 
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, 30_000L)
@@ -592,8 +627,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
         when (s) {
-            SCR_HOME -> refreshHomeData()
-            SCR_USAGE -> refreshUsage()
+            SCR_HOME -> {
+                refreshHomeData()
+                refreshSettle(force = false) // v2.3: 다른 기기(핸드폰↔태블릿) 최신 사용시간 합산용 list 조회
+            }
+            SCR_USAGE -> {
+                refreshUsage()
+                refreshSettle(force = false) // v2.3: 다른 기기 최신 사용시간 합산용 list 조회
+            }
             SCR_SETTLE -> {
                 renderSettle()
                 refreshSettle(force = false)
@@ -718,26 +759,28 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        homeName = Ui.text(this, "이름", 23f, R.color.green_900, true)
+        homeName = Ui.text(this, "이름", 23f, R.color.green_900, true).apply { maxLines = 1 }
         nameRow.addView(homeName)
-        homeUsageBadge = Ui.text(this, "📱 0분", 12.5f, R.color.green_700, true).apply {
+        // v2.3: 17sp bold · 여백 넉넉한 알약 배지 — 360dp 좁은 화면에서도 이름과 한 줄에 들어가게
+        homeUsageBadge = Ui.text(this, "📱 0분", 17f, R.color.green_700, true).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(9), dp(3), dp(9), dp(3))
+            setPadding(dp(13), dp(6), dp(13), dp(6))
             background = Ui.pillBg(this@MainActivity, R.color.green_100, 999, 0)
             maxLines = 1
         }
         nameRow.addView(homeUsageBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            marginStart = dp(8)
+            marginStart = dp(9)
         })
         nameCol.addView(nameRow)
         val devRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(4), 0, 0)
         }
-        homeDevice = Ui.text(this, "폰", 12f, R.color.green_700, true).apply {
+        homeDevice = Ui.text(this, "핸드폰", 12.5f, R.color.green_700, true).apply {
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(3), dp(10), dp(3))
             background = Ui.pillBg(this@MainActivity, R.color.green_100, 999, 0)
+            maxLines = 1
         }
         devRow.addView(homeDevice)
         nameCol.addView(devRow)
@@ -750,7 +793,12 @@ class MainActivity : AppCompatActivity() {
             background = Ui.cardBg(this@MainActivity, 22, R.color.card_bg, R.color.card_stroke)
             setPadding(dp(12), dp(11), dp(12), dp(12))
         }
-        group.addView(Ui.text(this, "핸드폰&태블릿", 13.5f, R.color.green_700, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
+        // v2.3: 그룹 제목 "핸드폰 & 태블릿" — 가운데 정렬 · 15.5sp bold · 진녹색으로 한눈에 잘 보이게
+        val groupTitle = Ui.text(this, "핸드폰 & 태블릿", 15.5f, R.color.green_700, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(10))
+        }
+        group.addView(groupTitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
 
         val c1 = iconCard("📱", "사용시간", titleSp = 16f, bgRes = R.color.green_50, strokeRes = R.color.green_200, padH = 12, padV = 11)
@@ -865,17 +913,30 @@ class MainActivity : AppCompatActivity() {
         return Pair(frame, sub)
     }
 
+    /** v2.3: 그 날짜의 '다른 기기'(핸드폰↔태블릿) 최신 수신 분 — list 로 받아 캐시해 둔 값 */
+    private fun otherMinutesFor(date: String): Int {
+        val kid = prefs.kid ?: return 0
+        return DeviceUsageCache.otherMinutes(this, kid, date, prefs.deviceType)
+    }
+
+    /** v2.3: 홈 사용시간 배지·부제·기기 배지에 로컬 실시간 분 + 다른 기기 최신 분 합산 결과 반영 */
+    private fun applyHomeUsage(localMin: Int, date: String) {
+        val t = SettleLogic.usageTotal(prefs.deviceType, localMin, otherMinutesFor(date))
+        homeSubUsage.text = "오늘 ${Ui.fmtMin(t.totalMin)}"
+        homeUsageBadge.text = "📱 ${Ui.fmtMin(t.totalMin)}"
+        homeDevice.text = t.badgeText
+    }
+
     private fun refreshHomeData() {
         val kid = prefs.kid
         homeName.text = kid ?: "이름 없음"
-        homeDevice.text = prefs.deviceType
         applyAvatar(kid)
 
         // ⏱️ 오늘 사용시간 (캐시로 먼저 표시 → 백그라운드 집계로 갱신)
+        // v2.3: 로컬 실시간 분 + 다른 기기 최신 수신 분 합산 — 기기 배지도 "핸드폰&태블릿"/"핸드폰"/"태블릿"
         val today = Ui.todayStr()
         val cachedMins = Math.round(UsageCache.totalMs(this, today) / 60000.0).toInt()
-        homeSubUsage.text = "오늘 ${Ui.fmtMin(cachedMins)}"
-        homeUsageBadge.text = "📱 ${Ui.fmtMin(cachedMins)}"
+        applyHomeUsage(cachedMins, today)
         if (UsageCollector.hasPermission(this) && !homeCollectBusy) {
             homeCollectBusy = true
             Thread {
@@ -889,8 +950,7 @@ class MainActivity : AppCompatActivity() {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     if (res != null) {
                         val m = Math.round(res.totalMs / 60000.0).toInt()
-                        homeSubUsage.text = "오늘 ${Ui.fmtMin(m)}"
-                        homeUsageBadge.text = "📱 ${Ui.fmtMin(m)}"
+                        applyHomeUsage(m, Ui.todayStr())
                     }
                     if (currentScreen == SCR_USAGE && usageDate == Ui.todayStr()) refreshUsageInternal(res)
                 }
@@ -997,7 +1057,7 @@ class MainActivity : AppCompatActivity() {
     private fun lastSendText(): String {
         val kid = prefs.kid ?: return "아직 이 기기 주인이 정해지지 않았어요"
         val parts = ArrayList<String>()
-        parts.add("이 기기: $kid · ${prefs.deviceType}")
+        parts.add("이 기기: $kid · ${SettleLogic.deviceLabel(prefs.deviceType)}")
         parts.add("매일 오후 9시에 자동으로 전송돼요")
         val today = Ui.todayStr()
         val sentAt = prefs.sentAt(today)
@@ -1018,6 +1078,8 @@ class MainActivity : AppCompatActivity() {
      */
     private fun showProfileDialog(first: Boolean) {
         val kids = listOf("이산", "이서", "이설", "이수", "이솔")
+        // v2.3: 화면 표기는 "핸드폰" — 저장·시트 전송 키(서버 호환)는 "폰"/"태블릿" 그대로
+        val deviceLabels = listOf("핸드폰", "태블릿")
         val devices = listOf("폰", "태블릿")
         val timeoutLabels = listOf("15초", "30초", "1분")
         val timeoutVals = listOf("15000", "30000", "60000")
@@ -1031,7 +1093,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(nameGroup.root, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
         col.addView(Ui.text(this, "기기", 14f, R.color.text_secondary, true).apply { setPadding(0, dp(12), 0, 0) })
-        val devGroup = PillGroup(this, devices, devices, if (prefs.deviceType in devices) prefs.deviceType else "폰")
+        val devGroup = PillGroup(this, deviceLabels, devices, if (prefs.deviceType in devices) prefs.deviceType else "폰")
         col.addView(devGroup.root, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
         var timeoutGroup: PillGroup? = null
@@ -1086,7 +1148,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 dialog.dismiss()
                 onProfileApplied(oldKid, name, first)
-                Toast.makeText(this@MainActivity, "$name · $dev 기기로 저장했어요", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "$name · ${SettleLogic.deviceLabel(dev)} 기기로 저장했어요", Toast.LENGTH_SHORT).show()
             }
         }
         dialog.show()
@@ -1104,6 +1166,7 @@ class MainActivity : AppCompatActivity() {
             settleFetching = false
             settleLastFetchAt = 0L
             settleDateTouched = false
+            postSendRefreshedFor = 0L
             settleDate = Ui.addDays(Ui.todayStr(), -1)
             settleBar.setDate(settleDate, false)
             kioskCurrentUrl = ""
@@ -1217,6 +1280,14 @@ class MainActivity : AppCompatActivity() {
         card.addView(usageTvRule)
         addTopMargin(col, card, 10)
 
+        // v2.3: 요약 카드 바로 아래 합산 내역 한 줄 — "📱 핸드폰 X시간 Y분 + 📟 태블릿 Z분" (다른 기기 기록이 있을 때만)
+        usageTvSplit = Ui.text(this, "", 12.5f, R.color.green_700, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(7), dp(4), 0)
+            visibility = View.GONE
+        }
+        col.addView(usageTvSplit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
         usageTvInfo = Ui.text(this, "", 12f, R.color.text_secondary, false).apply {
             setPadding(dp(4), dp(8), dp(4), 0)
         }
@@ -1229,6 +1300,12 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
         appsCard.addView(Ui.text(this, "앱별 사용시간", 16f, R.color.text_primary, true))
+        // v2.3: 앱별 목록은 이 기기 기록만 — 합산(다른 기기 포함) 안내 한 줄
+        usageTvScope = Ui.text(this, "", 12f, R.color.text_muted, false).apply {
+            setPadding(0, dp(4), 0, 0)
+            visibility = View.GONE
+        }
+        appsCard.addView(usageTvScope)
         usageTvEmpty = Ui.text(this, "아직 기록이 없어요", 14f, R.color.text_secondary, false).apply {
             setPadding(0, dp(10), 0, dp(4))
             visibility = View.GONE
@@ -1254,6 +1331,8 @@ class MainActivity : AppCompatActivity() {
             usageAppsBox.removeAllViews()
             usageTvEmpty.visibility = View.VISIBLE
             usageTvEmpty.text = "① 사용 정보 접근을 허용해 주세요"
+            usageTvSplit.visibility = View.GONE
+            usageTvScope.visibility = View.GONE
             usageTvExcluded.text = "전화·문자 (계산 제외) — 전화 0분 · 문자 0분"
             return
         }
@@ -1289,14 +1368,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderUsageFromResult(res: UsageResult) {
         val mins = Math.round(res.totalMs / 60000.0).toInt()
-        renderUsageSummary(mins)
+        val today = Ui.todayStr()
+        renderUsageSummary(mins, otherMinutesFor(today))
         val rows = ArrayList<UsageRow>()
         for (a in res.apps) {
             rows.add(UsageRow(a.pkg, a.label, a.ms, a.installedToday && !a.deleted, a.deleted))
         }
         rows.sortByDescending { it.ms }
         renderUsageApps(rows)
-        usageTvInfo.text = autoSendInfoText(Ui.todayStr())
+        usageTvInfo.text = autoSendInfoText(today)
         val phoneMin = Math.round(res.phoneMs / 60000.0).toInt()
         val smsMin = Math.round(res.smsMs / 60000.0).toInt()
         usageTvExcluded.text = "전화·문자 (계산 제외) — 전화 ${Ui.fmtMin(phoneMin)} · 문자 ${Ui.fmtMin(smsMin)}"
@@ -1306,7 +1386,8 @@ class MainActivity : AppCompatActivity() {
         val snap = UsageCache.load(this, date)
         val totalMs = snap.values.sumOf { it.maxDurationMs }
         val mins = Math.round(totalMs / 60000.0).toInt()
-        renderUsageSummary(mins)
+        // v2.3: 같은 날짜·같은 아이의 '다른 기기' 최신 수신 분(서버 list → 로컬 캐시)을 더해 합산
+        renderUsageSummary(mins, otherMinutesFor(date))
         usageTvInfo.text = autoSendInfoText(date)
 
         val pm = packageManager
@@ -1328,15 +1409,30 @@ class MainActivity : AppCompatActivity() {
         usageTvExcluded.text = "전화·문자 (계산 제외) — 전화 ${Ui.fmtMin(phoneMin)} · 문자 ${Ui.fmtMin(smsMin)}"
     }
 
-    private fun renderUsageSummary(mins: Int) {
-        usageTvTime.text = Ui.fmtMin(mins)
-        val c = SettleLogic.calc(mins, prefs.freeMin, prefs.chipPer30, prefs.payoutRound100)
+    /**
+     * v2.3: 사용시간 탭 상단 요약 — 로컬 실시간 분 + 다른 기기 최신 수신 분 합산 기준.
+     *  - 사용시간·초과시간·지불할 칩은 합산 총 시간으로 계산
+     *  - 다른 기기 기록이 있으면 요약 카드 바로 아래 "📱 핸드폰 X + 📟 태블릿 Y" 한 줄 + 앱별 목록 안내 1줄
+     */
+    private fun renderUsageSummary(localMin: Int, otherMin: Int) {
+        val t = SettleLogic.usageTotal(prefs.deviceType, localMin, otherMin)
+        usageTvTime.text = Ui.fmtMin(t.totalMin)
+        val c = SettleLogic.calc(t.totalMin, prefs.freeMin, prefs.chipPer30, prefs.payoutRound100)
         usageTvOver.text = Ui.fmtMin(c.overMin)
         usageTvOver.setTextColor(color(if (c.overMin > 0) R.color.warn_text else R.color.text_primary))
         usageTvChips.text = "${Ui.fmtNum(c.payoutChips)}칩"
         usageTvChips.setTextColor(color(if (c.payoutChips > 0) R.color.warn_text else R.color.green_700))
         usageTvRule.text = "${Ui.fmtMin(prefs.freeMin)} 무료 · 초과 30분당 ${prefs.chipPer30}칩" +
             (if (prefs.payoutRound100) " · 100칩 단위" else "")
+        if (t.combined) {
+            usageTvSplit.text = t.splitLine
+            usageTvSplit.visibility = View.VISIBLE
+            usageTvScope.text = "앱별 목록은 이 기기(${SettleLogic.deviceLabel(t.myDevice)}) 기록만 보여요 · 합산 시간에는 ${SettleLogic.deviceLabel(t.otherDevice)} ${Ui.fmtMin(t.otherMin)}이 포함돼요"
+            usageTvScope.visibility = View.VISIBLE
+        } else {
+            usageTvSplit.visibility = View.GONE
+            usageTvScope.visibility = View.GONE
+        }
     }
 
     private fun autoSendInfoText(date: String): String {
@@ -1431,7 +1527,9 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * GET ?action=list (읽기 전용) 로 deviceUsage · records 를 다시 받아 온다.
-     *  - 아빠 확정 불필요: deviceUsage 에서 본인 폰+태블릿 합산으로 초과시간·낼 칩을 자동 계산
+     *  - 아빠 확정 불필요: deviceUsage 에서 본인 핸드폰+태블릿 합산으로 초과시간·낼 칩을 자동 계산
+     *  - v2.3: 받은 deviceUsage 중 본인 것의 다른 기기 최신 분을 DeviceUsageCache 에 캐시 (합산 표시용)
+     *          오늘 기록은 21시 이후에만 정산 대상 (SettleLogic.daysFor → isSettleTarget)
      */
     private fun refreshSettle(force: Boolean, manual: Boolean = false) {
         if (!bothPermissionsGranted()) {
@@ -1450,7 +1548,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (settleFetching) return
         val now = System.currentTimeMillis()
-        if (!force && now - settleLastFetchAt < SETTLE_MIN_GAP_MS) return
+        if (!force && now - settleLastFetchAt < LIST_FETCH_AUTO_GAP_MS) return
 
         settleFetching = true
         settleLastFetchAt = now
@@ -1472,9 +1570,13 @@ class MainActivity : AppCompatActivity() {
                     settleRecords = res.records
                     settleHasData = true
                     settleError = ""
+                    // v2.3: 다른 기기(핸드폰↔태블릿) 최신 사용시간을 본인 것만 로컬 캐시에 저장 (오프라인에도 합산 유지)
+                    DeviceUsageCache.putAll(this, res.deviceUsage, kid, Ui.todayStr())
                     rebuildSettleDays()
                     applySettleDefaultDate()
                     if (currentScreen == SCR_SETTLE) renderSettle()
+                    // 사용시간 탭을 보고 있으면 합산 요약을 바로 다시 그린다
+                    if (currentScreen == SCR_USAGE) refreshUsageInternal(null)
                     refreshHomeData()
                     if (manual) Toast.makeText(this, "새로고침했어요", Toast.LENGTH_SHORT).show()
                 } else {
@@ -1489,9 +1591,11 @@ class MainActivity : AppCompatActivity() {
     private fun rebuildSettleDays() {
         val kid = prefs.kid ?: return
         val local = LocalSettleStore.settledDates(this, kid)
+        // v2.3: 오늘(today) 기록은 21시(오후 9시) 이후에만 정산 대상 — 낮 실시간 공유로 정산내역·빨간 점이 오염되지 않게
         settleDays = SettleLogic.daysFor(
             settleUsage, kid, settleRecords, local,
-            prefs.freeMin, prefs.chipPer30, prefs.payoutRound100
+            prefs.freeMin, prefs.chipPer30, prefs.payoutRound100,
+            Ui.todayStr(), SettleLogic.isAfter21(System.currentTimeMillis())
         )
     }
 
@@ -1551,18 +1655,21 @@ class MainActivity : AppCompatActivity() {
         dcard.addView(head)
 
         if (day == null) {
-            dcard.addView(Ui.text(
-                this,
-                if (settleHasData) "이 날은 기기 사용시간 기록이 없어요" else "정산 내역을 불러오는 중이에요",
-                14f, R.color.text_secondary, false
-            ).apply { setPadding(0, dp(10), 0, dp(2)) })
-            if (settleHasData) {
+            // v2.3: 오늘(today)은 21시 전에는 정산내역에 올리지 않는다 — 헷갈리지 않게 안내
+            val pendingToday = settleHasData && settleDate == Ui.todayStr() && !SettleLogic.isAfter21(System.currentTimeMillis())
+            val emptyMsg = when {
+                pendingToday -> "오늘 기록은 저녁 9시(21시) 정산 이후에 올라와요"
+                settleHasData -> "이 날은 기기 사용시간 기록이 없어요"
+                else -> "정산 내역을 불러오는 중이에요"
+            }
+            dcard.addView(Ui.text(this, emptyMsg, 14f, R.color.text_secondary, false).apply { setPadding(0, dp(10), 0, dp(2)) })
+            if (settleHasData && !pendingToday) {
                 dcard.addView(Ui.text(this, "기록은 매일 저녁 9시에 자동으로 올라와요", 12f, R.color.text_muted, false).apply { setPadding(0, dp(2), 0, 0) })
             }
         } else {
             val breakdown = buildString {
                 append("사용시간 ")
-                if (day.phoneMin > 0) append("· 폰 ${Ui.fmtMin(day.phoneMin)} ")
+                if (day.phoneMin > 0) append("· ${SettleLogic.deviceLabel("폰")} ${Ui.fmtMin(day.phoneMin)} ")
                 if (day.tabletMin > 0) append("· 태블릿 ${Ui.fmtMin(day.tabletMin)}")
                 if (day.phoneMin <= 0 && day.tabletMin <= 0) append("· 기기 기록")
             }.trim()

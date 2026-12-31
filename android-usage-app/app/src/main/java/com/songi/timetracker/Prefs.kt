@@ -8,6 +8,7 @@ import java.time.LocalDate
 /**
  * 이 기기의 설정값 (SharedPreferences).
  * - kid / deviceType : 누구 기기인지 (이산~이솔 · 폰/태블릿) — 부모님 PIN 으로만 변경
+ *   (v2.3: deviceType 의 저장 값은 시트 호환을 위해 "폰"/"태블릿" 그대로 — 화면 표시만 "핸드폰")
  * - screenOffMs : 화면 꺼짐 시간 (15초/30초/1분, 기본 30초) — 부모님 PIN 으로만 변경
  * - apiUrl : 사용시간 정산 시트 Apps Script 웹 앱 주소
  * - auto30 : 화면 꺼짐 시간 자동 유지 여부 (항상 true 로 유지)
@@ -115,6 +116,13 @@ class Prefs(context: Context) {
         get() = sp.getInt("lastSendMinutes", 0)
         set(v) {
             sp.edit().putInt("lastSendMinutes", v).apply()
+        }
+
+    /** v2.3: 마지막 실시간 공유(오늘 누적 분을 조용히 DeviceUsage 로 upsert) 시각 ms */
+    var lastShareAt: Long
+        get() = sp.getLong("lastShareAt", 0L)
+        set(v) {
+            sp.edit().putLong("lastShareAt", v).apply()
         }
 
     /** 날짜별 전송 성공 기록 읽기 (없으면 빈 맵) */

@@ -6,7 +6,18 @@
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
-- 버전: **v2.2** (`versionCode 6`, `versionName 2.2`) — v1.0~v2.1과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…`)라서 위로 덮어쓰기 설치됨
+- 버전: **v2.3** (`versionCode 7`, `versionName 2.3`) — v1.0~v2.2와 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…`)라서 위로 덮어쓰기 설치됨
+
+## v2.3 변경 (2026-12-31)
+
+- **홈 사용시간 배지 크게**: 이름 옆 `📱 5시간 27분` 알약 배지 — 글씨 `17sp` bold · 패딩 `13/6dp` 넉넉하게(360dp 좁은 화면에서도 이름과 한 줄).
+- **홈 그룹 제목 `핸드폰 & 태블릿`**: 가운데 정렬 · 15.5sp bold · 진녹색(`green_700`).
+- **기기 표기 `핸드폰`으로 통일** — 화면(홈 기기 배지·프로필 설정 선택지·전송 상태·정산 상세 내역·합산 한 줄)은 `핸드폰` / `핸드폰&태블릿` 으로 표시하고, **저장·시트 전송 키(`Prefs.deviceType`, `saveDeviceUsage.device`)는 기존처럼 `폰`/`태블릿`** 그대로라 기존 시트·웹 데이터와 100% 호환 (`SettleLogic.deviceLabel`).
+- **실시간 공유 (정산 오염 0)**: 당일 누적 사용시간을 **화면 꺼질 때(ScreenOffWorker) · 15분 주기(PeriodicWorker) · 앱 열기(MainActivity.enterMain, 30초 간격)** 에 `saveDeviceUsage` 로 조용히 upsert (`SheetClient.shareDeviceUsage`, `UsageSync.shareTodayLive`) — `prefs.markSent`·`lastSend*`·`ACTION_SENT` 를 건드리지 않아 **21:00 정각 최종 전송(`DailySendReceiver`·`SendSchedule`)과 전송 완료 표시에는 영향 없음**. `Records`(정산표)도 건드리지 않는다.
+- **정산내역 보호**: `SettleLogic.isSettleTarget(date, today, after21)` — `date < today` 또는 `date == today && 21시 이후`만 정산 대상. 낮 동안 오늘 deviceUsage 가 올라가 있어도 `정산내역` 탭·홈 빨간 점 배지에는 뜨지 않고, 21시 최종 전송 뒤 한 번 list 를 다시 읽어(`maybeRefreshAfterDailySend`) 오늘 기록까지 반영된다. 21시 전에 오늘 날짜를 열면 "오늘 기록은 저녁 9시(21시) 정산 이후에 올라와요" 안내.
+- **폰 + 태블릿 자동 합산**: 홈 진입 · `사용시간` 탭 진입 · 새로고침 때 `GET ?action=list` 의 `deviceUsage` 에서 같은 날짜·같은 아이의 **다른 기기 최신 분**(`SettleLogic.otherDeviceMinutes`)을 읽어 `DeviceUsageCache`(본인 것만, 최근 14일)에 저장 → **로컬 실시간 분 + 다른 기기 최신 수신 분**으로 합산(`SettleLogic.usageTotal`).
+  - 다른 기기 기록이 있으면(이설·이수·이솔): 홈 기기 배지 **`핸드폰&태블릿`** · 시간 배지와 `사용시간` 카드 부제는 합산 총 시간, `사용시간` 탭 요약(`사용시간`·`초과시간`·`지불할 칩`)은 합산 기준 + 요약 카드 바로 아래 **`📱 핸드폰 X시간 Y분 + 📟 태블릿 Z분`** 한 줄 + 앱별 목록 위 "이 기기 기록만" 안내 1줄.
+  - 다른 기기 기록이 없으면(이산·이서, 또는 태블릿 0분): 기존처럼 `핸드폰`/`태블릿` 배지 + 이 기기 시간만.
 
 ## v2.2 변경 (2026-12-31)
 
