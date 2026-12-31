@@ -1,5 +1,5 @@
 /**
- * 방학 사용시간 정산기 — 구글 시트 실시간 동기화 백엔드 (Google Apps Script)
+ * 사용시간 정산기 — 구글 시트 실시간 동기화 백엔드 (Google Apps Script)
  * =====================================================================
  * 다섯 아이(이산·이서·이설·이수·이솔)의 하루 사용시간을 시트에 모아 두고,
  * 아빠 폰에서 '확정하기'로 공개하면 태블릿(아이들 확인 전용)에서 보고
@@ -24,6 +24,9 @@
  *      ※ 예전 8열(date~updatedAt)만 있던 시트는 'confirmed' 열을 9열(J)에 자동으로 덧붙입니다.
  *        기존 행은 confirmed 값이 비어 있으므로 '미확정'으로 읽힙니다(필요하면 아빠가 다시 확정).
  *  - Config  : key | value   (freeMin=180, chipPer30=500, payoutMode=round100)
+ *  - DeviceUsage : date | kid | device | minutes | deviceId | model | appVersion | updatedAt
+ *      ※ 안드로이드 앱 「핸드폰 사용시간」이 기기(폰/태블릿)별 실제 사용시간을 보내는 별도 시트.
+ *        정산표 Records 와 완전히 별개로 쌓입니다. (첫 saveDeviceUsage 때 자동 생성)
  *
  * [동작]
  *  - saveDay(confirmed=true)  : 그 날짜 5명 기록을 '확정'으로 저장 → 태블릿에 공개
@@ -31,6 +34,8 @@
  *  - saveDay(confirmed 없음)  : 기존 행의 confirmed 상태를 그대로 유지 (예전 앱 호환)
  *  - markPaid                 : 태블릿용. '확정된' 기록에만 paid=true 를 설정
  *  - togglePaid / deleteRecord / saveConfig : 아빠 폰용 기존 동작 그대로
+ *  - saveDeviceUsage : 안드로이드 앱 전용. (날짜·아이·기기) 1행 upsert → DeviceUsage 시트
+ *  - list            : records / config / deviceUsage(오늘·최근 기기별 수신) / serverTime
  *
  * ※ 코드를 고친 뒤에는 [배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포] 로 다시 배포해야 반영됩니다.
  *   (이렇게 하면 배포 URL/ID가 바뀌지 않습니다!)
@@ -43,6 +48,11 @@ var LEGACY_REC_HEADER_COUNT = 8; // confirmed 이전 버전의 열 개수
 var CONFIG_HEADERS = ['key', 'value'];
 var KIDS = ['이산', '이서', '이설', '이수', '이솔'];
 var DEFAULT_CONFIG = { freeMin: 180, chipPer30: 500, payoutMode: 'round100' };
+
+/* ── 안드로이드 앱 「핸드폰 사용시간」이 보내는 기기별 사용시간 시트 (정산표 Records 와 별개!) ── */
+var SHEET_DEVICE = 'DeviceUsage';
+var DEVICE_HEADERS = ['date', 'kid', 'device', 'minutes', 'deviceId', 'model', 'appVersion', 'updatedAt'];
+var DEVICE_TYPES = ['폰', '태블릿'];
 
 /* ───────────────────────────── GET ───────────────────────────── */
 
@@ -60,6 +70,7 @@ function doGet(e) {
       ok: true,
       records: readRecords_(),
       config: readConfig_(),
+      deviceUsage: readDeviceUsage_(),
       serverTime: new Date().toISOString()
     });
   } catch (err) {
@@ -154,6 +165,30 @@ function doPost(e) {
       deleteRows_(sh, toDelete);
 
       return jsonOut_({ ok: true, action: action, date: date, confirmed: hasConfirmFlag ? (body.confirmed === true) : null, records: readRecordsForDate_(sh, date), serverTime: new Date().toISOString() });
+    }
+
+    if (action === 'saveDeviceUsage') {
+      // 안드로이드 앱 「핸드폰 사용시간」 전용 — 기기(폰/태블릿)별 실제 앱 사용시간을
+      // 별도 시트(DeviceUsage)에 (날짜·아이·기기) 1행으로 upsert.
+      // ※ Records(정산표)는 절대 건드리지 않습니다. 기존 saveDay 와 완전히 별개예요.
+      //    GET ?action=list 응답의 deviceUsage 로도 같이 읽힙니다(아래 readDeviceUsage_).
+      var dd = normDate_(body.date);
+      var dk = String(body.kid || '').trim();
+      var dv = String(body.device || '').trim();
+      if (!dd || !dk) return jsonOut_({ ok: false, error: 'date, kid 가 필요합니다.' });
+      if (KIDS.indexOf(dk) < 0) return jsonOut_({ ok: false, error: 'unknown kid: ' + dk });
+      if (DEVICE_TYPES.indexOf(dv) < 0) dv = '폰';
+      var dmin = Math.max(0, Math.round(Number(body.minutes) || 0));
+      var dsh = getSheet_(SHEET_DEVICE, DEVICE_HEADERS);
+      dsh.getRange(1, 1, Math.max(dsh.getMaxRows(), 1000), 1).setNumberFormat('@');
+      var rec = upsertDeviceUsage_(dsh, {
+        date: dd, kid: dk, device: dv, minutes: dmin,
+        deviceId: String(body.deviceId || '').slice(0, 64),
+        model: String(body.model || '').slice(0, 64),
+        appVersion: String(body.appVersion || '').slice(0, 24),
+        updatedAt: new Date().toISOString()
+      });
+      return jsonOut_({ ok: true, action: action, record: rec, serverTime: new Date().toISOString() });
     }
 
     if (action === 'togglePaid') {
@@ -415,4 +450,66 @@ function writeConfig_(cfg) {
       sh.getRange(sh.getLastRow() + 1, 1, 1, 2).setValues([[pairs[i][0], pairs[i][1]]]);
     }
   }
+}
+
+/* ─────────────────── 안드로이드 앱 기기별 사용시간 (DeviceUsage) ─────────────────── */
+
+function deviceUsageRowToRecord_(v, rowIndex) {
+  return {
+    rowIndex: rowIndex,
+    date: normDate_(v[0]),
+    kid: String(v[1] || '').trim(),
+    device: String(v[2] || '').trim(),
+    minutes: Number(v[3]) || 0,
+    deviceId: String(v[4] || ''),
+    model: String(v[5] || ''),
+    appVersion: String(v[6] || ''),
+    updatedAt: v[7] instanceof Date ? v[7].toISOString() : String(v[7] || '')
+  };
+}
+
+/**
+ * list 응답용 — 기기별 자동 수신(DeviceUsage) 기록을 시트 맨 아래(최근) 400행까지 돌려줍니다.
+ *  [{ date, kid, device, minutes, updatedAt }]
+ *  ※ 읽기만 하고 DeviceUsage 시트가 아직 없으면 빈 배열(시트를 만들지 않음).
+ */
+function readDeviceUsage_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEVICE);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var startRow = Math.max(2, last - 399);
+  var vals = sh.getRange(startRow, 1, last - startRow + 1, DEVICE_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = deviceUsageRowToRecord_(vals[i], startRow + i);
+    if (!r.date || !r.kid) continue;
+    var dev = (r.device === '태블릿') ? '태블릿' : '폰';
+    out.push({ date: r.date, kid: r.kid, device: dev, minutes: r.minutes, updatedAt: r.updatedAt });
+  }
+  return out;
+}
+
+/** (날짜, 아이, 기기) 행 찾기 — 없으면 rowIndex: -1 */
+function findDeviceUsageRow_(sh, date, kid, device) {
+  var last = sh.getLastRow();
+  if (last < 2) return { rowIndex: -1 };
+  var vals = sh.getRange(2, 1, last - 1, DEVICE_HEADERS.length).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    var r = deviceUsageRowToRecord_(vals[i], i + 2);
+    if (r.date === date && r.kid === kid && r.device === device) return r;
+  }
+  return { rowIndex: -1 };
+}
+
+/** (날짜, 아이, 기기) 행이 있으면 덮어쓰고, 없으면 마지막 줄 아래에 추가 */
+function upsertDeviceUsage_(sh, rec) {
+  var hit = findDeviceUsageRow_(sh, rec.date, rec.kid, rec.device);
+  var row = hit.rowIndex > 0 ? hit.rowIndex : sh.getLastRow() + 1;
+  sh.getRange(row, 1).setNumberFormat('@').setValue(String(rec.date));
+  sh.getRange(row, 2, 1, DEVICE_HEADERS.length - 1)
+    .setValues([[rec.kid, rec.device, rec.minutes, rec.deviceId, rec.model, rec.appVersion, rec.updatedAt]]);
+  var out = {};
+  for (var k in rec) if (k !== 'rowIndex') out[k] = rec[k];
+  return out;
 }

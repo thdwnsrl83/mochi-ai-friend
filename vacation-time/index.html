@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>방학 사용시간 정산기</title>
+<title>사용시간 정산기</title>
 <meta name="theme-color" content="#F8FAFC">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -88,6 +88,27 @@ button:disabled{cursor:default;}
   font-size:12px;font-weight:800;
 }
 .quick:active{background:#BAE6FD;}
+
+/* ── 📲 기기별 자동 수신 카드 ── */
+.auto-card{padding:10px 12px 12px;display:flex;flex-direction:column;gap:2px;}
+.auto-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px 4px;}
+.auto-head b{font-size:13.5px;font-weight:800;letter-spacing:-.01em;white-space:nowrap;}
+.auto-head b small{font-size:11.5px;font-weight:700;color:var(--quiet);}
+.auto-date{font-size:11px;font-weight:700;color:var(--faint);white-space:nowrap;}
+.auto-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;column-gap:6px;row-gap:1px;align-items:center;padding:5px 2px;border-top:1px solid #F1F5F9;}
+.auto-row:first-child{border-top:none;}
+.auto-parts{min-width:0;font-size:12px;font-weight:700;color:var(--quiet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.auto-total{font-size:13px;font-weight:800;color:var(--text);white-space:nowrap;}
+.auto-time{grid-column:2 / 4;font-size:10.5px;font-weight:700;color:var(--faint);white-space:nowrap;}
+.auto-row.none .auto-parts{color:var(--faint);font-weight:600;}
+.auto-empty{text-align:center;font-size:12.5px;font-weight:700;color:var(--faint);padding:8px 0 6px;line-height:1.5;}
+.auto-empty small{font-size:11px;font-weight:600;color:#B6C2D1;}
+.auto-fill{
+  margin-top:6px;height:38px;width:100%;border:none;border-radius:12px;background:#E0F2FE;color:#0369A1;
+  font-size:13.5px;font-weight:800;white-space:nowrap;
+}
+.auto-fill:active{background:#BAE6FD;}
+.auto-fill:disabled{background:var(--fill);color:var(--faint);}
 
 /* ── input card ── */
 .input-card{padding:10px 10px 4px;}
@@ -340,7 +361,7 @@ body.kid-mode .sync-badge{height:28px;font-size:12px;}
 <body>
 <div class="wrap">
   <header class="topbar">
-    <h1 class="title" id="appTitle">방학 사용시간 정산기</h1>
+    <h1 class="title" id="appTitle">사용시간 정산기</h1>
     <div class="top-actions">
       <button id="btnKidRefresh" type="button" class="refresh-pill kid-only">↻ 새로고침</button>
       <span id="syncBadge" class="sync-badge local">로컬 저장</span>
@@ -367,6 +388,15 @@ body.kid-mode .sync-badge{height:28px;font-size:12px;}
           <button id="btnYesterday" type="button" class="quick">어제</button>
         </div>
       </div>
+    </section>
+
+    <section class="card auto-card" id="autoCard">
+      <div class="auto-head">
+        <b>📲 기기별 자동 수신 <small>(오늘)</small></b>
+        <span class="auto-date" id="autoDate"></span>
+      </div>
+      <div id="autoRows"></div>
+      <button id="btnFillAuto" type="button" class="auto-fill" disabled>자동 수신값 채우기</button>
     </section>
 
     <section class="card input-card">
@@ -436,10 +466,10 @@ body.kid-mode .sync-badge{height:28px;font-size:12px;}
 <div id="shotModal" class="modal dad-only" hidden>
   <div class="sheet shot-sheet">
     <div class="shot-head">
-      <b id="shotName">방학사용시간.png</b>
+      <b id="shotName">사용시간정산표.png</b>
       <button id="shotClose" type="button" class="icon-btn" aria-label="닫기">✕</button>
     </div>
-    <div class="shot-body"><img id="shotImg" alt="방학 사용시간 정산표"></div>
+    <div class="shot-body"><img id="shotImg" alt="사용시간 정산표"></div>
     <div class="shot-hint">단톡방에 보내거나 이미지를 길게 눌러 저장할 수 있어요</div>
     <div class="shot-actions">
       <button id="shotDownload" type="button" class="primary">이미지 저장</button>
@@ -512,6 +542,7 @@ var kidSelected = '';        // 태블릿에서 고른 아이 이름
 var pendingPay = null;       // '칩 내고 정산완료' 확인 모달용 { date, kid }
 var dirty = false;           // 아빠가 입력칸을 고쳐서 아직 저장하지 않은 상태
 var lastPullAt = 0;
+var deviceUsage = [];        // 시트 DeviceUsage 에서 온 기기별 자동 수신 [{ date, kid, device, minutes, updatedAt }]
 
 function $(id) { return document.getElementById(id); }
 
@@ -538,6 +569,29 @@ function weekdayOf(s) {
   return WEEKDAYS.charAt(new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay());
 }
 function dateWithDay(s) { return s + '(' + weekdayOf(s) + ')'; }
+/* 한국 시간(Asia/Seoul) 기준 오늘 날짜 — 안드로이드 앱이 KST 날짜로 보내기 때문 */
+function kstTodayStr() {
+  try {
+    var p = {};
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+    if (p.year && p.month && p.day) return p.year + '-' + p.month + '-' + p.day;
+  } catch (e) {}
+  return todayStr();
+}
+/* ISO 시각 → 한국 시간 HH:MM */
+function fmtClockKst(iso) {
+  if (!iso) return '';
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  try {
+    var p = {};
+    new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+      .formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+    if (p.hour && p.minute) return p.hour + ':' + p.minute;
+  } catch (e2) {}
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
 
 /* ─────────────────────────── 계산 규칙 ─────────────────────────── */
 function calc(totalMin, cfg) {
@@ -629,6 +683,7 @@ function pullNow() {
       if (rec.date && rec.kid) next[recKey(rec.date, rec.kid)] = rec;
     });
     records = next;
+    deviceUsage = Array.isArray(j.deviceUsage) ? j.deviceUsage : [];
     if (j.config && typeof j.config === 'object') {
       if (typeof j.config.freeMin === 'number') config.freeMin = j.config.freeMin;
       if (typeof j.config.chipPer30 === 'number') config.chipPer30 = j.config.chipPer30;
@@ -637,6 +692,7 @@ function pullNow() {
     }
     saveRecords();
     setSync('ok');
+    renderAutoCard();
     if (kidMode) {
       renderKid();
     } else {
@@ -758,6 +814,87 @@ function setDate(d) {
   $('dateInput').value = d;
   $('payDate').textContent = ' ' + dateWithDay(addDays(d, 1));
   loadDateIntoInputs();
+}
+
+/* ─────────────────────────── 📲 기기별 자동 수신 (오늘) ─────────────────────────── */
+/* 날짜 하루치 기기별 자동 수신 합계: { 이름: { phone, tablet, total, has, updatedAt } } */
+function sumDeviceUsage(dateStr, list) {
+  var out = {};
+  (list || []).forEach(function (r) {
+    if (!r || r.date !== dateStr || !r.kid) return;
+    var s = out[r.kid];
+    if (!s) s = out[r.kid] = { phone: 0, tablet: 0, total: 0, has: false, updatedAt: '' };
+    var min = Math.max(0, Math.round(Number(r.minutes) || 0));
+    if (r.device === '태블릿') s.tablet += min; else s.phone += min;
+    s.total = s.phone + s.tablet;
+    s.has = true;
+    if (r.updatedAt) {
+      var t = new Date(r.updatedAt).getTime();
+      if (!isNaN(t)) {
+        var prev = s.updatedAt ? new Date(s.updatedAt).getTime() : -1;
+        if (isNaN(prev) || t > prev) s.updatedAt = String(r.updatedAt);
+      }
+    }
+  });
+  return out;
+}
+function renderAutoCard() {
+  var host = $('autoRows');
+  if (!host) return;
+  var today = kstTodayStr();
+  var dateEl = $('autoDate');
+  if (dateEl) dateEl.textContent = today.slice(5).replace('-', '/') + '(' + weekdayOf(today) + ')';
+  var sums = sumDeviceUsage(today, deviceUsage);
+  var any = KIDS.some(function (k) { return sums[k.name] && sums[k.name].has; });
+  host.innerHTML = '';
+  if (!config.api) {
+    host.innerHTML = '<div class="auto-empty">구글 시트를 연결하면 기기별 자동 수신이 여기에 표시돼요</div>';
+  } else if (!any) {
+    host.innerHTML = '<div class="auto-empty">오늘은 아직 수신된 기록이 없어요<br><small>「핸드폰 사용시간」 앱이 보내면 여기에 자동으로 나타나요</small></div>';
+  } else {
+    KIDS.forEach(function (k) {
+      var s = sums[k.name];
+      var row = document.createElement('div');
+      row.className = 'auto-row' + (s && s.has ? '' : ' none');
+      row.setAttribute('data-kid', k.name);
+      if (s && s.has) {
+        var clock = fmtClockKst(s.updatedAt);
+        row.innerHTML =
+          '<span class="badge sm" style="background:' + k.color + '">' + k.name + '</span>' +
+          '<span class="auto-parts">폰 ' + fmtNum(s.phone) + '분 · 태블릿 ' + fmtNum(s.tablet) + '분</span>' +
+          '<span class="auto-total">합계 ' + fmtNum(s.total) + '분</span>' +
+          '<span class="auto-time">' + (clock ? clock + ' 수신' : '수신 시각 없음') + '</span>';
+      } else {
+        row.innerHTML =
+          '<span class="badge sm" style="background:' + k.color + '">' + k.name + '</span>' +
+          '<span class="auto-parts">수신 없음</span>';
+      }
+      host.appendChild(row);
+    });
+  }
+  var btn = $('btnFillAuto');
+  if (btn) btn.disabled = !(config.api && any);
+}
+/* 자동 수신값 채우기 — 오늘 수신된 합계(폰+태블릿)를 입력칸에 채워만 줌. 저장·확정은 아빠가 확인 후 버튼으로. */
+function fillAutoInputs() {
+  var today = kstTodayStr();
+  var sums = sumDeviceUsage(today, deviceUsage);
+  var any = KIDS.some(function (k) { return sums[k.name] && sums[k.name].has; });
+  if (!any) { toast('오늘 수신된 기기 기록이 없어요'); return; }
+  if (curDate !== today) setDate(today);
+  var filled = 0;
+  KIDS.forEach(function (k) {
+    var s = sums[k.name];
+    if (!s || !s.has) return;
+    var p = inputs[k.name];
+    if (!p) return;
+    p.h.value = s.total >= 60 ? String(Math.floor(s.total / 60)) : '';
+    p.m.value = (s.total % 60) > 0 ? String(s.total % 60) : '';
+    filled++;
+  });
+  dirty = true;
+  updateCalc();
+  toast(filled + '명 입력칸에 채웠어요 · 확인 후 확정하세요');
 }
 
 /* ─────────────────────────── 저장 · 확정 ─────────────────────────── */
@@ -1043,7 +1180,7 @@ function drawShareCard(date) {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#0F172A';
   ctx.font = '800 27px ' + FONT;
-  ctx.fillText('방학 사용시간 정산표', L, 68);
+  ctx.fillText('사용시간 정산표', L, 68);
 
   ctx.fillStyle = '#475569';
   ctx.font = '600 13.5px ' + FONT;
@@ -1130,7 +1267,7 @@ function drawShareCard(date) {
   ctx.font = '800 15px ' + FONT;
   ctx.fillText(t2, x0 + w1, fy + 32);
 
-  return { canvas: cv, fileName: '방학사용시간_' + date + '.png' };
+  return { canvas: cv, fileName: '사용시간정산표_' + date + '.png' };
 }
 function triggerDownload(url, name) {
   try {
@@ -1169,7 +1306,7 @@ function onShareClick() {
   try {
     var file = new File([shotBlob], shotName, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: '방학 사용시간 정산표' }).catch(function () {});
+      navigator.share({ files: [file], title: '사용시간 정산표' }).catch(function () {});
     } else {
       toast('공유 대신 이미지를 길게 눌러 저장해 주세요');
     }
@@ -1492,8 +1629,11 @@ function bindEvents() {
   $('btnConfirm').addEventListener('click', function () { saveDay(true, $('btnConfirm')); });
   $('btnRefresh').addEventListener('click', function () { doRefresh(true); });
   $('btnShot').addEventListener('click', onShotClick);
+  $('btnFillAuto').addEventListener('click', fillAutoInputs);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) autoPull(); });
   window.addEventListener('focus', function () { autoPull(); });
+  // 30초마다 자동 새로고침 — 기기 앱이 보낸 자동 수신이 켜져 있을 때 바로 보이게
+  setInterval(function () { if (!document.hidden) autoPull(); }, 30000);
 
   $('recordList').addEventListener('click', function (ev) {
     var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
@@ -1559,8 +1699,8 @@ function init() {
   detectKidMode();
   if (kidMode) {
     document.body.classList.add('kid-mode');
-    document.title = '방학 사용시간 정산';
-    var titleEl = $('appTitle'); if (titleEl) titleEl.textContent = '방학 사용시간 정산';
+    document.title = '사용시간 정산기';
+    var titleEl = $('appTitle'); if (titleEl) titleEl.textContent = '사용시간 정산기';
     // 태블릿 모드에서는 아빠용 입력칸·탭·설정·확정/삭제 버튼을 아예 DOM에서 제거
     var dadEls = document.querySelectorAll('.dad-only');
     for (var i = 0; i < dadEls.length; i++) dadEls[i].parentNode.removeChild(dadEls[i]);
@@ -1583,6 +1723,7 @@ function init() {
   $('payDate').textContent = ' ' + dateWithDay(addDays(curDate, 1));
   loadDateIntoInputs();
   renderHistory();
+  renderAutoCard();
   bindEvents();
   setSync(config.api ? 'syncing' : 'local');
   if (config.api) pullNow().catch(function () {});
