@@ -1,0 +1,55 @@
+name: Build SongiTimeTracker APK
+
+# 안드로이드 앱 「송이네 사용시간」(android-usage-app/) 전용 빌드.
+# 수동 실행(workflow_dispatch) 또는 android-usage-app/ 폴더가 바뀌면 자동 실행됩니다.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android-usage-app/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Install Android SDK 34 packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools" > /dev/null
+
+      - name: Build debug APK
+        working-directory: android-usage-app
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Copy APK as SongiTimeTracker.apk
+        run: |
+          ls -la android-usage-app/app/build/outputs/apk/debug/
+          cp android-usage-app/app/build/outputs/apk/debug/app-debug.apk android-usage-app/app/build/outputs/apk/debug/SongiTimeTracker.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SongiTimeTracker-apk
+          path: android-usage-app/app/build/outputs/apk/debug/SongiTimeTracker.apk
+          if-no-files-found: error
+          retention-days: 90

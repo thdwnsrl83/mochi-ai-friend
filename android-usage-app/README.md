@@ -55,3 +55,14 @@ POST { action:'saveDeviceUsage', date:'YYYY-MM-DD', kid:'이서', device:'폰'|'
 - 켜는 법: Apps Script 편집기에 `android-usage-app/apps-script/Code.gs` 전체를 붙여넣고 저장 →
   `[배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포]` (URL·배포 ID 그대로 유지).
 - `Records`(정산표)와 `Config` 는 그대로다. `saveDay`·`markPaid` 등 기존 동작도 그대로다.
+
+## GitHub Actions 워크플로 파일 위치
+
+- 실제 실행 위치: 저장소 루트의 `.github/workflows/build-usage-apk.yml`
+- 이 저장소에 연결된 Pickle GitHub App 토큰에는 `workflows` 권한이 없어, 2026-12-31 빌드 때는 이 파일을 push 하지 못했다
+  (`refusing to allow a GitHub App to create or update workflow ... without workflows permission`).
+  대신 같은 파일을 `android-usage-app/github-workflow/build-usage-apk.yml` 에 복사해 두었다.
+- GitHub 웹에서 `.github/workflows/build-usage-apk.yml` 을 새로 만들고 이 내용을 붙여넣으면, 다음부터
+  `android-usage-app/**` 변경 시(또는 Actions 탭 → Run workflow) 자동으로 APK 가 빌드된다.
+- 2026-12-31 APK 는 같은 툴체인(JDK 17 · Gradle 8.7 · AGP 8.5.0 · Kotlin 1.9.24 · Android SDK 34)으로 로컬 빌드해
+  `downloads/SongiTimeTracker.apk` 로 전달했다.

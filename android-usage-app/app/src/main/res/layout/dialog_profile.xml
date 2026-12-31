@@ -26,7 +26,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            app:selectionRequired="true"
+            app:selectionRequired="false"
             app:singleSelection="true" />
 
         <TextView
@@ -43,7 +43,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            app:selectionRequired="true"
+            app:selectionRequired="false"
             app:singleSelection="true" />
 
         <TextView

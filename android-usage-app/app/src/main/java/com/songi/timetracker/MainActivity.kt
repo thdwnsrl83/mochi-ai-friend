@@ -414,7 +414,11 @@ class MainActivity : AppCompatActivity() {
                     return@setOnClickListener
                 }
                 val devChip = d.chipDevice.findViewById<Chip>(d.chipDevice.checkedChipId)
-                val dev = devChip?.text?.toString() ?: "폰"
+                if (devChip == null) {
+                    Toast.makeText(this, "폰 / 태블릿을 먼저 눌러 주세요", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val dev = devChip.text.toString()
                 prefs.kid = kidChip.text.toString()
                 prefs.deviceType = dev
                 val url = d.etApi.text.toString().trim()
