@@ -10,6 +10,17 @@ data class AppAgg(val app: String, val sec: Int, val inst: Boolean = false, val 
 /** 이벤트에서 뽑은 앱 사용 구간 (시작·끝 ms) — 타임라인 재료 */
 data class UsageSession(val pkg: String, val app: String, val startMs: Long, val endMs: Long)
 
+/** UsageCollector 이벤트에서 뽑은 원본 구간 (패키지·시작·끝 ms) */
+data class RawSession(val pkg: String, val startMs: Long, val endMs: Long)
+
+/** UsageCache 날짜 스냅샷 한 줄 — 앱별 하루 최대 사용 ms */
+data class AppSnapshot(
+    val pkg: String,
+    val label: String?,
+    val maxDurationMs: Long,
+    val installedToday: Boolean = false
+)
+
 /** 타임라인 한 구간 — saveDeviceUsage 의 timeline 배열 항목 [{s, e, app, sec}] */
 data class TimelineEntry(val s: String, val e: String, val app: String, val sec: Int)
 
@@ -78,6 +89,56 @@ object UsageReportLogic {
         return map.values
             .sortedWith(compareByDescending<AppAgg> { it.sec }.thenBy { it.app })
             .take(max)
+    }
+
+    /**
+     * 캐시 스냅샷(하루 최대 사용시간 · 같은 날 기록은 줄어듦 없이 보존된 값) + 지금 설치된 앱 이름 → 앱별 합계.
+     *  - 지금 설치되어 있으면: 설치된 앱 이름 · del=false · inst=이 날 새로 설치됨
+     *  - 설치되어 있지 않으면(삭제됨): 캐시에 남은 이름(없으면 "삭제된 앱 (pkg)") · del=true · inst=false
+     *  - 사용 시간 0 이하 항목·1초 미만은 버림 · 같은 이름은 합산(정렬은 normalizeApps)
+     */
+    fun appsFromSnapshots(snapshots: List<AppSnapshot>, installedLabels: Map<String, String>): List<AppAgg> {
+        val out = ArrayList<AppAgg>()
+        for (s in snapshots) {
+            if (s.maxDurationMs <= 0) continue
+            val installed = installedLabels[s.pkg]
+            val name: String
+            val deleted: Boolean
+            if (installed != null) {
+                name = installed
+                deleted = false
+            } else {
+                name = if (!s.label.isNullOrBlank()) s.label else "삭제된 앱 (${s.pkg})"
+                deleted = true
+            }
+            out.add(AppAgg(name, secOf(s.maxDurationMs), inst = !deleted && s.installedToday, del = deleted))
+        }
+        return normalizeApps(out)
+    }
+
+    /**
+     * 원본 세션 목록 → 타임라인용 UsageSession 목록.
+     *  - 전화(통화) 패키지 · 문자(SMS/MMS) 패키지 · 제외 패키지(시스템UI·런처·설정·설치기·이 앱 등)는 통째로 뺌
+     *  - 앱 이름은 labelByPkg → installedLabels → cachedLabels → 패키지 이름 순으로 고름
+     */
+    fun sessionsForTimeline(
+        raw: List<RawSession>,
+        labelByPkg: Map<String, String>,
+        installedLabels: Map<String, String>,
+        cachedLabels: Map<String, String>,
+        dialer: Set<String>,
+        sms: Set<String>,
+        excluded: Set<String>
+    ): List<UsageSession> {
+        val out = ArrayList<UsageSession>()
+        for (s in raw) {
+            val pkg = s.pkg
+            if (dialer.contains(pkg) || sms.contains(pkg) || excluded.contains(pkg)) continue
+            val name = cleanAppName(labelByPkg[pkg] ?: installedLabels[pkg] ?: cachedLabels[pkg] ?: pkg)
+            if (name.isEmpty()) continue
+            out.add(UsageSession(pkg, name, s.startMs, s.endMs))
+        }
+        return out
     }
 
     /**

@@ -296,6 +296,15 @@ object UsageCollector {
         return collectRange(context, start, start + DAY_MS, date)
     }
 
+    private fun cachedLabelMap(cached: Map<String, UsageCache.Snapshot>): Map<String, String> {
+        val out = HashMap<String, String>()
+        for ((pkg, snap) in cached) {
+            val l = snap.label
+            if (!l.isNullOrBlank()) out[pkg] = l
+        }
+        return out
+    }
+
     private fun collectRange(context: Context, startMs: Long, endMs: Long, date: String): UsageResult {
         val pm = context.packageManager
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
@@ -316,7 +325,7 @@ object UsageCollector {
 
         val acc = HashMap<String, Long>()
         // v2.5 — 타임라인용 원본 구간 (패키지, 시작, 끝). 합계(acc)와 같은 close() 에서 뽑는다.
-        val rawSessions = ArrayList<Triple<String, Long, Long>>()
+        val sessionTriples = ArrayList<Triple<String, Long, Long>>()
         val events = usm.queryEvents(start, end)
         val ev = UsageEvents.Event()
         var screenOn = false
@@ -327,7 +336,7 @@ object UsageCollector {
             val p = fgPkg
             if (p != null && screenOn && ts > fgStart) {
                 acc[p] = (acc[p] ?: 0L) + (ts - fgStart)
-                rawSessions.add(Triple(p, fgStart, ts))
+                sessionTriples.add(Triple(p, fgStart, ts))
             }
             fgPkg = null
             fgStart = 0L
@@ -427,32 +436,26 @@ object UsageCollector {
 
         // v2.5 — 앱별 합계(전화/문자 제외 · 새로 설치/삭제됨 포함)와 오늘 타임라인을 정리해 돌려준다.
         val labelByPkg = HashMap<String, String>()
-        val aggInput = ArrayList<AppAgg>()
+        val snaps = ArrayList<AppSnapshot>()
         for ((pkg, snap) in merged) {
-            val ms = snap.maxDurationMs
-            if (ms <= 0) continue
-            val installed = installedLabels[pkg]
-            val name: String
-            val deleted: Boolean
-            if (installed != null) {
-                name = installed
-                deleted = false
-            } else {
-                name = if (!snap.label.isNullOrBlank()) snap.label else "삭제된 앱 ($pkg)"
-                deleted = true
-            }
-            labelByPkg[pkg] = name
-            aggInput.add(AppAgg(name, UsageReportLogic.secOf(ms), inst = !deleted && snap.installedToday, del = deleted))
+            if (snap.maxDurationMs <= 0) continue
+            val name = installedLabels[pkg] ?: snap.label
+            if (!name.isNullOrBlank()) labelByPkg[pkg] = name
+            snaps.add(AppSnapshot(pkg, snap.label, snap.maxDurationMs, snap.installedToday))
         }
-        val reportApps = UsageReportLogic.normalizeApps(aggInput)
+        val reportApps = UsageReportLogic.appsFromSnapshots(snaps, installedLabels)
 
-        val sessions = ArrayList<UsageSession>()
-        for (s in rawSessions) {
-            val pkg = s.first
-            if (dialer.contains(pkg) || sms.contains(pkg) || excludedOther.contains(pkg)) continue
-            val name = labelByPkg[pkg] ?: installedLabels[pkg] ?: cached[pkg]?.label ?: pkg
-            sessions.add(UsageSession(pkg, name, s.second, s.third))
-        }
+        val rawSessions = ArrayList<RawSession>()
+        for (s in sessionTriples) rawSessions.add(RawSession(s.first, s.second, s.third))
+        val sessions = UsageReportLogic.sessionsForTimeline(
+            raw = rawSessions,
+            labelByPkg = labelByPkg,
+            installedLabels = installedLabels,
+            cachedLabels = cachedLabelMap(cached),
+            dialer = dialer,
+            sms = sms,
+            excluded = excludedOther
+        )
         val timeline = UsageReportLogic.buildTimeline(sessions)
 
         return UsageResult(
