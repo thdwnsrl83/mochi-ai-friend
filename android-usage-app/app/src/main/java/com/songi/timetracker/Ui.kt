@@ -239,6 +239,13 @@ class PillGroup(
         onSelect?.invoke(v)
     }
 
+    /** v2.2: 콜백 없이 선택만 바꿔 그린다 (화면을 첫 상태로 되돌릴 때) */
+    fun setSelected(v: String) {
+        if (values.indexOf(v) < 0) return
+        selected = v
+        paint()
+    }
+
     private fun paint() {
         for ((tv, v) in pills) {
             val on = v == selected

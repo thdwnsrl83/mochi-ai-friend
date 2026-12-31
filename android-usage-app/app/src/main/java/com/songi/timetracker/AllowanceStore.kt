@@ -135,6 +135,35 @@ object AllowanceStore {
         save(context, kid, cur)
     }
 
+    /**
+     * v2.2: 기존 항목 수정 — 최초 입력 시각(createdAt)과 id 는 절대 덮어쓰지 않고 그대로 유지한다.
+     * 수입/지출 · 금액 · 날짜 · 분류 · 내용만 바꿔 저장한다.
+     */
+    fun update(
+        context: Context,
+        kid: String,
+        id: String,
+        date: String,
+        isIncome: Boolean,
+        amount: Int,
+        memo: String,
+        category: String = "기타"
+    ): Boolean {
+        val cur = ArrayList(list(context, kid))
+        val idx = cur.indexOfFirst { it.id == id }
+        if (idx < 0) return false
+        val old = cur[idx]
+        cur[idx] = old.copy(
+            date = date,
+            isIncome = isIncome,
+            amount = Math.max(0, amount),
+            memo = memo.trim(),
+            category = normalizeCategory(category, isIncome)
+        )
+        save(context, kid, cur)
+        return true
+    }
+
     fun summary(list: List<AllowanceEntry>): AllowanceSummary {
         var tIn = 0
         var tOut = 0

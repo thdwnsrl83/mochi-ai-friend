@@ -33,7 +33,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -132,6 +134,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var homeAvatar: ImageView
     private lateinit var homeName: TextView
     private lateinit var homeDevice: TextView
+    private lateinit var homeUsageBadge: TextView
     private lateinit var homeSubUsage: TextView
     private lateinit var homeSubSettle: TextView
     private lateinit var homeSubAllow: TextView
@@ -172,6 +175,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var kioskContainer: FrameLayout
     private var kioskWeb: WebView? = null
     private var kioskCurrentUrl: String = ""
+    private var kioskPageReady: Boolean = false
     private var pendingWebPermission: PermissionRequest? = null
 
     /* ── 📒 용돈기입장 ── */
@@ -183,6 +187,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var allowTvOut: TextView
     private lateinit var allowTvBal: TextView
     private lateinit var allowToggleAll: TextView
+    private lateinit var allowFilterGroup: PillGroup
     private lateinit var allowListBox: LinearLayout
     private lateinit var allowTvEmpty: TextView
     /* v2.1: 내역/분류 통계 토글 · 월별/기간 직접 선택 */
@@ -250,6 +255,14 @@ class MainActivity : AppCompatActivity() {
                 } catch (_: Throwable) {
                 }
                 Toast.makeText(this, "카메라 권한을 허용해야 바코드를 스캔할 수 있어요", Toast.LENGTH_LONG).show()
+            }
+        }
+        // v2.2: 권한창에서 돌아오면 키오스크 WebView 를 다시 재생
+        if (mainShown && currentScreen == SCR_KIOSK) {
+            try {
+                kioskWeb?.onResume()
+                kioskWeb?.resumeTimers()
+            } catch (_: Throwable) {
             }
         }
     }
@@ -339,6 +352,15 @@ class MainActivity : AppCompatActivity() {
         }
         val ready = refreshGate()
         if (ready) enterMain() else leaveMain()
+        // v2.2: 카메라 권한창·다른 앱 전환 뒤 돌아왔을 때 WebView 가 멈춘 채 남지 않도록 다시 재생한다
+        //      (v2.1 까지는 onPause 에서만 wv.onPause() 를 불러, 돌아온 뒤 WebView 애니메이션·화면 갱신이 멈춰 있었다)
+        if (mainShown && currentScreen == SCR_KIOSK) {
+            try {
+                kioskWeb?.onResume()
+                kioskWeb?.resumeTimers()
+            } catch (_: Throwable) {
+            }
+        }
     }
 
     private var receiverRegistered = false
@@ -456,6 +478,12 @@ class MainActivity : AppCompatActivity() {
         mainShown = true
 
         ScreenTimeout.enforceIfNeeded(this, prefs.auto30, prefs.screenOffMs)
+        // v2.2: 최초 설치/권한 허용 직후 한 번은 지금 값과 상관없이 화면 꺼짐 시간을 30초(30000ms)로 맞춘다
+        if (!prefs.screenOffInit && ScreenTimeout.canWrite(this)) {
+            prefs.auto30 = true
+            prefs.screenOffMs = ScreenTimeout.TARGET_MS
+            if (ScreenTimeout.set(this, ScreenTimeout.TARGET_MS)) prefs.screenOffInit = true
+        }
         UsageMonitorService.start(this)
         SendSchedule.scheduleNext(this)
 
@@ -545,9 +573,21 @@ class MainActivity : AppCompatActivity() {
         backCallback.isEnabled = s != SCR_HOME
 
         val wv = kioskWeb
-        if (wv != null) {
+        if (wv != null && s == SCR_KIOSK) {
+            // v2.2: 키오스크로 들어올 때마다 WebView 를 '보임' 상태로 되돌린다
+            //      (숨김/멈춤 상태로 남아 빈 화면·화면 안 뜸이 생기지 않게 pauseTimers 는 쓰지 않는다)
             try {
-                if (s == SCR_KIOSK) wv.onResume() else wv.onPause()
+                wv.onResume()
+            } catch (_: Throwable) {
+            }
+            try {
+                wv.resumeTimers()
+            } catch (_: Throwable) {
+            }
+            try {
+                wv.visibility = View.VISIBLE
+                wv.alpha = 1f
+                wv.invalidate()
             } catch (_: Throwable) {
             }
         }
@@ -558,7 +598,10 @@ class MainActivity : AppCompatActivity() {
                 renderSettle()
                 refreshSettle(force = false)
             }
-            SCR_ALLOWANCE -> renderAllowance()
+            SCR_ALLOWANCE -> {
+                resetAllowanceToFirstPage()
+                renderAllowance()
+            }
             SCR_STUDY -> {
                 renderStudy()
                 maybeAutoStartStudy()     // 탭 진입 즉시 자동 카운트 시작
@@ -646,14 +689,18 @@ class MainActivity : AppCompatActivity() {
         }
         scroll.addView(col)
 
-        // 상단: 원형 캐리커처 + 이름 + 기기 배지 (탭 → 부모님 PIN → 부모님 설정)
+        // 상단: 원형 캐리커처 + 이름 + 사용시간 배지 + 기기 배지
+        // v2.2: 화면에 '⚙ 부모님' 표시를 없앴다 — 실수로 눌리지 않게 일반 탭은 무반응,
+        //       프로필 카드를 길게 누를 때만 부모님 PIN(0000) → 이름·기기 설정
         val profile = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Ui.cardBg(this@MainActivity, 22, R.color.card_bg, R.color.card_stroke)
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            isClickable = true
-            setOnClickListener { askParentPin { showProfileDialog(first = false) } }
+            setOnLongClickListener {
+                askParentPin { showProfileDialog(first = false) }
+                true
+            }
         }
         homeAvatar = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(66), dp(66))
@@ -666,8 +713,23 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
         }
+        // v2.2: 이름 오른쪽에 오늘 핸드폰 사용시간 배지 (📱 5시간 14분)
+        val nameRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         homeName = Ui.text(this, "이름", 23f, R.color.green_900, true)
-        nameCol.addView(homeName)
+        nameRow.addView(homeName)
+        homeUsageBadge = Ui.text(this, "📱 0분", 12.5f, R.color.green_700, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+            background = Ui.pillBg(this@MainActivity, R.color.green_100, 999, 0)
+            maxLines = 1
+        }
+        nameRow.addView(homeUsageBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(8)
+        })
+        nameCol.addView(nameRow)
         val devRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(4), 0, 0)
@@ -680,23 +742,25 @@ class MainActivity : AppCompatActivity() {
         devRow.addView(homeDevice)
         nameCol.addView(devRow)
         profile.addView(nameCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        profile.addView(Ui.text(this, "⚙ 부모님", 12f, R.color.text_muted, false))
         col.addView(profile)
 
-        // 아이콘 카드 5개 (2열 그리드 + 마지막 전체폭 카드)
+        // v2.2: [핸드폰&태블릿] 그룹 카드 — 사용시간(📱) + 초과사용시간 정산(🪙) 을 한 테두리 안에 묶고 그룹 제목을 단다
+        val group = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 22, R.color.card_bg, R.color.card_stroke)
+            setPadding(dp(12), dp(11), dp(12), dp(12))
+        }
+        group.addView(Ui.text(this, "핸드폰&태블릿", 13.5f, R.color.green_700, true).apply { setPadding(dp(4), 0, 0, dp(8)) })
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val gridTop = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        gridTop.topMargin = dp(14)
 
-        val c1 = iconCard("⏱️", "핸드폰 시간")
+        val c1 = iconCard("📱", "사용시간", titleSp = 16f, bgRes = R.color.green_50, strokeRes = R.color.green_200, padH = 12, padV = 11)
         homeSubUsage = c1.second
         c1.first.setOnClickListener {
             usageDate = Ui.todayStr()
             usageBar.setDate(usageDate, false)
             showScreen(SCR_USAGE)
         }
-        val c2 = iconCard("🪙", "정산내역")
+        val c2 = iconCard("🪙", "초과사용시간 정산", titleSp = 16f, bgRes = R.color.green_50, strokeRes = R.color.green_200, padH = 12, padV = 11)
         homeSubSettle = c2.second
         homeBadgeSettle = Ui.text(this, "0", 11f, R.color.white, true).apply {
             gravity = Gravity.CENTER
@@ -709,11 +773,23 @@ class MainActivity : AppCompatActivity() {
         c2.first.addView(
             homeBadgeSettle,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(10)
-                rightMargin = dp(10)
+                topMargin = dp(8)
+                rightMargin = dp(8)
             }
         )
         c2.first.setOnClickListener { showScreen(SCR_SETTLE) }
+        row1.addView(c1.first, gridLp(endDp = 5, heightDp = 136))
+        row1.addView(c2.first, gridLp(startDp = 5, heightDp = 136))
+        group.addView(row1)
+        val groupTop = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        groupTop.topMargin = dp(14)
+        col.addView(group, groupTop)
+
+        // 그 아래 2열(키오스크 · 용돈기입장) + 전체폭(영단어 공부)
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val gridTop = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        gridTop.topMargin = dp(12)
+
         val c3 = iconCard("🛒", "키오스크")
         homeSubKiosk = c3.second
         c3.first.setOnClickListener { openKioskFromHome() }
@@ -728,13 +804,10 @@ class MainActivity : AppCompatActivity() {
             showScreen(SCR_STUDY)
         }
 
-        row1.addView(c1.first, gridLp(endDp = 6))
-        row1.addView(c2.first, gridLp(startDp = 6))
-        row2.addView(c3.first, gridLp(endDp = 6).apply { topMargin = dp(12) })
-        row2.addView(c4.first, gridLp(startDp = 6).apply { topMargin = dp(12) })
+        row2.addView(c3.first, gridLp(endDp = 6))
+        row2.addView(c4.first, gridLp(startDp = 6))
 
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        grid.addView(row1)
         grid.addView(row2)
         val fullLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(112))
         fullLp.topMargin = dp(12)
@@ -742,7 +815,7 @@ class MainActivity : AppCompatActivity() {
         col.addView(grid, gridTop)
 
         // 맨 아래 안내
-        val foot = Ui.text(this, "사용시간은 매일 저녁 9시에 자동으로 부모님께 전송돼요.\n이름·기기·화면 꺼짐 시간 변경은 위 이름을 눌러 부모님 PIN 으로 해요.", 12f, R.color.text_muted, false)
+        val foot = Ui.text(this, "사용시간은 매일 저녁 9시에 자동으로 부모님께 전송돼요.\n이름·기기·화면 꺼짐 시간 변경은 위 이름을 길게 눌러 부모님 PIN 으로 해요.", 12f, R.color.text_muted, false)
         foot.setLineSpacing(dp(2).toFloat(), 1.15f)
         addTopMargin(col, foot, 18)
         return scroll
@@ -751,26 +824,37 @@ class MainActivity : AppCompatActivity() {
     /** c3 카드 부제 (키오스크: TV · 간식) — buildHomeScreen 안에서만 쓰지만 필드로 보관 */
     private lateinit var homeSubKiosk: TextView
 
-    private fun gridLp(startDp: Int = 0, endDp: Int = 0): LinearLayout.LayoutParams {
-        return LinearLayout.LayoutParams(0, dp(132), 1f).apply {
+    private fun gridLp(startDp: Int = 0, endDp: Int = 0, heightDp: Int = 132): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(0, dp(heightDp), 1f).apply {
             marginStart = dp(startDp)
             marginEnd = dp(endDp)
         }
     }
 
     /** 라운드 아이콘 카드: (카드 FrameLayout, 부제 TextView) */
-    private fun iconCard(emoji: String, title: String): Pair<FrameLayout, TextView> {
+    private fun iconCard(
+        emoji: String,
+        title: String,
+        titleSp: Float = 17f,
+        bgRes: Int = R.color.card_bg,
+        strokeRes: Int = R.color.card_stroke,
+        padH: Int = 16,
+        padV: Int = 14
+    ): Pair<FrameLayout, TextView> {
         val frame = FrameLayout(this).apply {
-            background = Ui.cardBg(this@MainActivity, 20, R.color.card_bg, R.color.card_stroke)
+            background = Ui.cardBg(this@MainActivity, 20, bgRes, strokeRes)
             isClickable = true
         }
         val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(padH), dp(padV), dp(padH), dp(padV))
         }
-        inner.addView(Ui.text(this, emoji, 30f, R.color.text_primary, false))
-        inner.addView(Ui.text(this, title, 17f, R.color.text_primary, true).apply { setPadding(0, dp(4), 0, 0) })
+        inner.addView(Ui.text(this, emoji, if (padH < 16) 27f else 30f, R.color.text_primary, false))
+        inner.addView(Ui.text(this, title, titleSp, R.color.text_primary, true).apply {
+            setPadding(0, dp(4), 0, 0)
+            maxLines = 2
+        })
         val sub = Ui.text(this, "", 13f, R.color.text_secondary, false).apply {
             setPadding(0, dp(2), 0, 0)
             maxLines = 2
@@ -791,6 +875,7 @@ class MainActivity : AppCompatActivity() {
         val today = Ui.todayStr()
         val cachedMins = Math.round(UsageCache.totalMs(this, today) / 60000.0).toInt()
         homeSubUsage.text = "오늘 ${Ui.fmtMin(cachedMins)}"
+        homeUsageBadge.text = "📱 ${Ui.fmtMin(cachedMins)}"
         if (UsageCollector.hasPermission(this) && !homeCollectBusy) {
             homeCollectBusy = true
             Thread {
@@ -805,6 +890,7 @@ class MainActivity : AppCompatActivity() {
                     if (res != null) {
                         val m = Math.round(res.totalMs / 60000.0).toInt()
                         homeSubUsage.text = "오늘 ${Ui.fmtMin(m)}"
+                        homeUsageBadge.text = "📱 ${Ui.fmtMin(m)}"
                     }
                     if (currentScreen == SCR_USAGE && usageDate == Ui.todayStr()) refreshUsageInternal(res)
                 }
@@ -816,7 +902,7 @@ class MainActivity : AppCompatActivity() {
         if (unpaidCount > 0) {
             homeBadgeSettle.text = if (unpaidCount > 99) "99+" else unpaidCount.toString()
             homeBadgeSettle.visibility = View.VISIBLE
-            homeSubSettle.text = "미정산 ${unpaidCount}건 · 확인해요"
+            homeSubSettle.text = "미정산 ${unpaidCount}건"
             homeSubSettle.setTextColor(color(R.color.badge_red))
         } else {
             homeBadgeSettle.visibility = View.GONE
@@ -1575,6 +1661,12 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(12), dp(14), dp(12), dp(8))
         }
         val refresh = pillButton(this, "↻ 새로고침", R.color.green_100, R.color.green_700) {
+            // v2.2: 새로고침도 WebView 재생 상태를 확인한 뒤 다시 불러온다
+            try {
+                kioskWeb?.onResume()
+                kioskWeb?.resumeTimers()
+            } catch (_: Throwable) {
+            }
             kioskWeb?.reload()
         }
         barWrap.addView(topBar("🛒 키오스크", refresh))
@@ -1595,7 +1687,33 @@ class MainActivity : AppCompatActivity() {
         showScreen(SCR_KIOSK)
         ensureKioskLoaded()
         val target = kioskKidUrl(kid)
-        if (kioskCurrentUrl != target) loadKioskUrl(target)
+        if (kioskCurrentUrl != target || !kioskPageReady) {
+            // 정산 직행 URL 등 다른 주소였거나 아직 페이지가 준비되지 않았으면(렌더러 종료·로드 실패 포함) 새로 연다
+            loadKioskUrl(target)
+        } else {
+            // v2.2: 같은 키오스크 페이지가 이미 떠 있으면(기록 도중·완료 화면·장부 탭 등) JavaScript 로 1단계(살 것) 첫 화면으로 되돌린다
+            kioskResetToStart()
+        }
+    }
+
+    /** chip-ledger ?kidApp=1 화면을 키오스크 입력 1단계(살 것) 첫 화면으로 초기화 */
+    private fun kioskResetToStart() {
+        val wv = kioskWeb ?: return
+        try {
+            wv.onResume()
+            wv.resumeTimers()
+            wv.visibility = View.VISIBLE
+            wv.alpha = 1f
+            wv.invalidate()
+        } catch (_: Throwable) {
+        }
+        try {
+            wv.evaluateJavascript(
+                "(function(){try{var f=window.__chipLedgerResetToStart||window.__kidAppResetStart;if(f){f();}else{location.reload();}}catch(e){}})()",
+                null
+            )
+        } catch (_: Throwable) {
+        }
     }
 
     /** 정산내역 [확인 · 정산하기] → 키오스크 결제 화면(어떤 칩을 냈나요?)으로 직행 */
@@ -1614,6 +1732,15 @@ class MainActivity : AppCompatActivity() {
     private fun loadKioskUrl(url: String) {
         val wv = kioskWeb ?: return
         kioskCurrentUrl = url
+        kioskPageReady = false
+        try {
+            // v2.2: loadUrl 전에 WebView 를 항상 재생 상태로 (숨감/멈춤 상태에서 새 페이지가 회게 보이는 문제 방지)
+            wv.onResume()
+            wv.resumeTimers()
+            wv.visibility = View.VISIBLE
+            wv.alpha = 1f
+        } catch (_: Throwable) {
+        }
         try {
             wv.loadUrl(url)
         } catch (_: Throwable) {
@@ -1645,11 +1772,14 @@ class MainActivity : AppCompatActivity() {
         if (kioskWeb != null) return
         val wv = WebView(this)
         kioskWeb = wv
+        kioskPageReady = false
         wv.layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         )
         wv.setBackgroundColor(color(R.color.white))
+        wv.alpha = 1f
+        wv.visibility = View.VISIBLE
 
         wv.settings.apply {
             javaScriptEnabled = true
@@ -1678,6 +1808,45 @@ class MainActivity : AppCompatActivity() {
                 if (url.startsWith("http://") || url.startsWith("https://")) {
                     openExternal(url)
                     return true
+                }
+                return true
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                kioskPageReady = true
+            }
+
+            override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+                try {
+                    if (request?.isForMainFrame == true) kioskPageReady = false
+                } catch (_: Throwable) {
+                }
+            }
+
+            /** v2.2: 렌더러가 죽으면 빈 화면이 남지 않게 WebView 를 새로 만들어 지금 화면을 다시 불러온다 */
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                val dead = view ?: kioskWeb
+                if (dead != null && dead === kioskWeb) {
+                    kioskWeb = null
+                    kioskPageReady = false
+                    kioskCurrentUrl = ""
+                    try {
+                        kioskContainer.removeView(dead)
+                    } catch (_: Throwable) {
+                    }
+                    try {
+                        dead.destroy()
+                    } catch (_: Throwable) {
+                    }
+                    handler.post {
+                        if (isFinishing || isDestroyed) return@post
+                        if (currentScreen == SCR_KIOSK) {
+                            ensureKioskLoaded()
+                            val k = prefs.kid
+                            if (k != null) loadKioskUrl(kioskKidUrl(k))
+                        }
+                    }
                 }
                 return true
             }
@@ -1815,11 +1984,11 @@ class MainActivity : AppCompatActivity() {
         allowListPane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         // 전체 / 수입 / 지출 필터
-        val filter = PillGroup(this, listOf("전체", "수입", "지출"), listOf("0", "1", "2"), "0") { v ->
+        allowFilterGroup = PillGroup(this, listOf("전체", "수입", "지출"), listOf("0", "1", "2"), "0") { v ->
             allowFilter = v.toInt()
             renderAllowance()
         }
-        allowListPane.addView(filter.root)
+        allowListPane.addView(allowFilterGroup.root)
 
         // 날짜별 검색 (◀ YYYY-MM-DD ▶) + 전체 보기 토글
         val dateRow = LinearLayout(this).apply {
@@ -1910,6 +2079,31 @@ class MainActivity : AppCompatActivity() {
         allowBar.root.alpha = if (on) 0.55f else 1f
     }
 
+    /** v2.2: 용돈기입장에 다시 들어오면 항상 첫 화면 — 📋 내역 탭 · 전체 필터 · 전체 보기 · 오늘 날짜 · 통계는 이번 달 */
+    private fun resetAllowanceToFirstPage() {
+        allowView = "list"
+        allowShowAll = true
+        allowFilter = 0
+        try {
+            allowFilterGroup.setSelected("0")
+        } catch (_: Throwable) {
+        }
+        allowDate = Ui.todayStr()
+        try {
+            allowBar.setDate(allowDate, false)
+            paintAllowToggle()
+        } catch (_: Throwable) {
+        }
+        allowStatMode = "month"
+        val td = Ui.parseDate(Ui.todayStr())
+        if (td != null) {
+            allowStatYear = td.year
+            allowStatMonth = td.monthValue
+            allowRangeStart = String.format(Locale.KOREA, "%04d-%02d-01", td.year, td.monthValue)
+            allowRangeEnd = String.format(Locale.KOREA, "%04d-%02d-%02d", td.year, td.monthValue, td.lengthOfMonth())
+        }
+    }
+
     private fun renderAllowance() {
         val kid = prefs.kid ?: return
         val all = AllowanceStore.list(this, kid)
@@ -1997,12 +2191,24 @@ class MainActivity : AppCompatActivity() {
                 if (e.isIncome) R.color.green_700 else R.color.red_600,
                 true
             ))
+            // v2.2: 수정 · 삭제 버튼 나란히 (수정 → 기존 값 미리 채운 '용돈 기록 수정' 모달)
+            val acts = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+            }
+            val editBtn = Ui.text(this, "수정", 12f, R.color.green_700, true).apply {
+                setPadding(dp(10), dp(8), dp(8), dp(2))
+                gravity = Gravity.END
+                setOnClickListener { showAllowanceAddDialog(e) }
+            }
             val del = Ui.text(this, "삭제", 12f, R.color.red_600, true).apply {
                 setPadding(dp(8), dp(8), 0, dp(2))
                 gravity = Gravity.END
                 setOnClickListener { askDeleteAllowance(e) }
             }
-            right.addView(del)
+            acts.addView(editBtn)
+            acts.addView(del)
+            right.addView(acts)
             row.addView(right)
             addTopMargin(allowListBox, row, 8)
         }
@@ -2294,7 +2500,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showAllowanceAddDialog() {
+    private fun showAllowanceAddDialog(edit: AllowanceEntry? = null) {
         if (prefs.kid == null) {
             showProfileDialog(first = true)
             return
@@ -2317,8 +2523,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         // v2.1: + 수입 / - 지출 토글 (본인 전용 — 구성원 선택 없음)
-        var type = "out"
-        var cat = AllowanceStore.categoriesFor(false).first()   // 지출 기본 = 간식
+        // v2.2: 수정이면 기존 수입/지출·분류를 미리 선택해 둔다
+        val curEdit = edit
+        var type = if (curEdit != null && curEdit.isIncome) "in" else "out"
+        var cat = if (curEdit != null) AllowanceStore.normalizeCategory(curEdit.category, curEdit.isIncome)
+                  else AllowanceStore.categoriesFor(false).first()   // 지출 기본 = 간식
         val typeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val typeIn = Ui.text(this, "+ 수입", 15f, R.color.text_secondary, true).apply {
             gravity = Gravity.CENTER
@@ -2399,11 +2608,12 @@ class MainActivity : AppCompatActivity() {
         col.addView(typeRow)
 
         val amount = input("금액 (원)", InputType.TYPE_CLASS_NUMBER)
+        if (curEdit != null) amount.setText(curEdit.amount.toString())
         col.addView(Ui.text(this, "금액 (원)", 13f, R.color.text_secondary, true).apply { setPadding(0, dp(14), 0, 0) })
         col.addView(amount, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
         val dateEt = input("YYYY-MM-DD (눌러서 달력에서 고르기)", InputType.TYPE_CLASS_TEXT)
-        dateEt.setText(Ui.todayStr())
+        dateEt.setText(if (curEdit != null) curEdit.date else Ui.todayStr())
         dateEt.isFocusable = false
         dateEt.isClickable = true
         dateEt.setOnClickListener {
@@ -2428,11 +2638,12 @@ class MainActivity : AppCompatActivity() {
         col.addView(catBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
 
         val memo = input("무엇을 받거나 사용했나요?", InputType.TYPE_CLASS_TEXT)
+        if (curEdit != null) memo.setText(curEdit.memo)
         col.addView(Ui.text(this, "내용 (선택)", 13f, R.color.text_secondary, true).apply { setPadding(0, dp(14), 0, 0) })
         col.addView(memo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
         val dialog = AlertDialog.Builder(this)
-            .setTitle("용돈 기록 추가")
+            .setTitle(if (curEdit != null) "용돈 기록 수정" else "용돈 기록 추가")
             .setView(ScrollView(this).apply { addView(col) })
             .setNegativeButton("취소", null)
             .setPositiveButton("저장하기", null)
@@ -2452,17 +2663,28 @@ class MainActivity : AppCompatActivity() {
                 }
                 val kid = prefs.kid ?: return@setOnClickListener
                 val isIncome = type == "in"
-                AllowanceStore.add(
-                    this, kid, dstr,
-                    isIncome = isIncome,
-                    amount = amt,
-                    memo = memo.text.toString(),
-                    category = AllowanceStore.normalizeCategory(cat, isIncome)
-                )
+                if (curEdit != null) {
+                    // v2.2: 수정 — 최초 입력 시각(createdAt)·id 는 그대로 유지한다
+                    AllowanceStore.update(
+                        this, kid, curEdit.id, dstr,
+                        isIncome = isIncome,
+                        amount = amt,
+                        memo = memo.text.toString(),
+                        category = AllowanceStore.normalizeCategory(cat, isIncome)
+                    )
+                } else {
+                    AllowanceStore.add(
+                        this, kid, dstr,
+                        isIncome = isIncome,
+                        amount = amt,
+                        memo = memo.text.toString(),
+                        category = AllowanceStore.normalizeCategory(cat, isIncome)
+                    )
+                }
                 dialog.dismiss()
                 renderAllowance()
                 refreshHomeData()
-                Toast.makeText(this, "저장했어요", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, if (curEdit != null) "수정했어요" else "저장했어요", Toast.LENGTH_SHORT).show()
             }
         }
         dialog.show()

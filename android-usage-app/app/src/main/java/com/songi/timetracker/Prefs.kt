@@ -47,6 +47,13 @@ class Prefs(context: Context) {
             sp.edit().putInt("screenOffMs", v).apply()
         }
 
+    /** v2.2: 최초 설치/권한 허용 직후 화면 꺼짐 30초를 한 번 자동으로 맞췄는지 */
+    var screenOffInit: Boolean
+        get() = sp.getBoolean("screenOffInit", false)
+        set(v) {
+            sp.edit().putBoolean("screenOffInit", v).apply()
+        }
+
     var autoSend: Boolean
         get() = sp.getBoolean("autoSend", true)
         set(v) {

@@ -19,7 +19,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:text="핸드폰 사용시간"
+            android:text="@string/app_name"
             android:textColor="@color/green_900"
             android:textSize="26sp"
             android:textStyle="bold" />

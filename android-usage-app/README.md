@@ -5,8 +5,20 @@
 `사용시간 정산 시트`(Google Apps Script `vacation-time`)로 보낸다.
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
-- 패키지: `com.songi.timetracker` · 앱 이름: `핸드폰 사용시간` · minSdk 26 / targetSdk 34
-- 버전: **v2.1** (`versionCode 5`, `versionName 2.1`) — v1.0~v2.0과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…`)라서 위로 덮어쓰기 설치됨
+- 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
+- 버전: **v2.2** (`versionCode 6`, `versionName 2.2`) — v1.0~v2.1과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…`)라서 위로 덮어쓰기 설치됨
+
+## v2.2 변경 (2026-12-31)
+
+- **앱 이름 `우리집 통합어플`** (`strings.xml app_name` · 권한 게이트 제목 · 알림 제목 모두 `@string/app_name`).
+- **키오스크 완료 화면 1초 멈춤 · 정산 화면 흐림 수정** — WebView `onPause()` 뒤 `onResume()` 에서 `kioskWeb?.onResume()` 을 부르지 않아 WebView 가 숨김 상태(애니메이션·화면 갱신 정지)로 남아 있던 것이 원인. Activity `onResume()`·카메라 권한 결과 뒤 `kioskWeb?.onResume()` 추가, `openKioskSettle()` 진입 시 재생 후 URL 새로 열기.
+  - `chip-ledger` 쪽: 완료 3초 카운트다운을 마감 시각 기준 + 안전 타임아웃(3.3초)으로 강화, `visibilitychange`/`focus`/`pageshow` 때 지났으면 바로 복귀, 단계 전환 애니메이션에서 opacity 제거(얼어도 흐려지지 않음), 정산 완료 시 `settleDate`·`settleChips` 주소 제거·flag 초기화.
+- **홈 v2.2**: 프로필 카드 이름 옆 연녹색 배지 `📱 5시간 14분`(오늘 사용시간 실시간), `⚙ 부모님` 글자/톱니 없음(프로필 카드를 **길게 누를 때만** 부모님 PIN → 설정), `핸드폰&태블릿` 그룹 카드 안에 `📱 사용시간` + `🪙 초과사용시간 정산`(빨간 점 배지 유지), 그 아래 `키오스크`·`용돈기입장` 2열 + `영단어 공부` 전체폭.
+- **최초 설치/권한 허용 시 화면 꺼짐 30초 자동 설정** (`prefs.screenOffInit` 1회 플래그 — 현재 값과 상관없이 30000ms 로 맞춤, 이후 `30초 자동 유지` 로직 그대로).
+- **용돈기입장**: 각 내역에 `수정` 버튼 추가 → 기존 값(수입/지출·금액·날짜·분류·내용) 미리 채운 `용돈 기록 수정` 모달(`AllowanceStore.update`, **최초 입력 시각 `createdAt`·id 유지**). 나갔다 다시 들어오면 항상 첫 화면(`📋 내역` · 전체 필터 · 전체 보기 · 오늘 날짜 · 통계 이번 달).
+- **키오스크 재진입 시 1단계 첫 화면** — `chip-ledger` `window.__chipLedgerResetToStart()` 추가, 앱에서 같은 주소면 JS 로 초기화(다른 주소면 새로 열기).
+- **영단어 카드 좌우 스와이프 수정** — `StudyDeckView` 가 `onInterceptTouchEvent` 와 `onTouchEvent` 에서 같은 판정(`decide`)을 쓰게 통일(카드 글자를 누른 채 밀면 MOVE 가 onIntercept 로 오지 않던 문제), `|dx| > touchSlop && |dx| > |dy| * 1.1` 에서 즉시 부모 `requestDisallowInterceptTouchEvent(true)`, `VelocityTracker` 플릭 또는 폭 15% 드래그로 전환, 카드가 손가락을 따라 `translationX` 로 밀림, `◀ 이전`/`다음 ▶` 버튼 유지.
+- **`chip-ledger` `?kidApp=1`**: 본인 구매내역 합계 카드 안에 칩별 개수 배지(예: `● 초록×1 500칩`) 표시.
 
 ## v2.1 변경 (2026-12-31)
 

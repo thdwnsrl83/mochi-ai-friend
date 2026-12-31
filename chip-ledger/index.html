@@ -363,12 +363,13 @@ h1, h2, h3, p { margin: 0; }
   min-height: calc(100vh - 170px);
   min-height: calc(100dvh - 170px);
   box-shadow: var(--shadow);
-  will-change: transform, opacity;
+  will-change: transform;
 }
+/* v2.2: 단계 전환은 transform 만 움직인다(opacity 없음) — WebView 가 잠깐 멈춰 애니메이션이 중간에 얼어도 카드가 흐리게 남지 않게 */
 .stage.anim-fwd { animation: stageFwd .26s cubic-bezier(.2, .75, .3, 1); }
 .stage.anim-back { animation: stageBack .26s cubic-bezier(.2, .75, .3, 1); }
-@keyframes stageFwd { from { opacity: 0; transform: translateX(44px); } to { opacity: 1; transform: none; } }
-@keyframes stageBack { from { opacity: 0; transform: translateX(-44px); } to { opacity: 1; transform: none; } }
+@keyframes stageFwd { from { transform: translateX(44px); } to { transform: none; } }
+@keyframes stageBack { from { transform: translateX(-44px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) {
   .stage.anim-fwd, .stage.anim-back, .who-btn.picked, .done-check { animation: none !important; }
 }
@@ -984,7 +985,7 @@ h1, h2, h3, p { margin: 0; }
   box-shadow: 0 0 0 12px color-mix(in srgb, var(--ok) 16%, transparent), 0 12px 28px color-mix(in srgb, var(--ok) 38%, transparent);
   animation: donePop .42s cubic-bezier(.2, 1.4, .4, 1);
 }
-@keyframes donePop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes donePop { 0% { transform: scale(.4); } 100% { transform: scale(1); } }
 .done-title { font-size: clamp(1.7rem, 3.6vw, 2.5rem); font-weight: 800; letter-spacing: -0.02em; }
 .done-card { background: var(--fill); border-radius: 18px; padding: 14px 20px; display: flex; flex-direction: column; gap: 6px; align-items: center; max-width: 100%; }
 .done-items { font-size: clamp(1.05rem, 2vw, 1.35rem); font-weight: 800; }
@@ -1720,11 +1721,19 @@ h1, h2, h3, p { margin: 0; }
   body.kid-app .ledger-top { display: none !important; }
   body.kid-app .del-btn { display: none !important; }
   body.kid-app .scan-view video { transform: none; }
+  /* v2.2 kidApp=1: '등록(운영자)' 버튼 숨김 — 바코드 스캔 버튼 하나가 가로 100% 꽉 차게 */
+  body.kid-app #btnMenu { display: none !important; }
+  body.kid-app .snack-tools { grid-template-columns: minmax(0, 1fr); }
   .kid-sum-card { display: none; }
   body.kid-app .kid-sum-card { display: block; }
   .kid-sum-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 2px 2px; }
   .kid-sum-count { font-size: .95rem; font-weight: 800; color: var(--quiet); }
   .kid-sum-total { font-size: 1.7rem; font-weight: 900; color: var(--text); letter-spacing: -0.01em; }
+  /* v2.2: 합계 카드 안 칩별 개수 (목록의 냄 배지와 같은 모양) */
+  .kid-sum-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 2px 2px; border-top: 1px solid var(--line); margin-top: 8px; }
+  .kid-sum-chips .kid-chips-lab { font-size: .78rem; font-weight: 800; color: var(--quiet); margin-right: 2px; }
+  .kid-sum-chips .kid-chips-none { font-size: .8rem; font-weight: 700; color: var(--faint); }
+  .kid-sum-chips .pbadge em { font-style: normal; font-weight: 700; color: var(--quiet); margin-left: 2px; }
 </style>
 </head>
 <body>
@@ -1900,6 +1909,7 @@ h1, h2, h3, p { margin: 0; }
         <span class="kid-sum-count" id="kidSumCount">0건</span>
         <b class="kid-sum-total" id="kidSumTotal">0 칩</b>
       </div>
+      <div class="kid-sum-chips" id="kidSumChips"></div>
     </section>
 
     <section class="card" aria-label="상세 기록">
@@ -2201,7 +2211,7 @@ h1, h2, h3, p { margin: 0; }
   var toastTimer = 0;
   var knownToday = '';
   var P = { mode: '', who: '', target: '', step: 1, first: '', buf: '', error: '', onOk: null };
-  var W = { step: 'who', done: null, whoTimer: 0, doneTimer: 0, doneLeft: 0, anim: '' };
+  var W = { step: 'who', done: null, whoTimer: 0, doneTimer: 0, doneTimer2: 0, doneLeft: 0, doneDeadline: 0, anim: '' };
   var STEP_ORDER = { who: 0, what: 1, pay: 2, change: 3, done: 4 };
   var SC = { stream: null, pollTimer: 0, detector: null, busy: false, view: 'scan', code: '', audio: null, hit: null, regAuthed: false };
   var MF = { mode: '', key: '' };
@@ -3086,24 +3096,47 @@ h1, h2, h3, p { margin: 0; }
   }
   function stopDoneTimer() {
     if (W.doneTimer) { clearInterval(W.doneTimer); W.doneTimer = 0; }
+    if (W.doneTimer2) { clearTimeout(W.doneTimer2); W.doneTimer2 = 0; }
   }
+  /* v2.2 완료 화면 자동 복귀: 마감 시각(doneDeadline)을 기준으로 계산하고,
+     setInterval 이 멈춘 WebView(화면 전환·카메라 권한창·백그라운드)에서도 돌아오도록 안전 타임아웃을 하나 더 건다. */
   function startDoneTimer() {
     stopDoneTimer();
     W.doneLeft = 3;
     el.doneCount.textContent = '3';
-    var end = Date.now() + 3000;
+    W.doneDeadline = Date.now() + 3000;
     W.doneTimer = setInterval(function () {
-      var left = Math.ceil((end - Date.now()) / 1000);
+      if (W.step !== 'done') { stopDoneTimer(); return; }
+      var left = Math.ceil((W.doneDeadline - Date.now()) / 1000);
       if (left <= 0) { stopDoneTimer(); goHomeFresh(); return; }
       if (el.doneCount.textContent !== String(left)) el.doneCount.textContent = String(left);
-    }, 120);
+    }, 100);
+    W.doneTimer2 = setTimeout(function () {
+      W.doneTimer2 = 0;
+      if (W.step === 'done') { stopDoneTimer(); goHomeFresh(); }
+    }, 3300);
+  }
+  /* WebView 가 다시 보이거나 포커스를 받았을 때: 완료 화면의 3초가 이미 지났으면 바로 첫 화면으로 */
+  function checkDoneTimerOnShow() {
+    if (W.step === 'done' && W.doneDeadline && Date.now() >= W.doneDeadline) { stopDoneTimer(); goHomeFresh(); }
+  }
+  /* 단계 카드에 붙은 전환 애니메이션 클래스를 모두 떼어 얼어붙은 상태를 남기지 않는다 */
+  function clearStageAnims() {
+    var ids = ['stageWho', 'stageWhat', 'stagePay', 'stageChange', 'stageDone'];
+    for (var i = 0; i < ids.length; i++) {
+      var p = el[ids[i]];
+      if (p) p.classList.remove('anim-fwd', 'anim-back');
+    }
   }
   function goHomeFresh() {
     stopDoneTimer();
     if (W.whoTimer) { clearTimeout(W.whoTimer); W.whoTimer = 0; }
     kidSettleActive = false;
+    KID_SETTLE = { date: '', chips: 0 };
     resetDraft();
     W.done = null;
+    W.doneDeadline = 0;
+    clearStageAnims();
     var homeStep = KID_APP ? 'what' : 'who';
     W.anim = W.step === homeStep ? '' : 'back';
     W.step = homeStep;
@@ -3113,13 +3146,46 @@ h1, h2, h3, p { margin: 0; }
   function goLedgerFromDone() {
     stopDoneTimer();
     kidSettleActive = false;
+    KID_SETTLE = { date: '', chips: 0 };
     resetDraft();
     W.done = null;
+    W.doneDeadline = 0;
+    clearStageAnims();
     W.step = KID_APP ? 'what' : 'who';
     W.anim = '';
     renderWizard();
     switchTab('ledger');
   }
+  /* v2.2: Android 앱에서 키오스크 카드를 눌러 다시 들어올 때 — 어느 단계·모달에 있었든 키오스크 입력 1단계(살 것) 첫 화면으로 */
+  function clearOpenModals() {
+    try { if (el.scanModal && !el.scanModal.hidden) closeScanModal(); } catch (e) {}
+    try { if (el.menuModal && !el.menuModal.hidden) closeMenuModal(); } catch (e) {}
+    try { if (el.pinModal && !el.pinModal.hidden) closePinModal(); } catch (e) {}
+    try { if (el.photoModal && !el.photoModal.hidden) closePhotoModal(); } catch (e) {}
+    try { if (el.settingsModal && !el.settingsModal.hidden) closeSettings(); } catch (e) {}
+    try { if (el.confirmModal) el.confirmModal.hidden = true; } catch (e2) {}
+    try { if (el.toast) el.toast.hidden = true; } catch (e3) {}
+  }
+  function resetToStart() {
+    stopDoneTimer();
+    if (W.whoTimer) { clearTimeout(W.whoTimer); W.whoTimer = 0; }
+    kidSettleActive = false;
+    KID_SETTLE = { date: '', chips: 0 };
+    resetDraft();
+    W.done = null;
+    W.doneDeadline = 0;
+    W.anim = '';
+    clearStageAnims();
+    clearOpenModals();
+    W.step = KID_APP ? 'what' : 'who';
+    switchTab('kiosk');
+    renderWizard();
+    try { window.scrollTo(0, 0); } catch (e) {}
+  }
+  try {
+    window.__chipLedgerResetToStart = resetToStart;
+    window.__kidAppResetStart = resetToStart;
+  } catch (e0) {}
 
   /* ─────────── kiosk render ─────────── */
   function renderKiosk() {
@@ -3450,7 +3516,19 @@ h1, h2, h3, p { margin: 0; }
     if (KID_APP && kidSettleActive && KID_SETTLE.date) { settleLabels[rec.id] = KID_SETTLE.date; saveSettleLabels(); }
     var didSettle = !!(KID_APP && kidSettleActive && KID_SETTLE.date && rec.paid >= rec.needed);
     var settleDateDone = KID_SETTLE.date;
-    if (didSettle) kidSettleActive = false;
+    if (didSettle) {
+      kidSettleActive = false;
+      KID_SETTLE = { date: '', chips: 0 };
+      /* 정산 완료 뒤에는 주소에서 settleDate·settleChips 를 떼어 낸다 — 새로고침해도 정산 화면으로 다시 열리지 않게 */
+      try {
+        if (window.history && history.replaceState && window.URL) {
+          var uS = new URL(location.href);
+          uS.searchParams.delete('settleDate');
+          uS.searchParams.delete('settleChips');
+          history.replaceState(null, '', uS.toString());
+        }
+      } catch (eU) {}
+    }
     S.records.push(rec);
     saveRecords();
     if (S.api) {
@@ -4655,11 +4733,26 @@ h1, h2, h3, p { margin: 0; }
     /* kidApp=1: 내 구매내역 합계 카드 (선택한 날짜의 본인 기록만 합산 — PC·핸드폰 정산 포함) */
     if (KID_APP) {
       var kidTotal = 0;
-      recs.forEach(function (r) { kidTotal += r.needed; });
+      var kidChips = [0, 0, 0, 0, 0];
+      recs.forEach(function (r) {
+        kidTotal += r.needed;
+        r.chips.forEach(function (n, i) { kidChips[i] += n; });
+      });
       if (el.kidSumTitle) el.kidSumTitle.textContent = KID_KID + '님 구매내역 합계';
       if (el.kidSumDate) el.kidSumDate.textContent = fmtDateLabel(S.date) + (S.date === today ? ' · 오늘' : '');
       if (el.kidSumCount) el.kidSumCount.textContent = '총 ' + recs.length + '건';
       if (el.kidSumTotal) el.kidSumTotal.textContent = fmt(kidTotal) + ' 칩';
+      /* v2.2: 합계 카드 안에 칩 색·단위별 개수 (목록의 '냄' 배지와 같은 모양) */
+      if (el.kidSumChips) {
+        var kcHtml = '';
+        CHIP_TYPES.forEach(function (c, i) {
+          if (kidChips[i] > 0) kcHtml += '<span class="pbadge"><i class="pdot chip--' + c.key + '"></i>' + c.name + '×' + kidChips[i] +
+            '<em>' + fmt(c.value) + '칩</em></span>';
+        });
+        el.kidSumChips.innerHTML = kcHtml
+          ? '<span class="kid-chips-lab">낸 칩</span>' + kcHtml
+          : '<span class="kid-chips-none">낸 칩 없음</span>';
+      }
       if (el.recordsTitle) el.recordsTitle.textContent = '구매 내역 목록';
     }
 
@@ -4785,8 +4878,11 @@ h1, h2, h3, p { margin: 0; }
       if (W.step === 'done') {
         stopDoneTimer();
         kidSettleActive = false;
+        KID_SETTLE = { date: '', chips: 0 };
         resetDraft();
         W.done = null;
+        W.doneDeadline = 0;
+        clearStageAnims();
         W.step = KID_APP ? 'what' : 'who';
         W.anim = '';
         renderWizard();
@@ -5159,7 +5255,7 @@ h1, h2, h3, p { margin: 0; }
     'doneTitle', 'doneItems', 'doneChange', 'donePhoto', 'donePhotoImg', 'doneCount', 'btnDoneHome', 'btnDoneLedger',
     'datePrev', 'datePicker', 'dateNext', 'btnToday', 'dateLabel', 'tubTitle', 'tubList', 'tubTotal', 'tubTotalCnt',
     'personList', 'recordsCount', 'recordsList',
-    'kidSummaryCard', 'kidSumTitle', 'kidSumDate', 'kidSumCount', 'kidSumTotal', 'recordsTitle',
+    'kidSummaryCard', 'kidSumTitle', 'kidSumDate', 'kidSumCount', 'kidSumTotal', 'kidSumChips', 'recordsTitle',
     'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
     'btnMigrateNow', 'btnBackupJson',
     'confirmModal', 'confirmTitle', 'confirmText', 'btnCancelShort', 'btnOkShort',
@@ -5210,6 +5306,15 @@ h1, h2, h3, p { margin: 0; }
       try { document.body.classList.add('kid-app'); } catch (e) {}
       if (el.stageWho) el.stageWho.style.display = 'none';
       if (el.btnBackWhat) el.btnBackWhat.style.display = 'none';
+      /* v2.2 kidApp=1: 상단 단계 표시(1 살 것 · 2 낼 칩)와 맞게 카드 안 번호 배지도 1 · 2 로 */
+      try {
+        var whatNum = el.stageWhat && el.stageWhat.querySelector('.step-num');
+        if (whatNum) whatNum.textContent = '1';
+        var payNum = el.stagePay && el.stagePay.querySelector('.step-num');
+        if (payNum) payNum.textContent = '2';
+        if (el.stageWhat) el.stageWhat.setAttribute('aria-label', '1단계 무엇을 사나요?');
+        if (el.stagePay) el.stagePay.setAttribute('aria-label', '2단계 어떤 칩을 냈나요?');
+      } catch (eN) {}
       D.rows.forEach(function (row, i) {
         var it = TIME_ITEMS[i];
         if (it && (it.key === 'pc' || it.key === 'pt')) row.style.display = 'none';
@@ -5228,9 +5333,12 @@ h1, h2, h3, p { margin: 0; }
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) return;
       tick();
+      checkDoneTimerOnShow();
       if (S.api) pullNow(false);
       if (S.tab === 'ledger') renderLedger();
     });
+    try { window.addEventListener('focus', checkDoneTimerOnShow); } catch (eF) {}
+    try { window.addEventListener('pageshow', checkDoneTimerOnShow); } catch (eP) {}
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

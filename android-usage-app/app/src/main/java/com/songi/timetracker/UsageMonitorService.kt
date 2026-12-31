@@ -121,7 +121,7 @@ class UsageMonitorService : Service() {
             )
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_time)
-                .setContentTitle("핸드폰 사용시간")
+                .setContentTitle(context.getString(R.string.app_name))
                 .setContentText("화면이 꺼지면 사용시간을 시트로 보내요")
                 .setContentIntent(pi)
                 .setOngoing(true)
