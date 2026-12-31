@@ -61,6 +61,9 @@ var SHEET_STUDY = 'StudyLog';
 var STUDY_HEADERS = ['date', 'kid', 'seconds', 'chips', 'settled', 'updatedAt'];
 var SHEET_PCUSAGE = 'PCUsage';
 var PCUSAGE_HEADERS = ['id', 'date', 'pc', 'kid', 'event', 'minutes', 'usedSec', 'remainSec', 'remainingMinutes', 'status', 'updatedAt'];
+var SHEET_SCHEDULE = 'FamilySchedule';
+var SCHEDULE_HEADERS = ['id', 'date', 'time', 'endDate', 'title', 'who', 'memo', 'color', 'createdBy', 'updatedAt'];
+var SCHEDULE_WHOS = ['가족전체', '엄마', '아빠', '이산', '이서', '이설', '이수', '이솔'];
 var STUDY_CHIP_PER_30 = 500;   // 30분(1800초)당 보상 칩
 var TZ_KST = 'Asia/Seoul';
 
@@ -84,6 +87,7 @@ function doGet(e) {
       allowances: readAllowances_(),
       studyLogs: readStudyLogs_(),
       pcUsage: readPcUsage_(),
+      schedules: readSchedules_(),
       serverTime: new Date().toISOString()
     });
   } catch (err) {
@@ -141,6 +145,8 @@ function doPost(e) {
     if (action === 'updateDeviceUsage') return jsonOut_(updateDeviceUsage_(body));
     if (action === 'deleteDeviceUsage') return jsonOut_(deleteDeviceUsage_(body));
     if (action === 'updateRecord') return jsonOut_(updateRecord_(body));
+    if (action === 'saveSchedule') return jsonOut_(saveSchedule_(body));
+    if (action === 'deleteSchedule') return jsonOut_(deleteSchedule_(body));
 
     var sh = getSheet_(SHEET_RECORDS, REC_HEADERS);
 
@@ -997,4 +1003,114 @@ function updateRecord_(body) {
     payoutChips: c.payoutChips, paid: paid, confirmed: confirmed, updatedAt: nowIso
   };
   return { ok: true, action: 'updateRecord', new: isNew, record: rec, serverTime: nowIso };
+}
+
+/* ─────────────────────────── FamilySchedule (가족 스케줄) ─────────────────────────── */
+
+function scheduleWho_(v) {
+  var s = String(v === undefined || v === null ? '' : v).trim();
+  if (s === '가족' || s === '전체' || s === '가족 전체') s = '가족전체';
+  if (SCHEDULE_WHOS.indexOf(s) < 0) s = '가족전체';
+  return s;
+}
+
+/** "8:00" · "08.30" → "08:00" / "08:30", 해석 불가 · 빈 값 → '' */
+function normTime_(v) {
+  var s = String(v === undefined || v === null ? '' : v).trim();
+  if (!s) return '';
+  var m = s.match(/^(\d{1,2})[:.\s]?(\d{2})$/);
+  if (!m) return '';
+  var h = Number(m[1]);
+  var mi = Number(m[2]);
+  if (h < 0 || h > 23 || mi < 0 || mi > 59) return '';
+  return ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2);
+}
+
+function normColor_(v) {
+  var s = String(v === undefined || v === null ? '' : v).trim();
+  if (/^#[0-9A-Fa-f]{6}$/.test(s)) return s;
+  return '#16A34A';
+}
+
+function scheduleRowToRecord_(v, rowIndex) {
+  return {
+    rowIndex: rowIndex,
+    id: String(v[0] === undefined || v[0] === null ? '' : v[0]).trim(),
+    date: normDate_(v[1]),
+    time: normTime_(v[2]),
+    endDate: normDate_(v[3]),
+    title: String(v[4] === undefined || v[4] === null ? '' : v[4]).trim(),
+    who: scheduleWho_(v[5]),
+    memo: String(v[6] === undefined || v[6] === null ? '' : v[6]).trim(),
+    color: normColor_(v[7]),
+    createdBy: String(v[8] === undefined || v[8] === null ? '' : v[8]).trim(),
+    updatedAt: isoCell_(v[9])
+  };
+}
+
+function publicSchedule_(r) {
+  return {
+    id: r.id, date: r.date, time: r.time, endDate: r.endDate, title: r.title,
+    who: r.who, memo: r.memo, color: r.color, createdBy: r.createdBy, updatedAt: r.updatedAt
+  };
+}
+
+/** list 응답용 — 읽기만 하고 시트가 없으면 [] (시트를 만들지 않음) */
+function readSchedules_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SCHEDULE);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var vals = sh.getRange(2, 1, last - 1, SCHEDULE_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = scheduleRowToRecord_(vals[i], i + 2);
+    if (!r.id || !r.date || !r.title) continue;
+    out.push(publicSchedule_(r));
+  }
+  return out;
+}
+
+/** 스케줄 1행 upsert — id 가 있으면 그 행을 갱신, 없으면 새 id 로 추가 */
+function saveSchedule_(body) {
+  var s = body.schedule || {};
+  var date = normDate_(s.date);
+  if (!date) return { ok: false, error: 'date(YYYY-MM-DD) 가 필요합니다.' };
+  var title = String(s.title === undefined || s.title === null ? '' : s.title).replace(/\s+/g, ' ').trim().slice(0, 60);
+  if (!title) return { ok: false, error: 'title(일정 제목)이 필요합니다.' };
+  var time = normTime_(s.time);
+  var endDate = normDate_(s.endDate);
+  if (endDate && endDate < date) endDate = date;
+  var who = scheduleWho_(s.who);
+  var memo = String(s.memo === undefined || s.memo === null ? '' : s.memo).trim().slice(0, 200);
+  var color = normColor_(s.color);
+  var createdBy = String(s.createdBy === undefined || s.createdBy === null ? '' : s.createdBy).trim().slice(0, 20) || '부모님앱';
+  var updatedAt = new Date().toISOString();
+
+  var sh = getNewSheet_(SHEET_SCHEDULE, SCHEDULE_HEADERS);
+  var incomingId = String(s.id === undefined || s.id === null ? '' : s.id).trim();
+  var id = /^[A-Za-z0-9_-]{4,40}$/.test(incomingId) ? incomingId : newId_('s');
+  var row = findRowById_(sh, id);
+  var isNew = row < 0;
+  var target = isNew ? sh.getLastRow() + 1 : row;
+  sh.getRange(target, 1).setNumberFormat('@').setValue(id);
+  sh.getRange(target, 2).setNumberFormat('@').setValue(date);
+  sh.getRange(target, 3).setNumberFormat('@').setValue(time);
+  sh.getRange(target, 4).setNumberFormat('@').setValue(endDate);
+  sh.getRange(target, 5, 1, 4).setValues([[title, who, memo, color]]);
+  sh.getRange(target, 9).setNumberFormat('@').setValue(createdBy);
+  sh.getRange(target, 10).setNumberFormat('@').setValue(updatedAt);
+  var rec = { id: id, date: date, time: time, endDate: endDate, title: title, who: who, memo: memo, color: color, createdBy: createdBy, updatedAt: updatedAt };
+  return { ok: true, action: 'saveSchedule', id: id, new: isNew, schedule: rec, serverTime: new Date().toISOString() };
+}
+
+function deleteSchedule_(body) {
+  var id = String(body.id === undefined || body.id === null ? '' : body.id).trim();
+  if (!id) return { ok: false, error: 'id 가 필요합니다.' };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_SCHEDULE);
+  if (!sh) return { ok: true, action: 'deleteSchedule', id: id, deleted: 0, serverTime: new Date().toISOString() };
+  var row = findRowById_(sh, id);
+  if (row < 0) return { ok: true, action: 'deleteSchedule', id: id, deleted: 0, serverTime: new Date().toISOString() };
+  sh.deleteRow(row);
+  return { ok: true, action: 'deleteSchedule', id: id, deleted: 1, serverTime: new Date().toISOString() };
 }
