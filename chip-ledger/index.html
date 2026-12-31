@@ -2310,7 +2310,7 @@ h1, h2, h3, p { margin: 0; }
     var pt = Math.max(0, Math.round(Number(r && r.ptChips) || 0));
     if (pc > 0) parts.push('PC ' + pc + '분');
     if (pt > 0) parts.push((KID_APP && r && r.id && settleLabels[r.id])
-      ? ('핸드폰 정산 ' + settleLabels[r.id] + ' (' + fmt(pt) + '칩)')
+      ? ('핸드폰 정산 ' + settleLabels[r.id])
       : ptSummaryText(pt));
     if (ph > 0) parts.push('핸드폰 ' + ph + '분');
     if (tb > 0) parts.push('태블릿 ' + tb + '분');
@@ -2334,7 +2334,7 @@ h1, h2, h3, p { margin: 0; }
       var tv = Number(draft.minutes && draft.minutes[3]) || 0;
       var pt = Math.max(0, Math.round(Number(draft.ptChips) || 0));
       if (tv > 0) parts.push('TV ' + tv + '분');
-      if (pt > 0) parts.push('핸드폰 정산 ' + KID_SETTLE.date + ' (' + fmt(pt) + '칩)');
+      if (pt > 0) parts.push('핸드폰 정산 ' + KID_SETTLE.date);
       return parts.join(' + ');
     }
     return itemsSummary({ minutes: draft.minutes, ptChips: draft.ptChips, snacks: draft.snacks });
@@ -3057,6 +3057,7 @@ h1, h2, h3, p { margin: 0; }
     el.stagePay.hidden = step !== 'pay';
     el.stageChange.hidden = step !== 'change';
     el.stageDone.hidden = step !== 'done';
+    if (KID_APP && el.btnBackPay) el.btnBackPay.style.display = (kidSettleActive && step === 'pay') ? 'none' : '';
     renderKiosk();
     var panel = stageEl(step);
     if (panel && W.anim) {
