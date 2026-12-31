@@ -4688,7 +4688,7 @@ h1, h2, h3, p { margin: 0; }
         W.done = null;
         W.step = KID_APP ? 'what' : 'who';
         W.anim = '';
-        renderKiosk();
+        renderWizard();
       }
       var t0 = todayStr();
       if (!parseYMD(S.date) || S.date > t0 || (!S.dateTouched && S.date !== t0)) S.date = t0;
@@ -5116,6 +5116,7 @@ h1, h2, h3, p { margin: 0; }
       resetDraft();
       W.step = kidSettleActive ? 'pay' : 'what';
       W.anim = '';
+      renderWizard();
     }
     S.syncState = S.api ? 'syncing' : 'local';
     renderAll();
