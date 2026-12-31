@@ -94,22 +94,10 @@ class MainActivity : AppCompatActivity() {
 
         /** 이 주소 안에서만 WebView 로 이동하고, 바깥 링크는 기본 브라우저로 보낸다 */
         private const val KIOSK_URL_PREFIX = "https://thdwnsrl83.github.io/mochi-ai-friend/chip-ledger/"
-    }
 
-    data class Word(
-        val word: String,
-        val date: String,
-        val pos: String,
-        val mean: String,
-        val pron: String,
-        val past: String,
-        val ing: String,
-        val pl: String,
-        val deriv: String,
-        val tip: String,
-        val exEn: String,
-        val exKo: String
-    )
+        /** v2.7: 원격 단어(?action=words) 자동 재조회 최소 간격 */
+        private const val WORDS_FETCH_GAP_MS = 15_000L
+    }
 
     private data class UsageRow(
         val pkg: String,
@@ -230,6 +218,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var studyDeck: StudyDeckView
     private lateinit var studyCardBox: LinearLayout
     private var words: List<Word> = emptyList()
+    private var assetWords: List<Word> = emptyList()
+    private var remoteWords: List<RemoteWord> = emptyList()
+    private var quizExtraMap: Map<String, QuizExtraAsset> = emptyMap()
+    private var wordsFetchedAt = 0L
+    private var wordsFetching = false
+
+    /** v2.7: quiz_extra.json 한 단어분 — 영영풀이 · 대화 · 추가 예문 2세트 */
+    private data class QuizExtraAsset(
+        val defEn: String = "",
+        val dialog: String = "",
+        val extraEx: List<QuizExample> = emptyList()
+    )
+
     private var wordIndex = 0
     private var studySort = "date"          // "date" = 날짜순(최신 단어가 맨 위) · "alpha" = A~Z
     private var studyQuery = ""
@@ -286,6 +287,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var schedDayBox: LinearLayout
     private lateinit var schedUpcomingBox: LinearLayout
     private lateinit var schedRefreshBtn: TextView
+    /** v2.7: 아직 서버에 못 보낸 스케줄 변경 대기열 (재시도용 · ScheduleStore 에도 저장) */
+    @Volatile private var scheduleOps: List<ScheduleSync.PendingOp> = emptyList()
+    private val scheduleOpsLock = Any()
+    private var scheduleFlushing = false
+    private var scheduleRetryNoticeAt = 0L
+    /** v2.7: 캐시에서 먼저 보여 준 마지막 list 시각 (실제 조회 전 상태 문구용) */
+    private var settleCacheAt = 0L
 
     private val avatarCache = HashMap<String, Bitmap>()
 
@@ -351,6 +359,10 @@ class MainActivity : AppCompatActivity() {
                         flushAllowanceOps(k)
                     }
                 }
+                // v2.7: 아직 못 보낸 스케줄 변경(대기열)도 30초마다 조용히 재시도
+                if (scheduleOps.isNotEmpty()) flushScheduleOps()
+                // v2.7: 영단어 화면이면 원격 단어(?action=words)도 조용히 최신화
+                if (currentScreen == SCR_STUDY) refreshWords(manual = false)
             }
             handler.postDelayed(this, 30_000L)
         }
@@ -452,12 +464,26 @@ class MainActivity : AppCompatActivity() {
         schedules = ScheduleStore.load(this)
         schedulesLoaded = schedules.isNotEmpty()
         scheduleLastFetchAt = ScheduleStore.fetchedAt(this)
+        // v2.7: 아직 서버에 못 보낸 스케줄 변경 대기열 복원
+        scheduleOps = ScheduleStore.loadOps(this)
         val td0 = Ui.parseDate(Ui.todayStr())
         if (td0 != null) {
             schedYear = td0.year
             schedMonth = td0.monthValue
         }
         schedSelectedDate = Ui.todayStr()
+
+        // v2.7: 정산내역 캐시(records · deviceUsage) — 첫 list 응답 전에 0초 표시
+        VacationCache.load(this)?.let { c ->
+            settleUsage = c.deviceUsage
+            settleRecords = c.records
+            settleHasData = c.records.isNotEmpty() || c.deviceUsage.isNotEmpty()
+            settleCacheAt = c.savedAt
+            if (!prefs.kid.isNullOrEmpty()) {
+                rebuildSettleDays()
+                applySettleDefaultDate()
+            }
+        }
 
         loadWords()
         initTts()
@@ -706,6 +732,8 @@ class MainActivity : AppCompatActivity() {
 
         refreshHomeData()
         refreshSettle(force = false) // 읽기 전용 list 조회 (홈 미정산 배지 · 정산내역 · v2.3 다른 기기 시간)
+        flushScheduleOps()           // v2.7: 아직 못 보낸 스케줄 변경이 있으면 조용히 재시도
+        refreshWords(manual = false) // v2.7: 원격 단어(Words 시트) 최신화 — 기본 28단어는 이미 표시 중
 
         // v2.4: 앱을 열면 오늘 공부 시간도 시트 StudyLog 로 (마지막 전송보다 늘었을 때만 · 오프라인에 쌓인 시간 복구)
         Thread {
@@ -834,12 +862,13 @@ class MainActivity : AppCompatActivity() {
             SCR_ALLOWANCE -> {
                 resetAllowanceToFirstPage()
                 renderAllowance()
-                // v2.4: 화면 진입 시 시트 Allowance 탭을 다시 읽어 내 이름 것만 병합·표시 (미반영 변경도 재시도)
-                refreshSettle(force = true)
+                // v2.7: 화면 진입 시 로컬 용돈기입장을 0초 표시 · list 는 간격 두고 조용히 최신화(강제 재조회 없음)
+                refreshSettle(force = false)
             }
             SCR_STUDY -> {
                 renderStudy()
                 maybeAutoStartStudy()     // 탭 진입 즉시 자동 카운트 시작
+                refreshWords(manual = false) // v2.7: 원격 단어 최신화
             }
             SCR_SCHEDULE -> {
                 // v2.4: 화면 진입 시 FamilySchedule 실시간 조회 (달력은 이번 달·오늘 선택으로)
@@ -850,7 +879,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 schedSelectedDate = Ui.todayStr()
                 renderSchedule()
-                refreshSettle(force = true)
+                // v2.7: 캐시를 0초 표시 · 간격 두고 조용히 최신화 + 못 보낸 변경 재시도
+                refreshSettle(force = false)
+                flushScheduleOps()
             }
             else -> {}
         }
@@ -1806,15 +1837,18 @@ class MainActivity : AppCompatActivity() {
                     remoteStudyLogs = res.studyLogs
                     settleHasData = true
                     settleError = ""
-                    // v2.4: 가족 스케줄(FamilySchedule) — 실시간 목록을 캐시에도 저장
-                    schedules = res.schedules
+                    settleCacheAt = 0L
+                    // v2.7: 가족 스케줄 — 아직 못 보낸 로컬 변경(대기열)을 겹쳐서 반영 (삭제 대기 id 는 되살리지 않음)
+                    schedules = ScheduleSync.mergeFetched(res.schedules, opsSnapshot())
                     schedulesLoaded = true
                     scheduleLastFetchAt = System.currentTimeMillis()
-                    ScheduleStore.save(this, res.schedules)
+                    ScheduleStore.save(this, schedules)
                     // v2.4: 용돈기입장 — 시트 Allowance 탭의 내 이름 것만 로컬에 병합, 로컬에만 있는 것은 업로드 대기
                     mergeAllowancesFromSheet(res.allowances)
                     // v2.3: 다른 기기(핸드폰↔태블릿) 최신 사용시간을 본인 것만 로컬 캐시에 저장 (오프라인에도 합산 유지)
                     DeviceUsageCache.putAll(this, res.deviceUsage, kid, Ui.todayStr())
+                    // v2.7: 정산내역 캐시 저장 — 다음에 앱을 열 때 0초 표시
+                    VacationCache.save(this, res.records, res.deviceUsage)
                     rebuildSettleDays()
                     applySettleDefaultDate()
                     if (currentScreen == SCR_SETTLE) renderSettle()
@@ -1823,6 +1857,8 @@ class MainActivity : AppCompatActivity() {
                     // 사용시간 탭을 보고 있으면 합산 요약을 바로 다시 그린다
                     if (currentScreen == SCR_USAGE) refreshUsageInternal(null)
                     refreshHomeData()
+                    // v2.7: list 를 받은 김에 남은 스케줄 대기열을 이어서 보낸다
+                    flushScheduleOps()
                     if (manual) Toast.makeText(this, "새로고침했어요", Toast.LENGTH_SHORT).show()
                 } else {
                     settleError = res.error.ifBlank { "연결 실패" }
@@ -1870,6 +1906,7 @@ class MainActivity : AppCompatActivity() {
         settleRefreshBtn.isEnabled = !settleFetching
         settleTvStatus.text = when {
             settleFetching && !settleHasData -> "불러오는 중…"
+            settleCacheAt > 0 && settleLastFetchAt <= 0 -> "저장된 기록 표시 중 · 새로 불러오는 중…"
             settleError.isNotEmpty() && !settleHasData -> "조회 실패 — $settleError"
             settleError.isNotEmpty() -> "조회 실패 — $settleError (마지막 조회 ${Ui.fmtTimeHm(settleLastFetchAt)})"
             settleLastFetchAt > 0 -> "마지막 조회 ${Ui.fmtTimeHm(settleLastFetchAt)}" + (if (settleFetching) " · 새로고침 중…" else "")
@@ -3151,7 +3188,8 @@ class MainActivity : AppCompatActivity() {
     /* ─────────────────────────── 5. 📚 영단어 공부 ─────────────────────────── */
 
     private fun loadWords() {
-        try {
+        // v2.7: 기본 28단어(assets/words28.json) + quiz_extra.json(defEn·dialog·extraEx 2세트) + 마지막 원격 단어 캐시
+        assetWords = try {
             val txt = assets.open("words28.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
             val arr = JSONArray(txt)
             val out = ArrayList<Word>()
@@ -3174,17 +3212,19 @@ class MainActivity : AppCompatActivity() {
                     )
                 )
             }
-            words = out
-            quizWords = buildQuizWords(out)
+            out
         } catch (_: Throwable) {
-            words = emptyList()
-            quizWords = emptyList()
+            emptyList()
         }
+        quizExtraMap = loadQuizExtra()
+        remoteWords = WordsCache.load(this)
+        wordsFetchedAt = WordsCache.fetchedAt(this)
+        applyWords()
     }
 
-    /** v2.4: words28.json + quiz_extra.json(영영풀이·대화) → 퀴즈용 단어 목록 (28단어) */
-    private fun buildQuizWords(list: List<Word>): List<QuizWord> {
-        val extra = HashMap<String, JSONObject>()
+    /** v2.7: assets/quiz_extra.json — 단어별 defEn · dialog · extraEx[{en, ko}] 2세트 */
+    private fun loadQuizExtra(): Map<String, QuizExtraAsset> {
+        val out = HashMap<String, QuizExtraAsset>()
         try {
             val txt = assets.open("quiz_extra.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
             val o = JSONObject(txt)
@@ -3192,20 +3232,84 @@ class MainActivity : AppCompatActivity() {
             while (keys.hasNext()) {
                 val k = keys.next()
                 val v = o.optJSONObject(k) ?: continue
-                extra[k.lowercase(Locale.ROOT)] = v
+                val ex = ArrayList<QuizExample>()
+                val arr = v.optJSONArray("extraEx")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val eo = arr.optJSONObject(i) ?: continue
+                        val en = eo.optString("en", "").trim()
+                        if (en.isNotEmpty()) ex.add(QuizExample(en, eo.optString("ko", "").trim()))
+                    }
+                }
+                out[k.lowercase(Locale.ROOT)] = QuizExtraAsset(
+                    defEn = v.optString("defEn", "").trim(),
+                    dialog = v.optString("dialog", "").trim(),
+                    extraEx = ex
+                )
             }
         } catch (_: Throwable) {
         }
+        return out
+    }
+
+    /** v2.7: 기본 28단어 + 원격 Words 병합 → words · quizWords 갱신 */
+    private fun applyWords() {
+        words = WordsSync.merge(assetWords, remoteWords)
+        quizWords = buildQuizWords(words)
+    }
+
+    /**
+     * v2.7: word(소문자) 기준으로 quiz_extra 의 영영풀이·대화·추가 예문(extraEx 2세트)을 붙인 퀴즈용 단어 목록.
+     * 원격 단어의 defEn/dialog 가 있으면 그쪽을 우선한다.
+     */
+    private fun buildQuizWords(list: List<Word>): List<QuizWord> {
         return list.map { w ->
-            val e = extra[w.word.lowercase(Locale.ROOT)]
+            val e = quizExtraMap[w.word.lowercase(Locale.ROOT)]
             QuizWord(
                 word = w.word, pos = w.pos, mean = w.mean, pron = w.pron,
                 past = w.past, ing = w.ing, pl = w.pl, deriv = w.deriv,
                 tip = w.tip, exEn = w.exEn, exKo = w.exKo, date = w.date,
-                defEn = e?.optString("defEn", "") ?: "",
-                dialog = e?.optString("dialog", "") ?: ""
+                defEn = w.defEn.ifBlank { e?.defEn ?: "" },
+                dialog = w.dialog.ifBlank { e?.dialog ?: "" },
+                extraEx = e?.extraEx ?: emptyList()
             )
         }
+    }
+
+    /**
+     * v2.7: GET ?action=words 로 시트 Words 탭의 원격 단어를 읽어 병합한다 (앱 재설치 없이 새 단어 추가).
+     *  - 기본 28단어 + 마지막 캐시를 먼저 보여 주고, 성공하면 원격 우선으로 단어장·퀴즈를 바꿔 끼운다.
+     *  - 실패해도 화면은 기본 28단어로 그대로 동작한다.
+     */
+    private fun refreshWords(manual: Boolean) {
+        if (wordsFetching) return
+        if (prefs.apiUrl.isBlank()) return
+        val now = System.currentTimeMillis()
+        if (!manual && now - wordsFetchedAt < WORDS_FETCH_GAP_MS) return
+        wordsFetching = true
+        wordsFetchedAt = now
+        Thread {
+            val res = try {
+                SheetClient.fetchWords(prefs.apiUrl)
+            } catch (_: Throwable) {
+                SheetClient.WordsResult(false, emptyList(), "network")
+            }
+            runOnUiThread {
+                wordsFetching = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (res.ok) {
+                    remoteWords = res.words
+                    WordsCache.save(this, res.words, System.currentTimeMillis())
+                    applyWords()
+                    if (currentScreen == SCR_STUDY) {
+                        if (studyTab == "quiz") renderQuiz() else renderStudyDeck()
+                    }
+                } else if (wordsFetchedAt == now) {
+                    // 실패하면 다음 간격 뒤에 다시 시도할 수 있게 시각을 되돌림
+                    wordsFetchedAt = 0L
+                }
+            }
+        }.start()
     }
 
     private fun initTts() {
@@ -4265,12 +4369,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun scheduleStatusText(): String {
-        return when {
+        val base = when {
             settleFetching && !schedulesLoaded -> "불러오는 중…"
             settleError.isNotEmpty() -> "조회 실패 — $settleError (마지막 조회 ${if (scheduleLastFetchAt > 0) Ui.fmtTimeHm(scheduleLastFetchAt) else "-"})"
             scheduleLastFetchAt > 0 -> "실시간 공유 · 마지막 조회 ${Ui.fmtTimeHm(scheduleLastFetchAt)}"
             else -> "가족 모두와 실시간 공유 · 화면에 들어오면 자동으로 불러와요"
         }
+        // v2.7: 아직 못 보낸 변경이 있으면 대기 건수 안내
+        val pending = opsSnapshot().size
+        return if (pending > 0) "⏳ 저장 대기 ${pending}건 (연결되면 자동 반영) · $base" else base
     }
 
     private fun renderSchedule() {
@@ -4483,24 +4590,123 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** POST deleteSchedule — 성공하면 목록·캐시에서 빼고 다시 그린다 */
+    /* ─────────────────────── v2.7: 스케줄 Optimistic UI + 재시도 대기열 ─────────────────────── */
+
+    private fun opsSnapshot(): List<ScheduleSync.PendingOp> = synchronized(scheduleOpsLock) { scheduleOps }
+
+    private fun opsEnqueue(op: ScheduleSync.PendingOp) {
+        synchronized(scheduleOpsLock) {
+            scheduleOps = ScheduleSync.enqueue(scheduleOps, op)
+            ScheduleStore.saveOps(this, scheduleOps)
+        }
+    }
+
+    private fun opsRemoveDone(done: ScheduleSync.PendingOp) {
+        synchronized(scheduleOpsLock) {
+            scheduleOps = ScheduleSync.dequeue(scheduleOps, done)
+            ScheduleStore.saveOps(this, scheduleOps)
+        }
+    }
+
+    /**
+     * v2.7: 일정 추가·수정 — 화면·캐시에 0초 반영(Optimistic) + 대기열 등록 → 백그라운드 전송.
+     * 서버 응답을 기다리지 않고 다이얼로그는 이미 닫꼈으며, 실패하면 대기열에 남아 자동 재시도된다.
+     */
+    private fun applyScheduleSave(item: ScheduleItem, isNew: Boolean) {
+        schedules = ScheduleSync.applySave(schedules, item)
+        schedulesLoaded = true
+        opsEnqueue(ScheduleSync.PendingOp(ScheduleSync.OP_SAVE, item.id, item))
+        ScheduleStore.save(this, schedules)
+        // 닫력·선택 날짜를 저장한 일정에 맞춰 보여 준다
+        val d = Ui.parseDate(item.date)
+        schedSelectedDate = item.date
+        if (d != null) {
+            schedYear = d.year
+            schedMonth = d.monthValue
+        }
+        renderSchedule()
+        refreshHomeData()
+        Toast.makeText(this, if (isNew) "일정을 추가했어요" else "일정을 수정했어요", Toast.LENGTH_SHORT).show()
+        flushScheduleOps()
+    }
+
+    /** v2.7: 일정 삭제 — 화면·캐시에서 즉시 제거 + delete 대기(되살아나지 않게 보호) → 백그라운드 전송 */
     private fun deleteSchedule(s: ScheduleItem) {
+        schedules = ScheduleSync.applyDelete(schedules, s.id)
+        opsEnqueue(ScheduleSync.PendingOp(ScheduleSync.OP_DELETE, s.id, null))
+        ScheduleStore.save(this, schedules)
+        renderSchedule()
+        refreshHomeData()
+        Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
+        flushScheduleOps()
+    }
+
+    /** 다기열의 스케줄 변경(save/delete)을 순서대로 시트로 보낸다 — 실패하면 거기서 멈추고 다음 기회(30초 tick · 화면 진입)에 재시도 */
+    private fun flushScheduleOps(round: Int = 0) {
+        if (scheduleFlushing) return
+        if (opsSnapshot().isEmpty()) return
+        scheduleFlushing = true
         Thread {
-            val r = try {
-                SheetClient.deleteSchedule(prefs.apiUrl, s.id)
-            } catch (_: Throwable) {
-                SheetClient.WriteResult(false, "network")
-            }
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (r.ok) {
-                    schedules = ScheduleLogic.remove(schedules, s.id)
-                    ScheduleStore.save(this, schedules)
-                    renderSchedule()
-                    refreshHomeData()
-                    Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this, "삭제 실패 — ${r.error}", Toast.LENGTH_LONG).show()
+            var failed = false
+            var guard = 0
+            try {
+                while (guard < 60) {
+                    guard++
+                    val op = opsSnapshot().firstOrNull() ?: break
+                    if (op.op == ScheduleSync.OP_DELETE) {
+                        val r = try {
+                            SheetClient.deleteSchedule(prefs.apiUrl, op.id)
+                        } catch (_: Throwable) {
+                            SheetClient.WriteResult(false, "network")
+                        }
+                        if (!r.ok) {
+                            failed = true
+                            break
+                        }
+                        opsRemoveDone(op)
+                    } else {
+                        val item = op.item
+                        if (item == null) {
+                            opsRemoveDone(op)
+                            continue
+                        }
+                        val r = try {
+                            SheetClient.saveSchedule(prefs.apiUrl, item, item.createdBy.ifBlank { prefs.kid ?: "" })
+                        } catch (_: Throwable) {
+                            SheetClient.ScheduleSaveResult(false, null, "network")
+                        }
+                        if (!r.ok) {
+                            failed = true
+                            break
+                        }
+                        opsRemoveDone(op)
+                        val saved = r.item
+                        if (saved != null) {
+                            runOnUiThread {
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                // 전송 중 더 새 수정이 들어왔으면 로컬 최신 값을 유지, 아니면 서버가 정리한 일정으로 교체
+                                schedules = ScheduleSync.applyServerSaved(schedules, saved, opsSnapshot())
+                                ScheduleStore.save(this, schedules)
+                                if (currentScreen == SCR_SCHEDULE) renderSchedule()
+                                refreshHomeData()
+                            }
+                        }
+                    }
+                }
+            } finally {
+                runOnUiThread {
+                    scheduleFlushing = false
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!failed && round < 2 && opsSnapshot().isNotEmpty()) flushScheduleOps(round + 1)
+                    if (failed) {
+                        // 토스트는 가볍게 — 15초에 한 번만
+                        val now = System.currentTimeMillis()
+                        if (now - scheduleRetryNoticeAt > 15_000L) {
+                            scheduleRetryNoticeAt = now
+                            Toast.makeText(this, "저장 대기 — 연결되면 자동으로 반영돼요", Toast.LENGTH_SHORT).show()
+                        }
+                        if (currentScreen == SCR_SCHEDULE) renderSchedule()
+                    }
                 }
             }
         }.start()
@@ -4697,8 +4903,9 @@ class MainActivity : AppCompatActivity() {
                 var endDate = if (end.length >= 10) end else ""
                 if (endDate.isNotEmpty() && endDate < date) endDate = date
                 val kid = prefs.kid ?: return@setOnClickListener
+                // v2.7: 새 일정은 클라이언트 임시 id 를 미리 발급 (Code.gs v8 이 그대로 채택 — 재시도해도 중복 0)
                 val item = ScheduleItem(
-                    id = edit?.id ?: "",
+                    id = edit?.id?.takeIf { it.isNotBlank() } ?: ScheduleSync.newClientId(),
                     date = date,
                     time = time,
                     endDate = endDate,
@@ -4707,47 +4914,13 @@ class MainActivity : AppCompatActivity() {
                     memo = memoEt.text.toString().trim(),
                     color = ScheduleLogic.normalizeColor(selColor),
                     createdBy = kid,
-                    updatedAt = edit?.updatedAt ?: ""
+                    updatedAt = ScheduleSync.nowIso()
                 )
                 dialog.dismiss()
-                saveSchedule(item, isNew = edit == null)
+                applyScheduleSave(item, isNew = edit == null)
             }
         }
         dialog.show()
-    }
-
-    /** POST saveSchedule — 성공하면 서버가 정리해 돌려준 일정으로 목록·캐시를 갱신한다 */
-    private fun saveSchedule(item: ScheduleItem, isNew: Boolean) {
-        val kid = prefs.kid ?: return
-        Thread {
-            val r = try {
-                SheetClient.saveSchedule(prefs.apiUrl, item, kid)
-            } catch (_: Throwable) {
-                SheetClient.ScheduleSaveResult(false, null, "network")
-            }
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (r.ok) {
-                    val saved = r.item ?: item.copy(id = item.id.ifBlank { "local" + System.currentTimeMillis().toString(36) })
-                    schedules = ScheduleLogic.upsert(schedules, saved)
-                    schedulesLoaded = true
-                    scheduleLastFetchAt = System.currentTimeMillis()
-                    ScheduleStore.save(this, schedules)
-                    // 달력·선택 날짜를 저장한 일정에 맞춰 보여 준다
-                    val d = Ui.parseDate(saved.date)
-                    schedSelectedDate = saved.date
-                    if (d != null) {
-                        schedYear = d.year
-                        schedMonth = d.monthValue
-                    }
-                    renderSchedule()
-                    refreshHomeData()
-                    Toast.makeText(this, if (isNew) "일정을 추가했어요" else "일정을 수정했어요", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(this, "저장 실패 — ${r.error}", Toast.LENGTH_LONG).show()
-                }
-            }
-        }.start()
     }
 
     /* ─────────────────────────── 유틸 ─────────────────────────── */

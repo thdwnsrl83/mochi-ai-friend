@@ -1,114 +1,394 @@
 {
   "judge": {
     "defEn": "a person who decides cases in a court of law",
-    "dialog": "A: Who is the judge in this court?\nB: She decides if a person is guilty or not."
+    "dialog": "A: Who is the judge in this court?\nB: She decides if a person is guilty or not.",
+    "extraEx": [
+      {
+        "en": "Our teacher will judge the drawing contest.",
+        "ko": "우리 선생님이 그림 대회를 심사할 거예요."
+      },
+      {
+        "en": "A good judge listens to both sides.",
+        "ko": "좋은 판사는 양쪽 이야기를 다 들어요."
+      }
+    ]
   },
   "peak": {
     "defEn": "the highest point or top of a mountain",
-    "dialog": "A: How high is the peak of this mountain?\nB: It is about 2,000 meters high."
+    "dialog": "A: How high is the peak of this mountain?\nB: It is about 2,000 meters high.",
+    "extraEx": [
+      {
+        "en": "We took a photo at the peak of the hill.",
+        "ko": "우리는 언덕 꼭대기에서 사진을 찍었어요."
+      },
+      {
+        "en": "Shopping is at its peak in December.",
+        "ko": "12월에는 쇼핑이 절정에 달해요."
+      }
+    ]
   },
   "hook": {
     "defEn": "a curved tool used for catching fish or hanging things",
-    "dialog": "A: Put some bait on the hook and throw it into the water.\nB: Okay, I will try to catch a fish."
+    "dialog": "A: Put some bait on the hook and throw it into the water.\nB: Okay, I will try to catch a fish.",
+    "extraEx": [
+      {
+        "en": "Hang your coat on the hook by the door.",
+        "ko": "문 옆 갈고리에 코트를 걸어요."
+      },
+      {
+        "en": "The fish bit the hook very quickly.",
+        "ko": "물고기가 낚싯바늘을 아주 빨리 물었어요."
+      }
+    ]
   },
   "dig": {
     "defEn": "to make a hole in the ground with your hands or a tool",
-    "dialog": "A: What does your dog like to do in the garden?\nB: It likes to dig a hole and look for a bone."
+    "dialog": "A: What does your dog like to do in the garden?\nB: It likes to dig a hole and look for a bone.",
+    "extraEx": [
+      {
+        "en": "My little brother likes to dig for worms.",
+        "ko": "내 남동생은 지렁이를 찾으려고 땅을 파는 걸 좋아해요."
+      },
+      {
+        "en": "We will dig a small hole for the tree.",
+        "ko": "우리는 나무를 심으려고 작은 구멍을 팔 거예요."
+      }
+    ]
   },
   "tomb": {
     "defEn": "a place in the ground where a dead person is kept",
-    "dialog": "A: What did they find inside the old king's tomb?\nB: They found gold and jewels."
+    "dialog": "A: What did they find inside the old king's tomb?\nB: They found gold and jewels.",
+    "extraEx": [
+      {
+        "en": "The old tomb is on top of the hill.",
+        "ko": "그 오래된 무덤은 언덕 위에 있어요."
+      },
+      {
+        "en": "We saw a stone tomb in the museum garden.",
+        "ko": "우리는 박물관 정원에서 돌로 만든 무덤을 봤어요."
+      }
+    ]
   },
   "soil": {
     "defEn": "the brown earth in which plants grow",
-    "dialog": "A: What do plants need to grow well?\nB: They need water, sun and good soil."
+    "dialog": "A: What do plants need to grow well?\nB: They need water, sun and good soil.",
+    "extraEx": [
+      {
+        "en": "This soil is soft and wet.",
+        "ko": "이 흙은 부드럽고 축축해요."
+      },
+      {
+        "en": "We planted seeds in the soil.",
+        "ko": "우리는 흙에 씨앗을 심었어요."
+      }
+    ]
   },
   "separate": {
     "defEn": "to divide things or keep them apart",
-    "dialog": "A: Please separate paper and plastic.\nB: Sure, I will put them in different bins."
+    "dialog": "A: Please separate paper and plastic.\nB: Sure, I will put them in different bins.",
+    "extraEx": [
+      {
+        "en": "Please separate the red and blue cards.",
+        "ko": "빨간 카드와 파란 카드를 분리해 주세요."
+      },
+      {
+        "en": "The teacher will separate us into two teams.",
+        "ko": "선생님이 우리를 두 팀으로 나눌 거예요."
+      }
+    ]
   },
   "grammar": {
     "defEn": "the rules for using words correctly in a language",
-    "dialog": "A: What did you study in English class today?\nB: We studied grammar, so now I know the past tense."
+    "dialog": "A: What did you study in English class today?\nB: We studied grammar, so now I know the past tense.",
+    "extraEx": [
+      {
+        "en": "Good grammar makes your writing clear.",
+        "ko": "좋은 문법은 글을 명확하게 해 줘요."
+      },
+      {
+        "en": "We played a fun grammar game today.",
+        "ko": "우리는 오늘 재미있는 문법 게임을 했어요."
+      }
+    ]
   },
   "bud": {
     "defEn": "a small green part of a plant that opens into a flower or leaf",
-    "dialog": "A: Look, there is a tiny green bud on the tree.\nB: Yes, spring is coming."
+    "dialog": "A: Look, there is a tiny green bud on the tree.\nB: Yes, spring is coming.",
+    "extraEx": [
+      {
+        "en": "A small bud opened into a pink flower.",
+        "ko": "작은 봉오리가 피어 분홍 꽃이 되었어요."
+      },
+      {
+        "en": "The tree has a new bud every spring.",
+        "ko": "그 나무는 봄마다 새 싹이 나요."
+      }
+    ]
   },
   "fairy": {
     "defEn": "a small magical person who can fly",
-    "dialog": "A: Who helped the traveler in the story?\nB: A kind fairy helped him find the way."
+    "dialog": "A: Who helped the traveler in the story?\nB: A kind fairy helped him find the way.",
+    "extraEx": [
+      {
+        "en": "The fairy in the book has blue wings.",
+        "ko": "책 속 요정은 파란 날개가 있어요."
+      },
+      {
+        "en": "My sister drew a fairy with a magic wand.",
+        "ko": "내 여동생은 마법 지팡이를 든 요정을 그렸어요."
+      }
+    ]
   },
   "chase": {
     "defEn": "to run after someone or something to catch it",
-    "dialog": "A: What does your puppy love to do in the yard?\nB: It loves to chase the ball."
+    "dialog": "A: What does your puppy love to do in the yard?\nB: It loves to chase the ball.",
+    "extraEx": [
+      {
+        "en": "Our cat likes to chase the leaves.",
+        "ko": "우리 고양이는 나뭇잎을 쫓아가는 걸 좋아해요."
+      },
+      {
+        "en": "Don't chase your friend near the road.",
+        "ko": "길 근처에서 친구를 쫓아다니지 마세요."
+      }
+    ]
   },
   "bruise": {
     "defEn": "a dark mark on your skin after you are hit or fall",
-    "dialog": "A: What happened to your knee?\nB: I fell down and got a bruise."
+    "dialog": "A: What happened to your knee?\nB: I fell down and got a bruise.",
+    "extraEx": [
+      {
+        "en": "I got a small bruise on my arm.",
+        "ko": "팔에 작은 멍이 들었어요."
+      },
+      {
+        "en": "The apple has a bruise on one side.",
+        "ko": "그 사과는 한쪽에 멍이 들었어요."
+      }
+    ]
   },
   "jail": {
     "defEn": "a building where people who broke the law are kept",
-    "dialog": "A: Where did the thief go after the trial?\nB: He was sent to jail."
+    "dialog": "A: Where did the thief go after the trial?\nB: He was sent to jail.",
+    "extraEx": [
+      {
+        "en": "The bad man in the story went to jail.",
+        "ko": "이야기 속 나쁜 남자는 감옥에 갔어요."
+      },
+      {
+        "en": "The police took the thief to jail.",
+        "ko": "경찰이 도둑을 교도소로 데려갔어요."
+      }
+    ]
   },
   "loosen": {
     "defEn": "to make something less tight",
-    "dialog": "A: My shoes are too tight.\nB: You should loosen your shoelaces a little."
+    "dialog": "A: My shoes are too tight.\nB: You should loosen your shoelaces a little.",
+    "extraEx": [
+      {
+        "en": "Please loosen the lid of the jar.",
+        "ko": "병뚜껑을 느슨하게 풀어 주세요."
+      },
+      {
+        "en": "He stopped to loosen his tie.",
+        "ko": "그는 넥타이를 느슨하게 하려고 멈췄어요."
+      }
+    ]
   },
   "direction": {
     "defEn": "the way that someone or something moves or faces",
-    "dialog": "A: Excuse me, which direction is the library?\nB: Go straight and turn left."
+    "dialog": "A: Excuse me, which direction is the library?\nB: Go straight and turn left.",
+    "extraEx": [
+      {
+        "en": "The wind changed direction in the afternoon.",
+        "ko": "오후에 바람 방향이 바뀌었어요."
+      },
+      {
+        "en": "Look at the map to find the right direction.",
+        "ko": "맞는 방향을 찾으려면 지도를 보세요."
+      }
+    ]
   },
   "ax": {
     "defEn": "a tool with a sharp metal blade used to cut wood",
-    "dialog": "A: How did he cut the wood?\nB: He used an ax with a sharp blade."
+    "dialog": "A: How did he cut the wood?\nB: He used an ax with a sharp blade.",
+    "extraEx": [
+      {
+        "en": "The man cut the tree with an ax.",
+        "ko": "그 남자는 도끼로 나무를 베었어요."
+      },
+      {
+        "en": "Dad keeps the small ax in the garage.",
+        "ko": "아빠는 작은 도끼를 차고에 보관해요."
+      }
+    ]
   },
   "string": {
     "defEn": "a thin rope made of threads, used to tie things",
-    "dialog": "A: How can I tie this box?\nB: Use a strong string and make a knot."
+    "dialog": "A: How can I tie this box?\nB: Use a strong string and make a knot.",
+    "extraEx": [
+      {
+        "en": "I need a long string to fly my kite.",
+        "ko": "연을 날리려면 긴 끈이 필요해요."
+      },
+      {
+        "en": "She tied the parcel with red string.",
+        "ko": "그녀는 빨간 끈으로 소포를 묶었어요."
+      }
+    ]
   },
   "slip": {
     "defEn": "to slide and lose your balance",
-    "dialog": "A: The floor is wet.\nB: Walk slowly, or you will slip and fall."
+    "dialog": "A: The floor is wet.\nB: Walk slowly, or you will slip and fall.",
+    "extraEx": [
+      {
+        "en": "The soap can slip out of your hand.",
+        "ko": "비누는 손에서 미끄러질 수 있어요."
+      },
+      {
+        "en": "Be careful, or you might slip on the wet floor.",
+        "ko": "조심해요, 젖은 바닥에서 미끄러질 수 있어요."
+      }
+    ]
   },
   "lunar": {
     "defEn": "of or about the moon",
-    "dialog": "A: What is your favorite holiday in Korea?\nB: I like lunar New Year, the first day of the moon calendar."
+    "dialog": "A: What is your favorite holiday in Korea?\nB: I like lunar New Year, the first day of the moon calendar.",
+    "extraEx": [
+      {
+        "en": "The lunar calendar is used for many holidays.",
+        "ko": "음력 달력은 많은 명절에 쓰여요."
+      },
+      {
+        "en": "The lunar surface is full of small holes.",
+        "ko": "달 표면은 작은 구멍이 가득해요."
+      }
+    ]
   },
   "beverage": {
     "defEn": "a drink such as water, juice or soda",
-    "dialog": "A: Would you like a cold beverage?\nB: Yes, please. Some orange juice would be great."
+    "dialog": "A: Would you like a cold beverage?\nB: Yes, please. Some orange juice would be great.",
+    "extraEx": [
+      {
+        "en": "Water is the healthiest beverage for kids.",
+        "ko": "물은 아이들에게 가장 건강한 음료예요."
+      },
+      {
+        "en": "The shop sells many kinds of beverage.",
+        "ko": "그 가게는 여러 가지 음료를 팔아요."
+      }
+    ]
   },
   "calm": {
     "defEn": "quiet and peaceful; not moving much",
-    "dialog": "A: How was the sea this morning?\nB: It was very calm and quiet."
+    "dialog": "A: How was the sea this morning?\nB: It was very calm and quiet.",
+    "extraEx": [
+      {
+        "en": "The lake is calm in the early morning.",
+        "ko": "이른 아침 호수는 고요해요."
+      },
+      {
+        "en": "Her voice was calm and kind.",
+        "ko": "그녀의 목소리는 차분하고 다정했어요."
+      }
+    ]
   },
   "earn": {
     "defEn": "to get money by working",
-    "dialog": "A: Why does she work so hard on weekends?\nB: She wants to earn money for books."
+    "dialog": "A: Why does she work so hard on weekends?\nB: She wants to earn money for books.",
+    "extraEx": [
+      {
+        "en": "I want to earn pocket money by walking the dog.",
+        "ko": "강아지를 산책시켜서 용돈을 벌고 싶어요."
+      },
+      {
+        "en": "You can earn a star sticker for helping.",
+        "ko": "도와주면 별 스티커를 받을 수 있어요."
+      }
+    ]
   },
   "chimney": {
     "defEn": "a tall pipe on a roof that carries smoke out of a house",
-    "dialog": "A: Look at the smoke going up the chimney!\nB: Yes, they are cooking on the fire."
+    "dialog": "A: Look at the smoke going up the chimney!\nB: Yes, they are cooking on the fire.",
+    "extraEx": [
+      {
+        "en": "Santa Claus came down the chimney.",
+        "ko": "산타클로스가 굴뚝으로 내려왔어요."
+      },
+      {
+        "en": "A bird built a nest on our chimney.",
+        "ko": "한 새가 우리 집 굴뚝 위에 둥지를 틀었어요."
+      }
+    ]
   },
   "palm": {
     "defEn": "the inside surface of your hand",
-    "dialog": "A: Where is the coin?\nB: I am holding it in my palm."
+    "dialog": "A: Where is the coin?\nB: I am holding it in my palm.",
+    "extraEx": [
+      {
+        "en": "She put the small seed in her palm.",
+        "ko": "그녀는 작은 씨앗을 손바닥에 올려놓았어요."
+      },
+      {
+        "en": "Wash your palm with soap, too.",
+        "ko": "손바닥도 비누로 씻으세요."
+      }
+    ]
   },
   "eager": {
     "defEn": "wanting to do something very much",
-    "dialog": "A: Is the puppy ready for a walk?\nB: Yes, it is eager to go outside."
+    "dialog": "A: Is the puppy ready for a walk?\nB: Yes, it is eager to go outside.",
+    "extraEx": [
+      {
+        "en": "We are eager to open our gifts.",
+        "ko": "우리는 선물을 어서 열어 보고 싶어요."
+      },
+      {
+        "en": "The kids were eager for snow.",
+        "ko": "아이들은 눈을 간절히 기다렸어요."
+      }
+    ]
   },
   "equal": {
     "defEn": "the same in size, number or value",
-    "dialog": "A: Can I have the biggest piece of cake?\nB: No, cut it into equal pieces for everyone."
+    "dialog": "A: Can I have the biggest piece of cake?\nB: No, cut it into equal pieces for everyone.",
+    "extraEx": [
+      {
+        "en": "All students get equal time to speak.",
+        "ko": "모든 학생이 말할 같은 시간을 받아요."
+      },
+      {
+        "en": "Two plus two is equal to four.",
+        "ko": "2 더하기 2는 4와 같아요."
+      }
+    ]
   },
   "wrinkle": {
     "defEn": "a small line or fold on skin, cloth or paper",
-    "dialog": "A: My shirt looks messy.\nB: There is a wrinkle on your shirt. Please iron it."
+    "dialog": "A: My shirt looks messy.\nB: There is a wrinkle on your shirt. Please iron it.",
+    "extraEx": [
+      {
+        "en": "Grandma has a gentle wrinkle near her eyes.",
+        "ko": "할머니는 눈가에 부드러운 주름이 있어요."
+      },
+      {
+        "en": "I saw a wrinkle in the paper map.",
+        "ko": "종이 지도에서 주름을 봤어요."
+      }
+    ]
   },
   "tickle": {
     "defEn": "to touch someone lightly so that they laugh",
-    "dialog": "A: Stop! Don't touch my feet!\nB: Come on, I just want to tickle you a little."
+    "dialog": "A: Stop! Don't touch my feet!\nB: Come on, I just want to tickle you a little.",
+    "extraEx": [
+      {
+        "en": "The feather will tickle your nose.",
+        "ko": "깃털이 코를 간지럽힐 거예요."
+      },
+      {
+        "en": "I like to tickle my baby sister gently.",
+        "ko": "나는 아기 여동생을 살살 간지럽히는 걸 좋아해요."
+      }
+    ]
   }
 }

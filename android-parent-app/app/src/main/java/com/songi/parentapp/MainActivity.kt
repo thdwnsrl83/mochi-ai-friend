@@ -86,6 +86,8 @@ class MainActivity : AppCompatActivity() {
     private var refreshing = false
     private var lastRefreshStart = 0L
     private val statusLabels = ArrayList<TextView>()
+    /** v1.4: Optimistic 쓰기 전송 중 건수 — 그동안은 refreshAll 결과로 덮지 않는다 (서버의 옛 값 flicker 방지) */
+    private var pendingWrites = 0
 
     /* ── 1탭 핸드폰 사용시간 ── */
     private var phoneDate = Ui.todayStr()
@@ -155,6 +157,12 @@ class MainActivity : AppCompatActivity() {
 
     /* ── 5탭 영단어 공부 · 📄 시험지 PDF 만들기 (v1.1) ── */
     private var examWords: List<WordEntry> = emptyList()
+    /** v1.4: 기본 28단어(assets) · 시트 Words 원격 단어 · 단어장 목록 UI */
+    private var assetWords: List<WordEntry> = emptyList()
+    private var remoteWords: List<RemoteWord> = emptyList()
+    private lateinit var wordsBox: LinearLayout
+    private lateinit var wordsSummaryTv: TextView
+    private lateinit var examSpanTv: TextView
     private var examStart = EXAM_FULL_START
     private var examEnd = EXAM_FULL_END
     private var examKid = "이산"
@@ -227,10 +235,12 @@ class MainActivity : AppCompatActivity() {
         studyDate = phoneDate
         schedSelectedDate = phoneDate
 
-        // 📄 시험지 PDF — assets/words28.json (28단어) 읽기 · 기본 기간 = 전체 28단어
-        examWords = runCatching {
+        // 📄 시험지 PDF — assets/words28.json (기본 28단어) + 마지막 원격 Words 캐시를 병합해 시험지 대상으로
+        assetWords = runCatching {
             assets.open("words28.json").bufferedReader(Charsets.UTF_8).use { ParentsApi.parseWordsJson(it.readText()) }
         }.getOrElse { emptyList() }
+        remoteWords = ParentCacheStore.loadWords(this)
+        examWords = WordsLogic.merge(assetWords, remoteWords)
         val (fs, fe) = examQuickRange("전체 28개", phoneDate, examWords)
         examStart = fs
         examEnd = fe
@@ -248,6 +258,13 @@ class MainActivity : AppCompatActivity() {
         buildStudyScreen()
         buildScheduleScreen()
         buildLocationScreen()
+
+        // v1.4: 마지막 캐시를 먼저 당장에 표시 (0초) — 뒤에서 onResume·20초 tick 의 refreshAll 이 조용히 최신화
+        ParentCacheStore.loadData(this)?.let { c ->
+            vac = c.vacation
+            kiosk = c.kiosk
+            if (c.savedAt > 0) lastRefreshAt = c.savedAt
+        }
 
         showScreen(SCR_HOME)
     }
@@ -289,20 +306,25 @@ class MainActivity : AppCompatActivity() {
     private fun refreshAll(manual: Boolean, announce: Boolean = false) {
         val now = System.currentTimeMillis()
         if (refreshing) return
+        // v1.4: Optimistic 쓰기 전송 중에는 서버 스냅샷이 아직 옛 값일 수 있어 건너뛴다 (끝나면 다음 tick 에서 최신화)
+        if (pendingWrites > 0) return
         if (!manual && now - lastRefreshStart < AUTO_GAP_MS) return
         refreshing = true
         lastRefreshStart = now
         updateStatusLabels("불러오는 중…")
         val reqLocDate = locDate
         val reqLocKid = locKid
+        val onLocScreen = currentScreen == SCR_LOCATION
         io.execute {
             val r = runCatching {
                 val v = ParentsApi.fetchVacation()
                 val k = ParentsApi.fetchKiosk()
                 Pair(v, k)
             }
-            // v1.3: 위치 · 동선 — 가벼운 ?action=locations (최신 핀 + 선택 날짜 동선). 실패해도 다른 화면에는 영향 없음
-            val locRes = if (r.isSuccess) runCatching { ParentsApi.fetchLocations(reqLocDate, reqLocKid) } else null
+            // v1.4: 단어장 Words — 가벼운 ?action=words (서버 60초 캐시). 실패해도 다른 화면·갱신에 영향 없음
+            val wordsRes = if (r.isSuccess) runCatching { ParentsApi.fetchWords() } else null
+            // v1.4: 위치 · 동선 — **현재 위치 화면이 열려 있을 때만** 조회 (20초 자동 갱신의 불필요한 네트워크 부하 제거)
+            val locRes = if (r.isSuccess && onLocScreen) runCatching { ParentsApi.fetchLocations(reqLocDate, reqLocKid) } else null
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 refreshing = false
@@ -312,15 +334,29 @@ class MainActivity : AppCompatActivity() {
                     lastRefreshAt = System.currentTimeMillis()
                     lastRefreshError = ""
                     if (announce) toast("새로고침 완료 · ${fmtClockKor(lastRefreshAt)}")
+                    // v1.4: 로컬 캐시에도 저장 — 다음에 앱을 열거나 탭을 옮길 때 0초 표시
+                    val snapV = v
+                    val snapK = k
+                    val snapAt = lastRefreshAt
+                    io.execute { ParentCacheStore.saveData(this@MainActivity, snapV, snapK, snapAt) }
                 }.onFailure { e ->
                     lastRefreshError = e.message ?: e.javaClass.simpleName
                     if (announce) toast("불러오기 실패: $lastRefreshError")
+                }
+                val wr = wordsRes?.getOrNull()
+                if (wr != null && wr.ok) {
+                    remoteWords = wr.words
+                    applyExamWords()
+                    val wsnap = wr.words
+                    io.execute { ParentCacheStore.saveWords(this@MainActivity, wsnap) }
+                    if (currentScreen == SCR_STUDY) renderStudy()
                 }
                 if (locRes != null && locDate == reqLocDate && locKid == reqLocKid) {
                     locRes.onSuccess { d ->
                         locData = d
                         locError = ""
                         locFetchedAt = System.currentTimeMillis()
+                        io.execute { ParentCacheStore.saveLocation(this@MainActivity, reqLocDate, reqLocKid, d) }
                     }.onFailure { e ->
                         locError = e.message ?: e.javaClass.simpleName
                     }
@@ -337,6 +373,48 @@ class MainActivity : AppCompatActivity() {
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 onResult(r)
+            }
+        }
+    }
+
+    /**
+     * v1.4 Optimistic 쓰기 공통 — 누른 순간 apply() 로 메모리 상태·화면을 0초에 바꾸고,
+     * 백그라운드에서 request() 를 보낸다.
+     *  - 성공: onSuccess(결과) → 화면 다시 그리고 성공 토스트, 캐시 저장. (전체 refreshAll 호출 없음 — 중복 조회 제거)
+     *  - 실패: 이전 스냅샷(prevVac·prevKiosk) 복원 + onRollback() + 화면 다시 그리기 + 에러 토스트
+     *  - 전송 중에는 refreshAll 이 건너뛰어 서버의 옛 값으로 덮이지 않는다.
+     */
+    private fun <T> optimisticWrite(
+        okMessage: String,
+        apply: () -> Unit,
+        request: () -> T,
+        errLabel: String = "저장 실패",
+        onSuccess: (T) -> Unit = {},
+        onRollback: () -> Unit = {}
+    ) {
+        val prevVac = vac
+        val prevKiosk = kiosk
+        pendingWrites++
+        apply()
+        renderCurrent()
+        io.execute {
+            val r = runCatching { request() }
+            handler.post {
+                pendingWrites = (pendingWrites - 1).coerceAtLeast(0)
+                if (isFinishing || isDestroyed) return@post
+                r.onSuccess { value ->
+                    onSuccess(value)
+                    renderCurrent()
+                    if (okMessage.isNotEmpty()) toast(okMessage)
+                    io.execute { ParentCacheStore.saveData(this@MainActivity, vac, kiosk, lastRefreshAt) }
+                }.onFailure { e ->
+                    // 실패 → 이전 상태로 복원 + 에러 토스트
+                    vac = prevVac
+                    kiosk = prevKiosk
+                    onRollback()
+                    renderCurrent()
+                    toast("$errLabel: ${e.message ?: "연결 실패"}")
+                }
             }
         }
     }
@@ -371,7 +449,13 @@ class MainActivity : AppCompatActivity() {
         currentScreen = s
         for ((id, v) in screens) v.visibility = if (id == s) View.VISIBLE else View.GONE
         backCallback.isEnabled = s != SCR_HOME
+        // v1.4: 위치 화면은 마지막 캐시·이전 데이터를 먼저 그린다 (0초)
+        if (s == SCR_LOCATION && locData == null) {
+            locData = ParentCacheStore.loadLocation(this, locDate, locKid)
+        }
         renderCurrent()
+        // v1.4: 위치 화면이 열려 있을 때만 위치를 조회한다 (보고 있으면 들어올 때 바로 최신화)
+        if (s == SCR_LOCATION && (locData == null || System.currentTimeMillis() - locFetchedAt > 5_000L)) reloadLocation()
         refreshAll(manual = false)
     }
 
@@ -734,11 +818,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // 📍 위치 · 동선
+        // 📍 위치 · 동선 (v1.4: 마지막으로 받은 위치 캐시·위치 화면에서 받은 데이터 기준 — 탭에 들어가면 최신화)
         homeSubs[6].text = when {
             locData != null -> LocationLogic.homeSubtitle(locData!!.current, now)
             locError.isNotEmpty() -> "불러오기 실패"
-            else -> "불러오는 중…"
+            else -> "탭해서 확인"
         }
     }
 
@@ -1073,19 +1157,46 @@ class MainActivity : AppCompatActivity() {
                 d.dismiss()
                 return@formDialog
             }
-            runNet({
-                if (minutesChanged) ParentsApi.updateDeviceUsage(row.date, row.kid, row.device, mins)
-                if (paidChanged) {
-                    if (rec != null) ParentsApi.updateRecord(row.date, row.kid, null, paid = cbPaid.isChecked)
-                    else ParentsApi.updateRecord(row.date, row.kid, totalDeviceMinutes(row.date, row.kid, vac), paid = cbPaid.isChecked)
+            // v1.4 Optimistic: 다이얼로그를 바로 닫고 화면을 먼저 바꿀 뒤 백그라운드로 전송 (실패하면 롤백 + 토스트)
+            val nowIso = OptimisticLogic.nowIso()
+            val usedTotal = (vac?.deviceUsage ?: emptyList())
+                .filter { it.date == row.date && it.kid == row.kid }
+                .sumOf { if (it.device == row.device) mins else it.minutes }
+            val paidNew = cbPaid.isChecked
+            d.dismiss()
+            optimisticWrite(
+                errLabel = "수정 실패",
+                okMessage = "수정했어요",
+                apply = {
+                    val cur = vac
+                    if (cur != null) {
+                        var nv = cur
+                        if (minutesChanged) nv = OptimisticLogic.upsertDevice(nv, row.copy(minutes = mins, updatedAt = nowIso))
+                        if (paidChanged) {
+                            val base = cur.records.firstOrNull { it.date == row.date && it.kid == row.kid }
+                            val newRec = if (base != null) {
+                                base.copy(paid = paidNew, updatedAt = nowIso)
+                            } else {
+                                val calc = calcChips(usedTotal, cur.config)
+                                SettleRec(
+                                    date = row.date, kid = row.kid, minutes = usedTotal,
+                                    overMin = calc.overMin, exactChips = calc.exactChips, payoutChips = calc.payoutChips,
+                                    paid = paidNew, confirmed = true, updatedAt = nowIso
+                                )
+                            }
+                            nv = OptimisticLogic.upsertRecord(nv, newRec)
+                        }
+                        vac = nv
+                    }
+                },
+                request = {
+                    if (minutesChanged) ParentsApi.updateDeviceUsage(row.date, row.kid, row.device, mins)
+                    if (paidChanged) {
+                        if (rec != null) ParentsApi.updateRecord(row.date, row.kid, null, paid = paidNew)
+                        else ParentsApi.updateRecord(row.date, row.kid, usedTotal, paid = paidNew)
+                    }
                 }
-            }) { res ->
-                res.onSuccess {
-                    d.dismiss()
-                    toast("수정됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("수정 실패: ${it.message}") }
-            }
+            )
         }
     }
 
@@ -1096,12 +1207,12 @@ class MainActivity : AppCompatActivity() {
             "${Ui.dateLabel(row.date)} · ${row.kid} · $label ${row.minutes}분\n이 기록을 삭제할까요?\n되돌릴 수 없어요.",
             "삭제"
         ) {
-            runNet({ ParentsApi.deleteDeviceUsage(row.date, row.kid, row.device) }) { res ->
-                res.onSuccess {
-                    toast("삭제됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("삭제 실패: ${it.message}") }
-            }
+            optimisticWrite(
+                errLabel = "삭제 실패",
+                okMessage = "삭제했어요",
+                apply = { vac?.let { vac = OptimisticLogic.deleteDevice(it, row.date, row.kid, row.device) } },
+                request = { ParentsApi.deleteDeviceUsage(row.date, row.kid, row.device) }
+            )
         }
     }
 
@@ -1322,13 +1433,21 @@ class MainActivity : AppCompatActivity() {
             "선택한 ${ids.size}건의 PC 사용 기록을 삭제할까요?\n되돌릴 수 없어요.",
             "삭제"
         ) {
-            runNet({ ParentsApi.deletePCUsage(ids) }) { res ->
-                res.onSuccess {
-                    toast("${ids.size}건을 삭제했어요")
+            val idSet = ids.toSet()
+            val prevSel = LinkedHashSet(pcSelected)
+            optimisticWrite(
+                errLabel = "삭제 실패",
+                okMessage = "${ids.size}건을 삭제했어요",
+                apply = {
+                    vac?.let { vac = OptimisticLogic.deletePcUsage(it, idSet) }
                     pcSelected.clear()
-                    refreshAll(manual = true)
-                }.onFailure { toast("삭제 실패: ${it.message}") }
-            }
+                },
+                request = { ParentsApi.deletePCUsage(ids) },
+                onRollback = {
+                    pcSelected.clear()
+                    pcSelected.addAll(prevSel)
+                }
+            )
         }
     }
 
@@ -1403,25 +1522,42 @@ class MainActivity : AppCompatActivity() {
             val minutes = Math.round(usedSec / 60.0).toInt()
             val remainingMinutes = Math.round(remainSec / 60.0).toInt()
             val updatedAt = if (r != null && r.updatedAt.isNotEmpty()) r.updatedAt else Instant.now().toString()
+            val eventTxt = etEvent.text.toString().trim()
+            val statusTxt = etStatus.text.toString().trim()
+            // v1.4: 새 기록은 클라이언트 임시 id(p…) — 서버가 그대로 채택
+            val newId = if (r != null) r.id else OptimisticLogic.newClientId("p")
             val obj = JSONObject()
+                .put("id", newId)
                 .put("date", date)
                 .put("pc", selPc)
                 .put("kid", selKid)
-                .put("event", etEvent.text.toString().trim())
+                .put("event", eventTxt)
                 .put("minutes", minutes)
                 .put("usedSec", usedSec)
                 .put("remainSec", remainSec)
                 .put("remainingMinutes", remainingMinutes)
-                .put("status", etStatus.text.toString().trim())
+                .put("status", statusTxt)
                 .put("updatedAt", updatedAt)
-            if (r != null) obj.put("id", r.id)
-            runNet({ ParentsApi.savePCUsage(obj) }) { res ->
-                res.onSuccess {
-                    d.dismiss()
-                    toast(if (r == null) "PC 기록을 추가했어요" else "수정됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("저장 실패: ${it.message}") }
-            }
+            val isNew = r == null
+            d.dismiss()
+            optimisticWrite(
+                errLabel = "저장 실패",
+                okMessage = if (isNew) "PC 기록을 추가했어요" else "수정했어요",
+                apply = {
+                    val cur = vac
+                    if (cur != null) {
+                        vac = OptimisticLogic.upsertPcUsage(
+                            cur,
+                            PcUsageRec(
+                                id = newId, date = date, pc = selPc, kid = selKid, event = eventTxt,
+                                minutes = minutes, usedSec = usedSec, remainSec = remainSec,
+                                remainingMinutes = remainingMinutes, status = statusTxt, updatedAt = updatedAt
+                            )
+                        )
+                    }
+                },
+                request = { ParentsApi.savePCUsage(obj) }
+            )
         }
     }
 
@@ -1467,13 +1603,15 @@ class MainActivity : AppCompatActivity() {
             }
             val newMin = listOf(pcMin, r.minutes.getOrNull(1) ?: 0, r.minutes.getOrNull(2) ?: 0, r.minutes.getOrNull(3) ?: 0)
             val need = calcNeeded(newMin, r.ptChips, r.snacks)
-            runNet({ ParentsApi.updateChipRecord(r.copy(minutes = newMin, needed = need), Instant.now().toString()) }) { res ->
-                res.onSuccess {
-                    d.dismiss()
-                    toast("수정됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("수정 실패: ${it.message}") }
-            }
+            val nowIso = Instant.now().toString()
+            val updated = r.copy(minutes = newMin, needed = need, updatedAt = nowIso)
+            d.dismiss()
+            optimisticWrite(
+                errLabel = "수정 실패",
+                okMessage = "수정했어요",
+                apply = { kiosk?.let { kiosk = OptimisticLogic.upsertChipRecord(it, updated) } },
+                request = { ParentsApi.updateChipRecord(updated, nowIso) }
+            )
         }
     }
 
@@ -1807,24 +1945,25 @@ class MainActivity : AppCompatActivity() {
                 .put("name", name)
                 .put("origPrice", Math.max(0, price))
                 .put("chipPrice", chips)
-            runNet({ ParentsApi.saveSnack(obj) }) { res ->
-                res.onSuccess {
-                    d.dismiss()
-                    toast("${name} · ${fmtNum(chips)}칩 등록 완료")
-                    refreshAll(manual = true)
-                }.onFailure { toast("등록 실패: ${it.message}") }
-            }
+            val snackRec = SnackMenu(code = code, name = name, origPrice = Math.max(0, price), chipPrice = chips, updatedAt = Instant.now().toString())
+            d.dismiss()
+            optimisticWrite(
+                errLabel = if (existing == null) "등록 실패" else "수정 실패",
+                okMessage = "${name} · ${fmtNum(chips)}칩 등록 완료",
+                apply = { kiosk?.let { kiosk = OptimisticLogic.upsertSnack(it, snackRec) } },
+                request = { ParentsApi.saveSnack(obj) }
+            )
         }
     }
 
     private fun askDeleteSnack(s: SnackMenu) {
         confirmDialog("간식 삭제", "메뉴판에서 '${s.name}' (${fmtNum(s.chipPrice)}칩)을 삭제할까요?\n되돌릴 수 없어요.", "삭제") {
-            runNet({ ParentsApi.deleteSnack(s.code) }) { res ->
-                res.onSuccess {
-                    toast("삭제됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("삭제 실패: ${it.message}") }
-            }
+            optimisticWrite(
+                errLabel = "삭제 실패",
+                okMessage = "삭제했어요",
+                apply = { kiosk?.let { kiosk = OptimisticLogic.deleteSnack(it, s.code) } },
+                request = { ParentsApi.deleteSnack(s.code) }
+            )
         }
     }
 
@@ -1972,14 +2111,15 @@ class MainActivity : AppCompatActivity() {
             }
             val newMin = curMinutes()
             val need = calcNeeded(newMin, ptChips, snacks)
-            val updated = r.copy(who = who, minutes = newMin, ptChips = ptChips, snacks = snacks.toList(), needed = need)
-            runNet({ ParentsApi.updateChipRecord(updated, Instant.now().toString()) }) { res ->
-                res.onSuccess {
-                    d.dismiss()
-                    toast("수정됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("수정 실패: ${it.message}") }
-            }
+            val nowIso = Instant.now().toString()
+            val updated = r.copy(who = who, minutes = newMin, ptChips = ptChips, snacks = snacks.toList(), needed = need, updatedAt = nowIso)
+            d.dismiss()
+            optimisticWrite(
+                errLabel = "수정 실패",
+                okMessage = "수정했어요",
+                apply = { kiosk?.let { kiosk = OptimisticLogic.upsertChipRecord(it, updated) } },
+                request = { ParentsApi.updateChipRecord(updated, nowIso) }
+            )
         }
     }
 
@@ -1989,12 +2129,12 @@ class MainActivity : AppCompatActivity() {
             "${r.who} · ${r.date} ${r.time} 기록 (${fmtNum(r.needed)}칩)\n이 $what 기록을 삭제할까요?\n되돌릴 수 없어요. (연결된 CCTV 인증샷도 함께 지워져요)",
             "삭제"
         ) {
-            runNet({ ParentsApi.deleteChipRecord(r.id) }) { res ->
-                res.onSuccess {
-                    toast("삭제됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("삭제 실패: ${it.message}") }
-            }
+            optimisticWrite(
+                errLabel = "삭제 실패",
+                okMessage = "삭제했어요",
+                apply = { kiosk?.let { kiosk = OptimisticLogic.deleteChipRecord(it, r.id) } },
+                request = { ParentsApi.deleteChipRecord(r.id) }
+            )
         }
     }
 
@@ -2327,12 +2467,12 @@ class MainActivity : AppCompatActivity() {
                 (if (e.memo.isNotBlank()) " (${e.memo})" else "") + "\n이 내역을 삭제할까요?\n되돌릴 수 없어요.",
             "삭제"
         ) {
-            runNet({ ParentsApi.deleteAllowance(e.id) }) { res ->
-                res.onSuccess {
-                    toast("삭제됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("삭제 실패: ${it.message}") }
-            }
+            optimisticWrite(
+                errLabel = "삭제 실패",
+                okMessage = "삭제했어요",
+                apply = { vac?.let { vac = OptimisticLogic.deleteAllowance(it, e.id) } },
+                request = { ParentsApi.deleteAllowance(e.id) }
+            )
         }
     }
 
@@ -2421,21 +2561,36 @@ class MainActivity : AppCompatActivity() {
                 toast("날짜는 YYYY-MM-DD 형식으로 넣어 주세요")
                 return@formDialog
             }
+            val memo = etMemo.text.toString().trim()
+            // v1.4: 새 내역은 클라이언트 임시 id(a…) · createdAt 을 보낸다 (수정이면 기존 id·createdAt 유지)
+            val nowIso = OptimisticLogic.nowIso()
+            val id = edit?.id?.takeIf { it.isNotBlank() } ?: OptimisticLogic.newClientId("a")
+            val createdAt = edit?.createdAt?.takeIf { it.isNotBlank() } ?: nowIso
             val obj = JSONObject()
+                .put("id", id)
                 .put("kid", selKid)
                 .put("type", selType)
                 .put("amount", amount)
                 .put("date", date)
                 .put("category", selCat)
-                .put("memo", etMemo.text.toString().trim())
-            if (edit != null) obj.put("id", edit.id)
-            runNet({ ParentsApi.saveAllowance(obj) }) { res ->
-                res.onSuccess {
-                    d.dismiss()
-                    toast(if (edit == null) "내역을 추가했어요" else "수정됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("저장 실패: ${it.message}") }
-            }
+                .put("memo", memo)
+                .put("createdAt", createdAt)
+            val isNew = edit == null
+            d.dismiss()
+            optimisticWrite(
+                errLabel = "저장 실패",
+                okMessage = if (isNew) "내역을 추가했어요" else "수정했어요",
+                apply = {
+                    val cur = vac
+                    if (cur != null) {
+                        vac = OptimisticLogic.upsertAllowance(
+                            cur,
+                            AllowanceRec(id = id, kid = selKid, type = selType, amount = amount, date = date, category = selCat, memo = memo, createdAt = createdAt)
+                        )
+                    }
+                },
+                request = { ParentsApi.saveAllowance(obj) }
+            )
         }
     }
 
@@ -2472,10 +2627,193 @@ class MainActivity : AppCompatActivity() {
         studyBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         addV(col, studyBox, 6)
 
+        // v1.4: 단어장(기본 28 + 시트 Words) — + 단어 추가로 앱 재설치 없이 새 단어를 넣는다
+        buildWordsCard(col)
+
         buildExamCard(col)
     }
 
     /* ══════════ 5탭+ 📄 시험지 PDF 만들기 — 기간 · 아이(학년 난이도) · 저장/공유/인쇄 ══════════ */
+
+    /* ══════════ 5탭+ 📖 단어장 (기본 28단어 + 시트 Words) · ＋ 단어 추가 ══════════ */
+
+    private fun buildWordsCard(col: LinearLayout) {
+        val c = card(18, 14)
+        c.addView(Ui.text(this, "📖 단어장", 19.5f, R.color.green_900, true))
+        wordsSummaryTv = Ui.text(this, "", 12.5f, R.color.text_secondary).apply { setPadding(0, dp(3), 0, 0) }
+        c.addView(wordsSummaryTv)
+        val headRow = hRow()
+        headRow.addView(Ui.text(this, "시험지 PDF · 아이들 앱 단어장·퀴즈와 같은 목록", 12f, R.color.text_muted),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        headRow.addView(Ui.button(this, "＋ 단어 추가", 13f, R.color.green_600, R.color.white, 0, 12, 12, 8) { showWordDialog() })
+        addV(c, headRow, 8)
+        c.addView(Ui.text(this, "기본 28단어 + 시트 Words 탭의 단어를 합쳐 보여 줘요. 추가한 단어는 시험지 PDF 기간 필터·출제와 아이들 앱 단어장·퀴즈에 바로 들어가요.", 11.5f, R.color.text_muted).apply {
+            setPadding(0, dp(6), 0, 0)
+            setLineSpacing(dp(2).toFloat(), 1.12f)
+        })
+        wordsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(c, wordsBox, 6)
+        addV(col, c, 10)
+        renderWordsList()
+    }
+
+    /** 기본 28단어 + 원격 Words 병합 결과를 시험지 대상(examWords)·단어장 목록·대상 수에 반영 */
+    private fun applyExamWords() {
+        examWords = WordsLogic.merge(assetWords, remoteWords)
+        updateExamCount()
+        renderWordsList()
+        if (::examSpanTv.isInitialized) examSpanTv.text = examSpanCaption()
+    }
+
+    private fun examSpanCaption(): String =
+        "A4 2쪽 — 1쪽 시험지 · 2쪽 정답 및 변형 해설표 · 단어 날짜 ${examSpanLabel()} · 대상 ${examWords.size}개"
+
+    private fun renderWordsList() {
+        if (!::wordsBox.isInitialized) return
+        if (::wordsSummaryTv.isInitialized) {
+            wordsSummaryTv.text = "전체 ${examWords.size}단어 (기본 ${assetWords.size} + 시트 Words ${remoteWords.size}) · 시트에 단어를 더하면 앱 업데이트 없이 바로 합쳐져요"
+        }
+        wordsBox.removeAllViews()
+        if (examWords.isEmpty()) {
+            wordsBox.addView(Ui.text(this, "단어가 없어요", 13f, R.color.text_muted))
+            return
+        }
+        val remoteKeys = remoteWords.map { WordsLogic.key(it.word) }.toSet()
+        val sorted = examWords.sortedWith(compareByDescending<WordEntry> { it.date }.thenBy { it.word.lowercase(Locale.ROOT) })
+        for (w in sorted) {
+            val row = hRow()
+            row.setPadding(0, dp(7), 0, dp(7))
+            val k = WordsLogic.key(w.word)
+            val fromRemote = k in remoteKeys
+            val col1 = vCol()
+            col1.addView(Ui.text(this, "${w.word}  ${if (w.pos.isNotBlank()) "(${w.pos}) " else ""}${w.mean}", 14.5f, R.color.text_primary, true))
+            val meta = (if (validDateStr(w.date)) w.date else "날짜 없음") + if (fromRemote) " · 시트 Words" else " · 기본 28단어"
+            col1.addView(Ui.text(this, meta, 11.5f, R.color.text_muted).apply { setPadding(0, dp(2), 0, 0) })
+            row.addView(col1, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (fromRemote) {
+                val rw = remoteWords.firstOrNull { WordsLogic.key(it.word) == k }
+                if (rw != null && rw.id.isNotBlank()) {
+                    row.addView(dangerActionBtn("삭제") { askDeleteWord(rw) })
+                }
+            }
+            wordsBox.addView(row)
+            addDivider(wordsBox, 0, 0)
+        }
+    }
+
+    /** v1.4: ＋ 단어 추가 — Optimistic 으로 목록·시험지 대상 수에 즉시 반영 후 백그라운드 saveWord */
+    private fun showWordDialog() {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(fieldLabel("날짜 (시험지 기간 필터에 쓰여요)"))
+        val etDate = editBox("YYYY-MM-DD", InputType.TYPE_CLASS_TEXT, Ui.todayStr())
+        attachDatePicker(etDate)
+        body.addView(etDate)
+        body.addView(fieldLabel("영단어 (원형 — 예: judge)"))
+        val etWord = editBox("예: judge", InputType.TYPE_CLASS_TEXT)
+        body.addView(etWord)
+        body.addView(fieldLabel("뜻 (한글 — 예: 판사; 판단하다)"))
+        val etMean = editBox("예: 판사; 판단하다", InputType.TYPE_CLASS_TEXT)
+        body.addView(etMean)
+        body.addView(fieldLabel("품사 (선택 — 예: 명·동)"))
+        val etPos = editBox("예: 명·동", InputType.TYPE_CLASS_TEXT)
+        body.addView(etPos)
+        body.addView(fieldLabel("예문 (영어 · 선택) — 원형 단어가 들어가면 빈칸 문제로도 나와요"))
+        val etExEn = editBox("예: The judge made a fair decision.", InputType.TYPE_CLASS_TEXT)
+        body.addView(etExEn)
+        body.addView(fieldLabel("예문 해석 (한글 · 선택)"))
+        val etExKo = editBox("예: 판사님이 공정한 판결을 내렸어요.", InputType.TYPE_CLASS_TEXT)
+        body.addView(etExKo)
+        body.addView(fieldLabel("암기 팁 (선택)"))
+        val etTip = editBox("예: e를 빼고 judging!", InputType.TYPE_CLASS_TEXT)
+        body.addView(etTip)
+        body.addView(Ui.text(this, "저장하면 시트 Words 탭에 들어가고, 아이들 앱 단어장·퀴즈와 시험지 PDF 에 자동으로 합쳐져요. 같은 단어가 이미 있으면 그 단어를 바꿔요.", 12f, R.color.text_secondary).apply {
+            setPadding(0, dp(8), 0, 0)
+            setLineSpacing(dp(2).toFloat(), 1.12f)
+        })
+
+        formDialog("단어 추가", body) { d ->
+            val date = etDate.text.toString().trim()
+            val word = etWord.text.toString().replace(Regex("\\s+"), " ").trim()
+            val mean = etMean.text.toString().trim()
+            if (!validDateStr(date)) {
+                toast("날짜는 YYYY-MM-DD 형식으로 넣어 주세요")
+                return@formDialog
+            }
+            if (word.isEmpty()) {
+                toast("영단어를 넣어 주세요")
+                return@formDialog
+            }
+            if (mean.isEmpty()) {
+                toast("뜻(한글)을 넣어 주세요")
+                return@formDialog
+            }
+            val pos = etPos.text.toString().trim()
+            val exEn = etExEn.text.toString().trim()
+            val exKo = etExKo.text.toString().trim()
+            val tip = etTip.text.toString().trim()
+            val id = OptimisticLogic.newClientId("w")
+            val nowIso = OptimisticLogic.nowIso()
+            val rw = RemoteWord(id = id, date = date, word = word, pos = pos, meaning = mean, exEn = exEn, exKo = exKo, tip = tip, createdAt = nowIso)
+            val obj = JSONObject()
+                .put("id", id).put("date", date).put("word", word).put("pos", pos).put("meaning", mean)
+                .put("exEn", exEn).put("exKo", exKo).put("tip", tip).put("createdAt", nowIso)
+            d.dismiss()
+            // Optimistic: 즉시 단어장·시험지 대상 수에 반영
+            val prevWords = remoteWords
+            remoteWords = WordsLogic.upsertRemote(remoteWords, rw)
+            applyExamWords()
+            renderStudy()
+            optimisticWrite(
+                errLabel = "단어 저장 실패",
+                okMessage = "단어를 추가했어요",
+                apply = {},
+                request = { ParentsApi.saveWord(obj) },
+                onSuccess = { saved ->
+                    if (saved != null) {
+                        remoteWords = WordsLogic.upsertRemote(remoteWords, saved)
+                        applyExamWords()
+                        if (currentScreen == SCR_STUDY) renderStudy()
+                    }
+                    val snap = remoteWords
+                    io.execute { ParentCacheStore.saveWords(this@MainActivity, snap) }
+                },
+                onRollback = {
+                    remoteWords = prevWords
+                    applyExamWords()
+                    if (currentScreen == SCR_STUDY) renderStudy()
+                }
+            )
+        }
+    }
+
+    /** v1.4: 시트 Words 의 단어 삭제 — Optimistic 제거 후 백그라운드 deleteWord (기본 28단어는 대상 아님) */
+    private fun askDeleteWord(w: RemoteWord) {
+        confirmDialog(
+            "단어 삭제",
+            "'${w.word}' (${w.meaning.ifBlank { "뜻 없음" }}) 단어를 삭제할까요?\n시트 Words 탭에서 지워지고 아이들 앱·시험지 목록에서도 빠져요.\n※ 기본 28단어(앱 내장)는 삭제 대상이 아니에요.",
+            "삭제"
+        ) {
+            val prevWords = remoteWords
+            remoteWords = WordsLogic.deleteRemote(remoteWords, w.id, w.word)
+            applyExamWords()
+            renderStudy()
+            optimisticWrite(
+                errLabel = "단어 삭제 실패",
+                okMessage = "단어를 삭제했어요",
+                apply = {},
+                request = { ParentsApi.deleteWord(w.id) },
+                onSuccess = {
+                    val snap = remoteWords
+                    io.execute { ParentCacheStore.saveWords(this@MainActivity, snap) }
+                },
+                onRollback = {
+                    remoteWords = prevWords
+                    applyExamWords()
+                    if (currentScreen == SCR_STUDY) renderStudy()
+                }
+            )
+        }
+    }
 
     private fun examSpanLabel(): String = if (examWords.isEmpty()) {
         "$EXAM_FULL_START ~ $EXAM_FULL_END"
@@ -2490,9 +2828,10 @@ class MainActivity : AppCompatActivity() {
         examCard.addView(Ui.text(this, "기간에 속한 단어로 랜덤 10문제 × 10점 (100점 만점) · 워드뱅크 없음 · 모든 문항 [한글 해석] · 주관식 (첫 글자, 글자 수) 힌트 · 원형 단어만 출제", 12f, R.color.text_secondary).apply {
             setPadding(0, dp(3), 0, 0)
         })
-        examCard.addView(Ui.text(this, "A4 2쪽 — 1쪽 시험지 · 2쪽 정답 및 변형 해설표 · 단어 날짜 ${examSpanLabel()}", 12f, R.color.text_muted).apply {
+        examSpanTv = Ui.text(this, examSpanCaption(), 12f, R.color.text_muted).apply {
             setPadding(0, dp(2), 0, 0)
-        })
+        }
+        examCard.addView(examSpanTv)
 
         // 빠른 선택 — 전체 28개 · 최근 7일 · 최근 14일 · 직접 선택
         val quickRow = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
@@ -2787,12 +3126,12 @@ class MainActivity : AppCompatActivity() {
             "${log.kid} · ${log.date} · ${fmtStudyTime(log.seconds)} · 보상 ${fmtNum(log.chips)}칩\n이 기록을 삭제할까요?\n되돌릴 수 없어요.",
             "삭제"
         ) {
-            runNet({ ParentsApi.deleteStudyLog(log.date, log.kid) }) { res ->
-                res.onSuccess {
-                    toast("삭제됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("삭제 실패: ${it.message}") }
-            }
+            optimisticWrite(
+                errLabel = "삭제 실패",
+                okMessage = "삭제했어요",
+                apply = { vac?.let { vac = OptimisticLogic.deleteStudyLog(it, log.date, log.kid) } },
+                request = { ParentsApi.deleteStudyLog(log.date, log.kid) }
+            )
         }
     }
 
@@ -2867,19 +3206,28 @@ class MainActivity : AppCompatActivity() {
                 toast("하루(24시간)를 넘을 수 없어요")
                 return@formDialog
             }
+            val settled = cbSettled.isChecked
+            val chips = studyChips(seconds)
+            val nowIso = OptimisticLogic.nowIso()
             val obj = JSONObject()
                 .put("date", date)
                 .put("kid", selKid)
                 .put("seconds", seconds)
-                .put("chips", studyChips(seconds))
-                .put("settled", cbSettled.isChecked)
-            runNet({ ParentsApi.saveStudyLog(obj) }) { res ->
-                res.onSuccess {
-                    d.dismiss()
-                    toast(if (edit == null) "공부 기록을 추가했어요" else "수정됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("저장 실패: ${it.message}") }
-            }
+                .put("chips", chips)
+                .put("settled", settled)
+            val isNew = edit == null
+            d.dismiss()
+            optimisticWrite(
+                errLabel = "저장 실패",
+                okMessage = if (isNew) "공부 기록을 추가했어요" else "수정했어요",
+                apply = {
+                    val cur = vac
+                    if (cur != null) {
+                        vac = OptimisticLogic.upsertStudyLog(cur, StudyLogRec(date = date, kid = selKid, seconds = seconds, chips = chips, settled = settled, updatedAt = nowIso))
+                    }
+                },
+                request = { ParentsApi.saveStudyLog(obj) }
+            )
         }
     }
 
@@ -3142,12 +3490,12 @@ class MainActivity : AppCompatActivity() {
             "${s.title}\n${s.date}${if (s.time.isNotEmpty()) " ${s.time}" else ""} · ${s.who}\n이 일정을 삭제할까요?\n되돌릴 수 없어요. (가족 모두에게서 사라져요)",
             "삭제"
         ) {
-            runNet({ ParentsApi.deleteSchedule(s.id) }) { res ->
-                res.onSuccess {
-                    toast("삭제됐어요")
-                    refreshAll(manual = true)
-                }.onFailure { toast("삭제 실패: ${it.message}") }
-            }
+            optimisticWrite(
+                errLabel = "삭제 실패",
+                okMessage = "삭제했어요",
+                apply = { vac?.let { vac = OptimisticLogic.deleteSchedule(it, s.id) } },
+                request = { ParentsApi.deleteSchedule(s.id) }
+            )
         }
     }
 
@@ -3250,33 +3598,50 @@ class MainActivity : AppCompatActivity() {
                 }
                 time = String.format(Locale.KOREA, "%02d:%02d", h, mi)
             }
+            val memo = etMemo.text.toString().trim()
+            // v1.4: 새 일정은 클라이언트 임시 id(sch_…) — Code.gs v8 이 그대로 채택 (재시도 중복 0)
+            val nowIso = OptimisticLogic.nowIso()
+            val id = edit?.id?.takeIf { it.isNotBlank() } ?: OptimisticLogic.newClientId("sch_")
             val obj = JSONObject()
+                .put("id", id)
                 .put("date", date)
                 .put("time", time)
                 .put("endDate", end)
                 .put("title", title)
                 .put("who", selWho)
-                .put("memo", etMemo.text.toString().trim())
+                .put("memo", memo)
                 .put("color", selColor)
                 .put("createdBy", "부모님앱")
-            if (edit != null) obj.put("id", edit.id)
-            runNet({ ParentsApi.saveSchedule(obj) }) { res ->
-                res.onSuccess {
-                    d.dismiss()
-                    toast(if (edit == null) "일정을 추가했어요" else "수정됐어요")
-                    val d2 = try {
-                        LocalDate.parse(date)
-                    } catch (_: Throwable) {
-                        null
-                    }
-                    if (d2 != null) {
-                        schedSelectedDate = date
-                        schedYear = d2.year
-                        schedMonth = d2.monthValue
-                    }
-                    refreshAll(manual = true)
-                }.onFailure { toast("저장 실패: ${it.message}") }
+            val isNew = edit == null
+            // 달력·선택 날짜를 저장한 일정에 맞춰 보여 준다
+            val d2 = try {
+                LocalDate.parse(date)
+            } catch (_: Throwable) {
+                null
             }
+            if (d2 != null) {
+                schedSelectedDate = date
+                schedYear = d2.year
+                schedMonth = d2.monthValue
+            }
+            d.dismiss()
+            optimisticWrite(
+                errLabel = "저장 실패",
+                okMessage = if (isNew) "일정을 추가했어요" else "수정했어요",
+                apply = {
+                    val cur = vac
+                    if (cur != null) {
+                        vac = OptimisticLogic.upsertSchedule(
+                            cur,
+                            ScheduleRec(
+                                id = id, date = date, time = time, endDate = end, title = title, who = selWho,
+                                memo = memo, color = selColor, createdBy = "부모님앱", updatedAt = nowIso
+                            )
+                        )
+                    }
+                },
+                request = { ParentsApi.saveSchedule(obj) }
+            )
         }
     }
 
@@ -3298,7 +3663,7 @@ class MainActivity : AppCompatActivity() {
         val labels = listOf(K.ALL) + K.KIDS
         locKidStrip = PillStrip(this, labels, labels, locKid) { v ->
             locKid = v
-            locData = null
+            locData = ParentCacheStore.loadLocation(this, locDate, locKid)
             locError = ""
             renderLocation()
             reloadLocation()
@@ -3318,7 +3683,7 @@ class MainActivity : AppCompatActivity() {
         // ◀ 날짜 ▶ 검색 (날짜를 누르면 달력)
         locBar = DateBarView(this, locDate, Ui.todayStr()) { d ->
             locDate = d
-            locData = null
+            locData = ParentCacheStore.loadLocation(this, locDate, locKid)
             locError = ""
             renderLocation()
             reloadLocation()
@@ -3392,6 +3757,7 @@ class MainActivity : AppCompatActivity() {
                     locData = d
                     locError = ""
                     locFetchedAt = System.currentTimeMillis()
+                    io.execute { ParentCacheStore.saveLocation(this@MainActivity, reqDate, reqKid, d) }
                 }.onFailure { e ->
                     locError = e.message ?: e.javaClass.simpleName
                 }

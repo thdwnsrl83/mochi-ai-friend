@@ -52,6 +52,31 @@
  *   - POST deleteLocationCurrent : kid·device(선택)의 LocationCurrent 행 삭제
  *   ※ 기존 Records·Config·DeviceUsage·Allowance·StudyLog·PCUsage·FamilySchedule 은 그대로(무변경)입니다.
  *
+ *  v8 속도 튜닝 (2027-01-01) — 응답 키/시트 구조 무변경(additive 아님 · 동작만 빨라짐)
+ *   - GET ?action=list 응답을 CacheService.getScriptCache() 에 **15초** 캐시한다(키 'list_v1').
+ *     캐시에서 꺼낼 때 serverTime 만 지금 시각으로 새로 채워 돌려준다. (응답 키 집합은 v7 과 동일)
+ *   - **모든 쓰기 action 이 ok:true 로 성공하면 그 즉시 cache.remove('list_v1') 로 캐시를 무효화**한다:
+ *     saveDay · togglePaid · markPaid · deleteRecord · updateRecord · saveConfig · saveDeviceUsage ·
+ *     updateDeviceUsage · deleteDeviceUsage · saveAllowance · deleteAllowance · saveStudyLog · deleteStudyLog ·
+ *     savePCUsage · deletePCUsage · saveSchedule · deleteSchedule
+ *   - 캐시 값이 100KB 제한(안전 여유 95,000자)을 넘으면 캐시하지 않고 그대로 응답한다(오류 없음).
+ *   - saveSchedule: 클라이언트가 미리 만든 임시 id(예: sch_lq3k9a_x7f2)를 그대로 채택한다(normScheduleId_ ·
+ *     최대 64자 [A-Za-z0-9_.:-]). 같은 id 재전송(재시도)은 기존 행을 갱신하므로 중복 생성되지 않는다.
+ *   ※ saveLocation·deleteLocationDate·deleteLocationCurrent 는 list 응답에 포함되지 않아 list 캐시와 무관합니다.
+ *
+ *  v8 단어장 Words 시트 (앱 재설치 없이 새 단어 추가 — Additive ONLY · list 응답과는 별도의 가벼운 action)
+ *   - Words : id | date | word | pos | pron | meaning | exEn | exKo | formsJson | tip | defEn | dialog | createdAt
+ *             (첫 쓰기 때 자동 생성 · 읽기 전용 ?action=words 는 시트를 만들지 않음)
+ *   - GET  ?action=words    : { ok, action:'words', count, words:[{ id, date, word, pos, pron, meaning, exEn, exKo,
+ *                             forms:{past,ing,pl,deriv}, formsJson, tip, defEn, dialog, createdAt }], serverTime }
+ *                             **60초 스크립트 캐시**(키 'words_v1') · 캐시 히트 때 serverTime 만 새 시각 · 95,000자 넘으면 캐시 생략
+ *   - POST saveWord        : { action:'saveWord', word:{ id?, date, word, pos, pron, meaning, exEn, exKo, formsJson|forms,
+ *                             tip, defEn, dialog } } — id 가 있으면 그 행, 없으면 같은 단어(소문자) 행을 갱신(중복 생성 0),
+ *                             둘 다 없으면 새 id(w…) 로 추가. 날짜 생략 시 오늘(KST).
+ *   - POST deleteWord      : { action:'deleteWord', id } 또는 { action:'deleteWord', word } — 그 단어를 지운다.
+ *   - saveWord · deleteWord 가 ok:true 로 성공하면 words_v1 캐시를 즉시 무효화한다 (list_v1 캐시와 별개).
+ *   ※ 단어는 list 에 섞지 않습니다 — 앱은 assets 의 28단어(fallback)를 먼저 보여 주고 ?action=words 로 합칩니다.
+ *
  * ※ 코드를 고친 뒤에는 [배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포] 로 다시 배포해야 반영됩니다.
  *   (이렇게 하면 배포 URL/ID가 바뀌지 않습니다!)
  */
@@ -95,6 +120,91 @@ var LOCLOG_HEADERS = ['id', 'date', 'time', 'kid', 'device', 'lat', 'lng', 'acc'
 var LOC_LOG_READ_MAX = 6000;            // list 응답 시 LocationLog 맨 아래(최근)에서 읽는 최대 행 수
 var LOC_DEVICES = ['폰', '태블릿'];
 
+/* ── v8: GET ?action=list 15초 스크립트 캐시 + 쓰기 성공 즉시 무효화 ── */
+var LIST_CACHE_KEY = 'list_v1';
+var LIST_CACHE_TTL_SEC = 15;            // 15초
+var LIST_CACHE_MAX_CHARS = 95000;       // CacheService 값 100KB 한도 — 안전 여유
+var LIST_CACHE_WRITE_ACTIONS = {
+  saveDay: true, togglePaid: true, markPaid: true, deleteRecord: true, updateRecord: true,
+  saveConfig: true, saveDeviceUsage: true, updateDeviceUsage: true, deleteDeviceUsage: true,
+  saveAllowance: true, deleteAllowance: true, saveStudyLog: true, deleteStudyLog: true,
+  savePCUsage: true, deletePCUsage: true, saveSchedule: true, deleteSchedule: true
+};
+
+/* ── v8: 단어장 Words 시트 + ?action=words 60초 캐시 (list 와 별개 — Additive ONLY) ── */
+var SHEET_WORDS = 'Words';
+var WORD_HEADERS = ['id', 'date', 'word', 'pos', 'pron', 'meaning', 'exEn', 'exKo', 'formsJson', 'tip', 'defEn', 'dialog', 'createdAt'];
+var WORDS_CACHE_KEY = 'words_v1';
+var WORDS_CACHE_TTL_SEC = 60;          // 60초
+var WORDS_CACHE_MAX_CHARS = 95000;     // CacheService 값 100KB 한도 — 안전 여유
+var WORD_CACHE_WRITE_ACTIONS = { saveWord: true, deleteWord: true };
+
+/** 스크립트 캐시에서 list 응답 JSON 문자열 꺼내기 (없거나 만료 → '') */
+function listCacheGet_() {
+  try {
+    var s = CacheService.getScriptCache().get(LIST_CACHE_KEY);
+    return s ? String(s) : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/** list 응답 JSON 문자열을 15초 캐시에 저장 (한도 초과·오류는 조용히 넘어감 — 응답은 그대로) */
+function listCachePut_(json) {
+  try {
+    if (typeof json === 'string' && json.length > 0 && json.length <= LIST_CACHE_MAX_CHARS) {
+      CacheService.getScriptCache().put(LIST_CACHE_KEY, json, LIST_CACHE_TTL_SEC);
+    }
+  } catch (e) {}
+}
+
+/** list 캐시 즉시 무효화 — 모든 쓰기 action 성공 직후 */
+function listCacheClear_() {
+  try {
+    CacheService.getScriptCache().remove(LIST_CACHE_KEY);
+  } catch (e) {}
+}
+
+/** words 캐시 즉시 무효화 — saveWord · deleteWord 성공 직후 */
+function wordCacheClear_() {
+  try {
+    CacheService.getScriptCache().remove(WORDS_CACHE_KEY);
+  } catch (e) {}
+}
+
+/** words 응답 JSON 문자열을 60초 캐시에 저장 (한도 초과·오류는 조용히 — 응답은 그대로) */
+function wordCachePut_(json) {
+  try {
+    if (typeof json === 'string' && json.length > 0 && json.length <= WORDS_CACHE_MAX_CHARS) {
+      CacheService.getScriptCache().put(WORDS_CACHE_KEY, json, WORDS_CACHE_TTL_SEC);
+    }
+  } catch (e) {}
+}
+
+/** words 캐시에서 응답 JSON 문자열 꺼내기 (없거나 만료 → '') */
+function wordCacheGet_() {
+  try {
+    var s = CacheService.getScriptCache().get(WORDS_CACHE_KEY);
+    return s ? String(s) : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/**
+ * POST 응답 공통 마무리 — 쓰기 action 이 ok:true 로 성공했으면 그 캐시를 즉시 무효화한 뒤 응답한다.
+ *  - list_v1 : saveDay … deleteSchedule (목록에 반영되는 17개 쓰기 action)
+ *  - words_v1: saveWord · deleteWord
+ * (실패 ok:false 응답은 캐시를 건드리지 않는다)
+ */
+function postOut_(action, res) {
+  if (res && res.ok === true) {
+    if (LIST_CACHE_WRITE_ACTIONS[action] === true) listCacheClear_();
+    if (WORD_CACHE_WRITE_ACTIONS[action] === true) wordCacheClear_();
+  }
+  return jsonOut_(res);
+}
+
 /* ───────────────────────────── GET ───────────────────────────── */
 
 /** GET ?action=list (기본): 전체 기록·설정 JSON / ?action=ping: 연결 확인 */
@@ -109,10 +219,26 @@ function doGet(e) {
     if (action === 'locations') {
       return jsonOut_(handleLocations_(e && e.parameter ? e.parameter : {}));
     }
+    // v8: 가벼운 단어장 전용 조회 — list 를 무겁게 하지 않도록 별도 action · 60초 스크립트 캐시
+    //   GET ?action=words → { ok, action:'words', count, words[], serverTime }
+    if (action === 'words') {
+      return jsonOut_(handleWords_());
+    }
     if (action !== 'list') {
       return jsonOut_({ ok: false, error: 'unknown action: ' + action });
     }
-    return jsonOut_({
+    // v8: 15초 스크립트 캐시 — 있으면 시트를 읽지 않고 바로 돌려준다 (serverTime 만 지금 시각으로 새로)
+    var cachedList = listCacheGet_();
+    if (cachedList) {
+      try {
+        var cachedObj = JSON.parse(cachedList);
+        if (cachedObj && cachedObj.ok === true) {
+          cachedObj.serverTime = new Date().toISOString();
+          return jsonOut_(cachedObj);
+        }
+      } catch (cacheErr) {}
+    }
+    var listPayload = {
       ok: true,
       records: readRecords_(),
       config: readConfig_(),
@@ -122,7 +248,9 @@ function doGet(e) {
       pcUsage: readPcUsage_(),
       schedules: readSchedules_(),
       serverTime: new Date().toISOString()
-    });
+    };
+    listCachePut_(JSON.stringify(listPayload));
+    return jsonOut_(listPayload);
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err && err.message ? err.message : err) });
   }
@@ -164,27 +292,33 @@ function doPost(e) {
         payoutMode: (incoming.payoutMode === 'exact' || incoming.payoutMode === 'round100') ? incoming.payoutMode : cur.payoutMode
       };
       writeConfig_(next);
-      return jsonOut_({ ok: true, action: action, config: next, serverTime: new Date().toISOString() });
+      return postOut_(action, { ok: true, action: action, config: next, serverTime: new Date().toISOString() });
     }
 
     /* ── 「우리집 부모님」 앱 전용 — 새 시트(Allowance · StudyLog · PCUsage) CRUD 와 기존 시트 수정·삭제 ──
        (Records·Config·DeviceUsage 의 기존 동작은 그대로 두고, 새 action 만 여기서 먼저 처리합니다) */
-    if (action === 'saveAllowance') return jsonOut_(saveAllowance_(body));
-    if (action === 'deleteAllowance') return jsonOut_(deleteAllowance_(body));
-    if (action === 'saveStudyLog') return jsonOut_(saveStudyLog_(body));
-    if (action === 'deleteStudyLog') return jsonOut_(deleteStudyLog_(body));
-    if (action === 'savePCUsage') return jsonOut_(savePCUsage_(body));
-    if (action === 'deletePCUsage') return jsonOut_(deletePCUsage_(body));
-    if (action === 'updateDeviceUsage') return jsonOut_(updateDeviceUsage_(body));
-    if (action === 'deleteDeviceUsage') return jsonOut_(deleteDeviceUsage_(body));
-    if (action === 'updateRecord') return jsonOut_(updateRecord_(body));
-    if (action === 'saveSchedule') return jsonOut_(saveSchedule_(body));
-    if (action === 'deleteSchedule') return jsonOut_(deleteSchedule_(body));
+    // v8: postOut_ 는 ok:true 로 성공한 쓰기 action 이면 list 캐시를 즉시 무효화한다.
+    if (action === 'saveAllowance') return postOut_(action, saveAllowance_(body));
+    if (action === 'deleteAllowance') return postOut_(action, deleteAllowance_(body));
+    if (action === 'saveStudyLog') return postOut_(action, saveStudyLog_(body));
+    if (action === 'deleteStudyLog') return postOut_(action, deleteStudyLog_(body));
+    if (action === 'savePCUsage') return postOut_(action, savePCUsage_(body));
+    if (action === 'deletePCUsage') return postOut_(action, deletePCUsage_(body));
+    if (action === 'updateDeviceUsage') return postOut_(action, updateDeviceUsage_(body));
+    if (action === 'deleteDeviceUsage') return postOut_(action, deleteDeviceUsage_(body));
+    if (action === 'updateRecord') return postOut_(action, updateRecord_(body));
+    if (action === 'saveSchedule') return postOut_(action, saveSchedule_(body));
+    if (action === 'deleteSchedule') return postOut_(action, deleteSchedule_(body));
+
+    // v8: 단어장 Words (saveWord · deleteWord) — 첫 쓰기 때 Words 시트 자동 생성 · words_v1 캐시만 무효화
+    if (action === 'saveWord') return postOut_(action, saveWord_(body));
+    if (action === 'deleteWord') return postOut_(action, deleteWord_(body));
 
     // v7: 위치 · 동선 (LocationCurrent · LocationLog) — 기존 시트/동작과 완전히 별개(additive)
-    if (action === 'saveLocation') return jsonOut_(saveLocation_(body));
-    if (action === 'deleteLocationDate') return jsonOut_(deleteLocationDate_(body));
-    if (action === 'deleteLocationCurrent') return jsonOut_(deleteLocationCurrent_(body));
+    //     (list 응답에 포함되지 않으므로 list 캐시는 건드리지 않는다 — postOut_ 도 무효화 대상 아님)
+    if (action === 'saveLocation') return postOut_(action, saveLocation_(body));
+    if (action === 'deleteLocationDate') return postOut_(action, deleteLocationDate_(body));
+    if (action === 'deleteLocationCurrent') return postOut_(action, deleteLocationCurrent_(body));
 
     var sh = getSheet_(SHEET_RECORDS, REC_HEADERS);
 
@@ -233,7 +367,7 @@ function doPost(e) {
       }
       deleteRows_(sh, toDelete);
 
-      return jsonOut_({ ok: true, action: action, date: date, confirmed: hasConfirmFlag ? (body.confirmed === true) : null, records: readRecordsForDate_(sh, date), serverTime: new Date().toISOString() });
+      return postOut_(action, { ok: true, action: action, date: date, confirmed: hasConfirmFlag ? (body.confirmed === true) : null, records: readRecordsForDate_(sh, date), serverTime: new Date().toISOString() });
     }
 
     if (action === 'saveDeviceUsage') {
@@ -274,7 +408,7 @@ function doPost(e) {
       outRec.deviceId = rec.deviceId;
       outRec.model = rec.model;
       outRec.appVersion = rec.appVersion;
-      return jsonOut_({ ok: true, action: action, record: outRec, serverTime: new Date().toISOString() });
+      return postOut_(action, { ok: true, action: action, record: outRec, serverTime: new Date().toISOString() });
     }
 
     if (action === 'togglePaid') {
@@ -286,7 +420,7 @@ function doPost(e) {
       var newPaid = (typeof body.paid === 'boolean') ? body.paid : !hit.paid;
       sh.getRange(hit.rowIndex, 7).setValue(newPaid);
       sh.getRange(hit.rowIndex, 8).setValue(new Date().toISOString());
-      return jsonOut_({ ok: true, action: action, record: readRecordAtRow_(sh, hit.rowIndex), serverTime: new Date().toISOString() });
+      return postOut_(action, { ok: true, action: action, record: readRecordAtRow_(sh, hit.rowIndex), serverTime: new Date().toISOString() });
     }
 
     if (action === 'markPaid') {
@@ -302,7 +436,7 @@ function doPost(e) {
         sh.getRange(hit4.rowIndex, 7).setValue(true);
         sh.getRange(hit4.rowIndex, 8).setValue(new Date().toISOString());
       }
-      return jsonOut_({ ok: true, action: action, record: readRecordAtRow_(sh, hit4.rowIndex), serverTime: new Date().toISOString() });
+      return postOut_(action, { ok: true, action: action, record: readRecordAtRow_(sh, hit4.rowIndex), serverTime: new Date().toISOString() });
     }
 
     if (action === 'deleteRecord') {
@@ -315,7 +449,7 @@ function doPost(e) {
         if (rows3[k].date === d3 && rows3[k].kid === kid3) del.push(rows3[k].rowIndex);
       }
       deleteRows_(sh, del);
-      return jsonOut_({ ok: true, action: action, deleted: del.length, serverTime: new Date().toISOString() });
+      return postOut_(action, { ok: true, action: action, deleted: del.length, serverTime: new Date().toISOString() });
     }
 
     return jsonOut_({ ok: false, error: 'unknown action: ' + action });
@@ -1317,8 +1451,9 @@ function saveSchedule_(body) {
   var updatedAt = new Date().toISOString();
 
   var sh = getNewSheet_(SHEET_SCHEDULE, SCHEDULE_HEADERS);
-  var incomingId = String(s.id === undefined || s.id === null ? '' : s.id).trim();
-  var id = /^[A-Za-z0-9_-]{4,40}$/.test(incomingId) ? incomingId : newId_('s');
+  // v8: 클라이언트 생성 임시 id(예: sch_lq3k9a_x7f2)도 그대로 채택 → 재시도해도 같은 행을 갱신(중복 0)
+  var incomingId = normScheduleId_(s.id);
+  var id = incomingId || newId_('s');
   var row = findRowById_(sh, id);
   var isNew = row < 0;
   var target = isNew ? sh.getLastRow() + 1 : row;
@@ -1333,6 +1468,20 @@ function saveSchedule_(body) {
   return { ok: true, action: 'saveSchedule', id: id, new: isNew, schedule: rec, serverTime: new Date().toISOString() };
 }
 
+/**
+ * v8 — 클라이언트가 미리 만들어 보낸 스케줄 id 정리.
+ *  - 시트 셀에 '@' 문자열로 저장하므로 안전 문자([A-Za-z0-9_.:-])만 남기고 최대 64자로 자른다.
+ *  - 남는 값이 4자 미만이면 '' → 서버가 새 id(s…)를 만든다.
+ *  - 같은 id 로 다시 보내면 saveSchedule_ 의 findRowById_ 가 기존 행을 찾아 덮어쓰므로 중복 생성이 없다.
+ */
+function normScheduleId_(v) {
+  var s = String(v === undefined || v === null ? '' : v).trim();
+  if (!s) return '';
+  if (!/^[A-Za-z0-9_.:-]+$/.test(s)) s = s.replace(/[^A-Za-z0-9_.:-]/g, '');
+  if (s.length > 64) s = s.slice(0, 64);
+  return s.length >= 4 ? s : '';
+}
+
 function deleteSchedule_(body) {
   var id = String(body.id === undefined || body.id === null ? '' : body.id).trim();
   if (!id) return { ok: false, error: 'id 가 필요합니다.' };
@@ -1342,6 +1491,215 @@ function deleteSchedule_(body) {
   if (row < 0) return { ok: true, action: 'deleteSchedule', id: id, deleted: 0, serverTime: new Date().toISOString() };
   sh.deleteRow(row);
   return { ok: true, action: 'deleteSchedule', id: id, deleted: 1, serverTime: new Date().toISOString() };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+ * v8 — 단어장 Words (앱 재설치 없이 새 단어 추가)
+ *   - Words : id | date | word | pos | pron | meaning | exEn | exKo | formsJson | tip | defEn | dialog | createdAt
+ *   - GET  ?action=words : 60초 스크립트 캐시(words_v1) · 읽기 전용(시트 없으면 [] · 만들지 않음)
+ *   - POST saveWord      : id 가 있으면 그 행, 없으면 같은 단어(소문자) 행을 갱신, 둘 다 없으면 새 id(w…)로 추가
+ *   - POST deleteWord    : id 또는 word 로 한 줄 삭제
+ *   ※ 기존 Records·Config·DeviceUsage·Allowance·StudyLog·PCUsage·FamilySchedule·Location* 및 list 응답은 무변경
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+/** 단어 id 정리 — 클라이언트 임시 id(w…)도 그대로 채택 (normScheduleId_ 와 같은 안전 규칙) */
+function normWordId_(v) {
+  return normScheduleId_(v);
+}
+
+/** 단어·문자열 정리 — 제어문자 제거 · 공백 정리 · 길이 제한 */
+function cleanWordText_(v, maxLen) {
+  var s = String(v === undefined || v === null ? '' : v)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ')
+    .replace(/\r\n?/g, '\n');
+  if (maxLen === 40) s = s.replace(/\s+/g, ' ');
+  return s.trim().slice(0, maxLen || 200);
+}
+
+/** formsJson 문자열 → { past, ing, pl, deriv } 객체 (해석 불가 → {}) */
+function parseWordForms_(v) {
+  var out = {};
+  var s = String(v === undefined || v === null ? '' : v).trim();
+  if (!s) return out;
+  if (s.charAt(0) !== '{') return out;
+  try {
+    var o = JSON.parse(s);
+    if (!o || typeof o !== 'object') return out;
+    var keys = ['past', 'ing', 'pl', 'deriv'];
+    for (var i = 0; i < keys.length; i++) {
+      var val = o[keys[i]];
+      if (val !== undefined && val !== null && String(val).trim() !== '') out[keys[i]] = String(val).trim().slice(0, 200);
+    }
+  } catch (e) {}
+  return out;
+}
+
+/** forms 입력(forms 객체 또는 formsJson 문자열) → 저장할 formsJson 문자열 (past/ing/pl/deriv 만) */
+function normWordFormsJson_(w) {
+  var src = {};
+  if (w && typeof w.forms === 'object' && w.forms !== null) {
+    var f = w.forms;
+    if (f.past !== undefined) src.past = f.past;
+    if (f.ing !== undefined) src.ing = f.ing;
+    if (f.pl !== undefined) src.pl = f.pl;
+    if (f.deriv !== undefined) src.deriv = f.deriv;
+  } else if (w && w.formsJson !== undefined) {
+    src = parseWordForms_(w.formsJson);
+  }
+  var out = {};
+  var keys = ['past', 'ing', 'pl', 'deriv'];
+  for (var i = 0; i < keys.length; i++) {
+    var val = src[keys[i]];
+    if (val !== undefined && val !== null) {
+      var t = String(val).replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (t) out[keys[i]] = t;
+    }
+  }
+  return JSON.stringify(out);
+}
+
+function wordRowToRecord_(v, rowIndex) {
+  var formsJson = String(v[8] === undefined || v[8] === null ? '' : v[8]).trim();
+  return {
+    rowIndex: rowIndex,
+    id: String(v[0] === undefined || v[0] === null ? '' : v[0]).trim(),
+    date: normDate_(v[1]),
+    word: String(v[2] === undefined || v[2] === null ? '' : v[2]).trim(),
+    pos: String(v[3] === undefined || v[3] === null ? '' : v[3]).trim(),
+    pron: String(v[4] === undefined || v[4] === null ? '' : v[4]).trim(),
+    meaning: String(v[5] === undefined || v[5] === null ? '' : v[5]).trim(),
+    exEn: String(v[6] === undefined || v[6] === null ? '' : v[6]).trim(),
+    exKo: String(v[7] === undefined || v[7] === null ? '' : v[7]).trim(),
+    formsJson: formsJson,
+    tip: String(v[9] === undefined || v[9] === null ? '' : v[9]).trim(),
+    defEn: String(v[10] === undefined || v[10] === null ? '' : v[10]).trim(),
+    dialog: String(v[11] === undefined || v[11] === null ? '' : v[11]).trim(),
+    createdAt: isoCell_(v[12])
+  };
+}
+
+function publicWord_(r) {
+  return {
+    id: r.id, date: r.date, word: r.word, pos: r.pos, pron: r.pron, meaning: r.meaning,
+    exEn: r.exEn, exKo: r.exKo, forms: parseWordForms_(r.formsJson), formsJson: r.formsJson,
+    tip: r.tip, defEn: r.defEn, dialog: r.dialog, createdAt: r.createdAt
+  };
+}
+
+/** ?action=words 응답용 — 읽기만 하고 시트가 없으면 [] (시트를 만들지 않음) */
+function readWords_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_WORDS);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var cols = Math.min(WORD_HEADERS.length, Math.max(1, sh.getMaxColumns()));
+  var vals = sh.getRange(2, 1, last - 1, cols).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = wordRowToRecord_(vals[i], i + 2);
+    if (!r.id || !r.word) continue;
+    out.push(publicWord_(r));
+  }
+  return out;
+}
+
+/** GET ?action=words — 60초 캐시. { ok, action:'words', count, words[], serverTime } */
+function handleWords_() {
+  var cached = wordCacheGet_();
+  if (cached) {
+    try {
+      var o = JSON.parse(cached);
+      if (o && o.ok === true) {
+        o.serverTime = new Date().toISOString();
+        return o;
+      }
+    } catch (e) {}
+  }
+  var words = readWords_();
+  var payload = { ok: true, action: 'words', count: words.length, words: words, serverTime: new Date().toISOString() };
+  wordCachePut_(JSON.stringify(payload));
+  return payload;
+}
+
+/** 단어(소문자)로 행 찾기 — 없으면 -1 (중복 단어 방지) */
+function findWordRowByWord_(sh, word) {
+  var target = String(word || '').trim().toLowerCase();
+  if (!target) return -1;
+  var last = sh.getLastRow();
+  if (last < 2) return -1;
+  var vals = sh.getRange(2, 1, last - 1, Math.min(WORD_HEADERS.length, Math.max(1, sh.getMaxColumns()))).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    if (String(vals[i][2] === undefined || vals[i][2] === null ? '' : vals[i][2]).trim().toLowerCase() === target) return i + 2;
+  }
+  return -1;
+}
+
+/** POST saveWord — id · 같은 단어(소문자) 순으로 기존 행을 찾아 갱신, 없으면 새 id(w…)로 추가 */
+function saveWord_(body) {
+  var w = body.word || body.entry || {};
+  var word = cleanWordText_(w.word, 40);
+  if (!word) return { ok: false, error: 'word(영단어)가 필요합니다.' };
+  var date = normDate_(w.date) || kstNowDate_();
+  var pos = cleanWordText_(w.pos, 20);
+  var pron = cleanWordText_(w.pron, 40);
+  var meaning = cleanWordText_(w.meaning, 200);
+  var exEn = cleanWordText_(w.exEn, 300);
+  var exKo = cleanWordText_(w.exKo, 300);
+  var tip = cleanWordText_(w.tip, 300);
+  var defEn = cleanWordText_(w.defEn, 300);
+  var dialog = cleanWordText_(w.dialog, 600);
+  var formsJson = normWordFormsJson_(w);
+
+  var sh = getNewSheet_(SHEET_WORDS, WORD_HEADERS);
+  var incomingId = normWordId_(w.id);
+  var row = incomingId ? findRowById_(sh, incomingId) : -1;
+  if (row < 0) row = findWordRowByWord_(sh, word);
+  var isNew = row < 0;
+  var id;
+  if (isNew) id = incomingId || newId_('w');
+  else id = String(sh.getRange(row, 1).getValue() || '').trim();
+  var nowIso = new Date().toISOString();
+  var createdAt;
+  if (!isNew) createdAt = isoCell_(sh.getRange(row, 13).getValue()) || normIso_(w.createdAt) || nowIso;
+  else createdAt = normIso_(w.createdAt) || nowIso;
+
+  var target = isNew ? sh.getLastRow() + 1 : row;
+  if (sh.getMaxColumns() < WORD_HEADERS.length) {
+    sh.insertColumnsAfter(sh.getMaxColumns(), WORD_HEADERS.length - sh.getMaxColumns());
+  }
+  sh.getRange(target, 1, 1, WORD_HEADERS.length)
+    .setNumberFormat('@')
+    .setValues([[id, date, word, pos, pron, meaning, exEn, exKo, formsJson, tip, defEn, dialog, createdAt]]);
+  var rec = {
+    id: id, date: date, word: word, pos: pos, pron: pron, meaning: meaning, exEn: exEn, exKo: exKo,
+    formsJson: formsJson, tip: tip, defEn: defEn, dialog: dialog, createdAt: createdAt
+  };
+  return { ok: true, action: 'saveWord', id: id, new: isNew, word: publicWord_(rec), serverTime: nowIso };
+}
+
+/** POST deleteWord — id 우선, 없으면 word(소문자) 로 한 줄 삭제 */
+function deleteWord_(body) {
+  var id = String(body.id === undefined || body.id === null ? '' : body.id).trim();
+  var word = cleanWordText_(body.word, 40);
+  if (!id && !word) return { ok: false, error: 'id 또는 word 가 필요합니다.' };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_WORDS);
+  if (!sh) return { ok: true, action: 'deleteWord', deleted: 0, ids: [], serverTime: new Date().toISOString() };
+  var last = sh.getLastRow();
+  var del = [];
+  var hitIds = [];
+  if (last >= 2) {
+    var cols = Math.min(WORD_HEADERS.length, Math.max(1, sh.getMaxColumns()));
+    var vals = sh.getRange(2, 1, last - 1, cols).getValues();
+    var target = word.toLowerCase();
+    for (var i = 0; i < vals.length; i++) {
+      var cid = String(vals[i][0] === undefined || vals[i][0] === null ? '' : vals[i][0]).trim();
+      var cw = String(vals[i][2] === undefined || vals[i][2] === null ? '' : vals[i][2]).trim().toLowerCase();
+      var hit = id ? (cid === id) : (cw === target);
+      if (hit) { del.push(i + 2); hitIds.push(cid); }
+    }
+  }
+  deleteRows_(sh, del);
+  return { ok: true, action: 'deleteWord', deleted: del.length, ids: hitIds, serverTime: new Date().toISOString() };
 }
 
 /* ═══════════════════════════════════════════════════════════════════════

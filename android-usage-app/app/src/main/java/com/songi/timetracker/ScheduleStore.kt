@@ -14,6 +14,7 @@ object ScheduleStore {
     private const val SP = "songi_schedule_cache"
     private const val KEY = "schedules"
     private const val KEY_AT = "fetchedAt"
+    private const val KEY_OPS = "pending_ops"
 
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences(SP, Context.MODE_PRIVATE)
 
@@ -61,5 +62,20 @@ object ScheduleStore {
         sp(context).getLong(KEY_AT, 0L)
     } catch (_: Throwable) {
         0L
+    }
+
+    /* ── v2.7: 아직 서버에 못 보낸 변경 대기열 (재시도용 · ScheduleSync.encodeOps 형식) ── */
+
+    fun saveOps(context: Context, ops: List<ScheduleSync.PendingOp>) {
+        try {
+            sp(context).edit().putString(KEY_OPS, ScheduleSync.encodeOps(ops)).apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun loadOps(context: Context): List<ScheduleSync.PendingOp> = try {
+        ScheduleSync.decodeOps(sp(context).getString(KEY_OPS, null))
+    } catch (_: Throwable) {
+        emptyList()
     }
 }

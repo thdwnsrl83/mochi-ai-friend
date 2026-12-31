@@ -51,6 +51,9 @@ object SheetClient {
     /** 쓰기(POST) 결과 — saveAllowance · deleteAllowance · saveStudyLog · deleteSchedule 공통 */
     data class WriteResult(val ok: Boolean, val error: String)
 
+    /** v2.7: GET ?action=words 결과 — 시트 Words 탭의 원격 단어 목록 */
+    data class WordsResult(val ok: Boolean, val words: List<RemoteWord>, val error: String)
+
     /** saveSchedule 결과 — 성공이면 서버가 정리해 돌려준 schedule */
     data class ScheduleSaveResult(val ok: Boolean, val item: ScheduleItem?, val error: String)
 
@@ -70,7 +73,7 @@ object SheetClient {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.6 (Android ${Build.VERSION.RELEASE})")
+                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.7 (Android ${Build.VERSION.RELEASE})")
                 if (method == "POST" && payload != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "text/plain;charset=utf-8")
@@ -136,34 +139,8 @@ object SheetClient {
                     j.optString("error", "알 수 없는 오류")
                 )
             }
-            val out = ArrayList<SettleRec>()
-            val arr = j.optJSONArray("records")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    parseRec(o)?.let { out.add(it) }
-                }
-            }
-            val usage = ArrayList<DeviceUse>()
-            val arrU = j.optJSONArray("deviceUsage")
-            if (arrU != null) {
-                for (i in 0 until arrU.length()) {
-                    val o = arrU.optJSONObject(i) ?: continue
-                    val date = o.optString("date", "").trim()
-                    val kid = o.optString("kid", "").trim()
-                    if (date.isEmpty() || kid.isEmpty()) continue
-                    val dev = o.optString("device", "폰").trim()
-                    usage.add(
-                        DeviceUse(
-                            date = date,
-                            kid = kid,
-                            device = if (dev == "태블릿") "태블릿" else "폰",
-                            minutes = o.optInt("minutes", 0),
-                            updatedAt = o.optString("updatedAt", "")
-                        )
-                    )
-                }
-            }
+            val out = parseRecordsArray(j.optJSONArray("records"))
+            val usage = parseDeviceUsageArray(j.optJSONArray("deviceUsage"))
             val cfg = j.optJSONObject("config")?.let { c ->
                 RemoteConfig(
                     freeMin = c.optInt("freeMin", 180),
@@ -175,6 +152,139 @@ object SheetClient {
         } catch (e: Throwable) {
             ListResult(false, emptyList(), emptyList(), null, emptyList(), emptyList(), emptyList(), e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    /* ─────────────────────── v2.7: list records · deviceUsage 직렬화/파싱 (캐시용 공용) ─────────────────────── */
+
+    fun parseRecordsArray(arr: JSONArray?): List<SettleRec> {
+        val out = ArrayList<SettleRec>()
+        if (arr == null) return out
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            parseRec(o)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    fun parseDeviceUsageArray(arr: JSONArray?): List<DeviceUse> {
+        val out = ArrayList<DeviceUse>()
+        if (arr == null) return out
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val date = o.optString("date", "").trim()
+            val kid = o.optString("kid", "").trim()
+            if (date.isEmpty() || kid.isEmpty()) continue
+            val dev = o.optString("device", "폰").trim()
+            out.add(
+                DeviceUse(
+                    date = date,
+                    kid = kid,
+                    device = if (dev == "태블릿") "태블릿" else "폰",
+                    minutes = o.optInt("minutes", 0),
+                    updatedAt = o.optString("updatedAt", "")
+                )
+            )
+        }
+        return out
+    }
+
+    fun recordsToJson(list: List<SettleRec>): JSONArray {
+        val arr = JSONArray()
+        for (r in list) {
+            arr.put(
+                JSONObject()
+                    .put("date", r.date).put("kid", r.kid).put("minutes", r.minutes)
+                    .put("overMin", r.overMin).put("exactChips", r.exactChips).put("payoutChips", r.payoutChips)
+                    .put("paid", r.paid).put("confirmed", r.confirmed).put("updatedAt", r.updatedAt)
+            )
+        }
+        return arr
+    }
+
+    fun deviceUsageToJson(list: List<DeviceUse>): JSONArray {
+        val arr = JSONArray()
+        for (u in list) {
+            arr.put(
+                JSONObject()
+                    .put("date", u.date).put("kid", u.kid).put("device", u.device)
+                    .put("minutes", u.minutes).put("updatedAt", u.updatedAt)
+            )
+        }
+        return arr
+    }
+
+    /* ─────────────────────── v2.7: 단어장 Words — GET ?action=words ─────────────────────── */
+
+    /**
+     * GET ?action=words → 시트 Words 탭의 원격 단어 목록 (서버 60초 캐시 · list 와 별개 경량 action).
+     * 응답: { ok, action:'words', count, words:[{ id, date, word, pos, pron, meaning, exEn, exKo, forms:{past,ing,pl,deriv}, formsJson, tip, defEn, dialog, createdAt }] }
+     */
+    fun fetchWords(apiUrl: String): WordsResult {
+        return try {
+            val sep = if (apiUrl.contains("?")) "&" else "?"
+            val r = request(apiUrl + sep + "action=words", "GET", null)
+            if (r.code !in 200..299) return WordsResult(false, emptyList(), "HTTP ${r.code}")
+            val j = JSONObject(r.body)
+            if (!j.optBoolean("ok")) return WordsResult(false, emptyList(), j.optString("error", "알 수 없는 오류"))
+            WordsResult(true, parseRemoteWords(j.optJSONArray("words")), "")
+        } catch (e: Throwable) {
+            WordsResult(false, emptyList(), e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** words[] JSON 배열 → RemoteWord 목록 */
+    fun parseRemoteWords(arr: JSONArray?): List<RemoteWord> {
+        val out = ArrayList<RemoteWord>()
+        if (arr == null) return out
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val w = o.optString("word", "").trim()
+            if (w.isEmpty()) continue
+            val forms = o.optJSONObject("forms") ?: run {
+                try {
+                    val fj = o.optString("formsJson", "").trim()
+                    if (fj.startsWith("{")) JSONObject(fj) else null
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            out.add(
+                RemoteWord(
+                    id = o.optString("id", "").trim(),
+                    date = o.optString("date", "").trim(),
+                    word = w,
+                    pos = o.optString("pos", "").trim(),
+                    pron = o.optString("pron", "").trim(),
+                    meaning = o.optString("meaning", "").trim(),
+                    exEn = o.optString("exEn", "").trim(),
+                    exKo = o.optString("exKo", "").trim(),
+                    past = forms?.optString("past", "")?.trim() ?: "",
+                    ing = forms?.optString("ing", "")?.trim() ?: "",
+                    pl = forms?.optString("pl", "")?.trim() ?: "",
+                    deriv = forms?.optString("deriv", "")?.trim() ?: "",
+                    tip = o.optString("tip", "").trim(),
+                    defEn = o.optString("defEn", "").trim(),
+                    dialog = o.optString("dialog", "").trim(),
+                    createdAt = o.optString("createdAt", "").trim()
+                )
+            )
+        }
+        return out
+    }
+
+    /** RemoteWord 목록 → words[] 와 같은 모양의 JSON 배열 (로컬 캐시 저장용) */
+    fun remoteWordsToJson(list: List<RemoteWord>): JSONArray {
+        val arr = JSONArray()
+        for (w in list) {
+            arr.put(
+                JSONObject()
+                    .put("id", w.id).put("date", w.date).put("word", w.word).put("pos", w.pos)
+                    .put("pron", w.pron).put("meaning", w.meaning).put("exEn", w.exEn).put("exKo", w.exKo)
+                    .put("forms", JSONObject().put("past", w.past).put("ing", w.ing).put("pl", w.pl).put("deriv", w.deriv))
+                    .put("tip", w.tip).put("defEn", w.defEn).put("dialog", w.dialog).put("createdAt", w.createdAt)
+            )
+        }
+        return arr
     }
 
     /* ─────────────────────── v2.4: list 의 새 배열 파싱 ─────────────────────── */

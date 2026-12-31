@@ -1,13 +1,22 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.3
+# 우리집 부모님 (SongiParentApp.apk) v1.4
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.3** (`versionCode 4`, `versionName 1.3`) — v1.2(6탭 + 앱별/타임라인 + 📄 시험지 PDF) 그대로 + **📍 위치 · 동선** (카카오맵 WebView · 실시간 핀 · 날짜별 10m 동선)
+- 버전: **v1.4** (`versionCode 5`, `versionName 1.4`) — v1.3 의 7탭(핸드폰 · PC · 키오스크 · 용돈 · 영단어 · 가족 스케줄 · 위치·동선) 그대로 + **⚡ Optimistic UI(전 탭) · 로컬 캐시 · 위치 조건부 조회 · Words 단어 추가/삭제 · 시험지 PDF 병합 목록**
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라·위치 없음 — 지도는 WebView 로만 표시)
-- 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 7** — 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+- 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 8** — list 15초 캐시+무효화 · saveSchedule 클라이언트 id 채택 · `Words` 탭/`?action=words` 60초 캐시 · 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.4 변경 (2027-01-01)
+
+- **⚡ 모든 탭 Optimistic UI 통일** — 핸드폰 사용시간 · PC · 키오스크 장부 · 용돈기입장 · 영단어 공부 · 가족 스케줄의 **추가 · 수정 · 삭제 17곳** 모두, 버튼을 누르는 순간 `OptimisticLogic` 으로 메모리 상태(`vac`·`kiosk`)·화면을 **0초에 바꾸고 다이얼로그는 바로 닫는다**. 백그라운드에서 POST 전송 후 **성공해도 전체 `refreshAll()` 을 부르지 않는다**(중복 조회 제거 — 수동 새로고침 버튼 2곳만 남음). 실패하면 이전 스냅샷(`prevVac`·`prevKiosk`)으로 복원 + 짧은 에러 토스트. 전송 중에는 `pendingWrites` 로 `refreshAll` 을 잠시 건너뛰어 서버의 옛 값이 화면을 덮지 않는다. 새 기록은 클라이언트 임시 id(`a…`·`p…`·`sch_…`·`w…`)를 써서 서버(Code.gs v8)가 그대로 채택한다.
+- **로컬 캐시(SharedPreferences)** — `ParentCacheStore` 가 마지막 `VacationData`·`KioskData`(앱 전체 탭 데이터)를 `ParentCacheCodec`(순수 문자열 코덱, 매직 `PCACHE1`)으로 저장한다. 앱을 다시 열면 첫 응답을 기다리지 않고 **캐시를 0초에 먼저 표시**하고 뒤에서 조용히 최신화하며, 탭 전환도 메모리 캐시로 즉시 그린다. 위치(`LocationData`)·원격 단어(`Words`)도 각각 캐시한다.
+- **20초 자동 갱신에서 `locations` 조회 제거** — 위치·동선은 **`📍 위치 · 동선` 화면이 열려 있을 때만** 조회한다(화면에 들어올 때 캐시 먼저 → 최신 조회, 날짜/아이 변경 시에도 캐시 먼저). 홈 위치 카드 부제는 캐시가 없으면 `탭해서 확인`.
+- **📖 Words 시트 단어 관리** — `영단어 공부` 화면에 **`📖 단어장` 카드**(기본 28단어 + 시트 `Words` 병합 목록)와 **`＋ 단어 추가`** 버튼(date · word · meaning · pos · exEn · exKo · tip) 추가. 누르면 **Optimistic 으로 목록·시험지 대상 수에 즉시 반영**하고 백그라운드로 `POST saveWord`(실패 시 롤백 + 토스트). 시트에 있는 단어에는 `삭제`(deleteWord, Optimistic + 롤백) 버튼. 기본 28단어(앱 내장)는 삭제 대상이 아니다. 병합 규칙은 word 소문자 기준 **원격 우선**(빈 칸은 기본값 유지), 새 단어는 뒤에 추가 — `WordsLogic.kt`(순수 로직).
+- **📄 시험지 PDF 가 병합 목록을 대상으로** — `examWords = WordsLogic.merge(assetWords, remoteWords)` 를 기간 필터(`wordsInRange`)·빠른 선택(`examQuickRange`)·출제(`generateExam`)에 그대로 쓴다. 단어를 추가하면 `대상 단어 N개 → …점 만점`·단어 날짜/대상 수 문구가 바로 바뀐다. 앱을 열 때 `GET ?action=words` 를 함께 읽어(서버 60초 캐시) 자동 최신화.
+- v1.3 기능(7탭 · 카카오맵 WebView/OSM 폴백 · 위치 핀/동선 · 앱별/타임라인 · 시험지 PDF · INTERNET 권한만) **100% 보존!**
 
 ## v1.3 변경 (2027-01-01)
 
@@ -139,6 +148,17 @@
 - `DeviceUsage` 헤더 9·10열에 **`appsJson`**(앱별 합계 `[{app,sec,inst,del}]` · 합산·시간 내림차순 상위 40개) · **`timelineJson`**(시간순 세션 `[{s,e,app,sec}]` · HH:mm 정규화·최대 80개 — 넘치면 최근 것 보존) 추가. 예전 8열 시트에는 헤더를 자동으로 덧붙이고 기존 행은 그대로 둔다.
 - `saveDeviceUsage` 에 `apps`/`timeline` 이 오면 정리해 저장하고, 오지 않으면(앱 v2.4 이하) 기존 값을 유지. JSON 셀은 **45,000자**(시트 셀 50,000자 한도 안전 여유) 이하로 항목을 덜어 내며 직렬화.
 - `GET ?action=list` 의 `deviceUsage` 각 항목에 `apps:[]` · `timeline:[]` 포함. `updateDeviceUsage`(분 수정) · `deleteDeviceUsage` 는 두 JSON 을 건드리지 않고 그대로 호환.
+
+### Code.gs v8 (2027-01-01) — 속도 튜닝 · Words 단어장 (Additive ONLY · 기존 응답 키/시트 무변경)
+
+- **list 15초 스크립트 캐시**: `GET ?action=list` 응답을 `CacheService.getScriptCache()` 키 `list_v1` 에 **15초** 캐시(캐시 히트 때 `serverTime` 만 새 시각). **모든 쓰기 action 이 `ok:true` 로 성공하면 그 즉시 무효화**(`saveDay · togglePaid · markPaid · deleteRecord · updateRecord · saveConfig · saveDeviceUsage · updateDeviceUsage · deleteDeviceUsage · saveAllowance · deleteAllowance · saveStudyLog · deleteStudyLog · savePCUsage · deletePCUsage · saveSchedule · deleteSchedule` — 실패 응답·위치 action 은 건드리지 않음). 캐시 값이 95,000자를 넘으면 캐시를 생략하고 정상 응답.
+- **saveSchedule 클라이언트 id 채택**: `normScheduleId_` — 클라이언트가 미리 만든 임시 id(예: `sch_lq3k9a_x7f2` · 최대 64자 `[A-Za-z0-9_.:-]`)를 그대로 사용. 같은 id 재전송은 기존 행을 갱신해 중복이 생기지 않는다.
+- **`Words` 시트 탭**(첫 쓰기 때 자동 생성 · 읽기 전용은 만들지 않음): 컬럼 `id, date, word, pos, pron, meaning, exEn, exKo, formsJson, tip, defEn, dialog, createdAt`
+  - `GET ?action=words` → `{ ok, action:'words', count, words:[{ id, date, word, pos, pron, meaning, exEn, exKo, forms:{past,ing,pl,deriv}, formsJson, tip, defEn, dialog, createdAt }], serverTime }` — **60초 캐시**(키 `words_v1`) · 95,000자 한도 · `list` 응답과는 별개(가벼운 경량 action).
+  - `POST saveWord` `{ action:'saveWord', word:{ id?, date, word, pos, pron, meaning, exEn, exKo, forms|formsJson, tip, defEn, dialog } }` — id 가 있으면 그 행, 없으면 같은 단어(소문자) 행을 갱신(중복 0), 둘 다 없으면 새 id(`w…`)로 추가. 날짜 생략 시 오늘(KST).
+  - `POST deleteWord` `{ action:'deleteWord', id }` 또는 `{ action:'deleteWord', word }`.
+  - `saveWord · deleteWord` 성공 시 `words_v1` 만 무효화(`list_v1` 과 분리).
+- 실운영 왕복 검증: `work/vacation-time-verify/live_v8_check.py` **전부 OK** — list 캐시 히트/쓰기 즉시 무효화 확인, Words 더미 0건 원복, 기존 시트 기준과 동일.
 
 ### Code.gs v7 (2027-01-01) — 위치 · 동선 `LocationCurrent` · `LocationLog` (Additive ONLY)
 - 새 시트 탭 2개(첫 쓰기 때 자동 생성, 읽기 전용 조회에서는 만들지 않음):

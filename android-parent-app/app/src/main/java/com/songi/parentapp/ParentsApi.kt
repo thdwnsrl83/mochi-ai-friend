@@ -22,7 +22,10 @@ object ParentsApi {
     const val KIOSK_WEB_URL =
         "https://thdwnsrl83.github.io/mochi-ai-friend/chip-ledger/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbxWe_IBdDIw94ZghFTvZvk6YpR87PZhNLDjjA6CsXTWKUZgQnX9bwbTQewSvwl1LaXq%2Fexec"
 
-    private const val UA = "SongiParentApp/1.3"
+    private const val UA = "SongiParentApp/1.4"
+
+    /** v1.4: GET ?action=words 결과 */
+    data class WordsResult(val ok: Boolean, val words: List<RemoteWord>, val error: String)
 
     private data class HttpResult(val code: Int, val body: String)
 
@@ -459,6 +462,74 @@ object ParentsApi {
     fun saveSchedule(s: JSONObject): JSONObject = postJson(VACATION_API, JSONObject().put("action", "saveSchedule").put("schedule", s))
 
     fun deleteSchedule(id: String): JSONObject = postJson(VACATION_API, JSONObject().put("action", "deleteSchedule").put("id", id))
+
+    /* ─────────────────────────── 쓰기 · 읽기 — v1.4 단어장 Words ─────────────────────────── */
+
+    /**
+     * GET ?action=words → 시트 Words 탭의 원격 단어 목록 (서버 60초 캐시 · list 와 별개 경량 action).
+     *  { ok, action:'words', count, words:[{ id, date, word, pos, pron, meaning, exEn, exKo, forms:{past,ing,pl,deriv}, tip, defEn, dialog, createdAt }] }
+     */
+    fun fetchWords(): WordsResult {
+        return try {
+            val j = getJson(VACATION_API, "action=words")
+            if (!j.optBoolean("ok")) return WordsResult(false, emptyList(), j.optString("error", "알 수 없는 오류"))
+            WordsResult(true, parseRemoteWords(j.optJSONArray("words")), "")
+        } catch (e: Throwable) {
+            WordsResult(false, emptyList(), e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun parseRemoteWords(arr: JSONArray?): List<RemoteWord> {
+        val out = ArrayList<RemoteWord>()
+        if (arr == null) return out
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            parseRemoteWordObject(o)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /** words[] 한 항목(또는 saveWord 응답의 word) → RemoteWord */
+    fun parseRemoteWordObject(o: JSONObject?): RemoteWord? {
+        if (o == null) return null
+        val w = o.optString("word", "").trim()
+        if (w.isEmpty()) return null
+        val forms = o.optJSONObject("forms") ?: run {
+            try {
+                val fj = o.optString("formsJson", "").trim()
+                if (fj.startsWith("{")) JSONObject(fj) else null
+            } catch (_: Throwable) {
+                null
+            }
+        }
+        return RemoteWord(
+            id = o.optString("id", "").trim(),
+            date = o.optString("date", "").trim(),
+            word = w,
+            pos = o.optString("pos", "").trim(),
+            pron = o.optString("pron", "").trim(),
+            meaning = o.optString("meaning", "").trim(),
+            exEn = o.optString("exEn", "").trim(),
+            exKo = o.optString("exKo", "").trim(),
+            past = forms?.optString("past", "")?.trim() ?: "",
+            ing = forms?.optString("ing", "")?.trim() ?: "",
+            pl = forms?.optString("pl", "")?.trim() ?: "",
+            deriv = forms?.optString("deriv", "")?.trim() ?: "",
+            tip = o.optString("tip", "").trim(),
+            defEn = o.optString("defEn", "").trim(),
+            dialog = o.optString("dialog", "").trim(),
+            createdAt = o.optString("createdAt", "").trim()
+        )
+    }
+
+    /** POST saveWord — 성공하면 서버가 정리해 돌려준 단어(응답 word)를 RemoteWord 로 */
+    fun saveWord(w: JSONObject): RemoteWord? {
+        val j = postJson(VACATION_API, JSONObject().put("action", "saveWord").put("word", w))
+        return parseRemoteWordObject(j.optJSONObject("word"))
+    }
+
+    /** POST deleteWord — id 로 한 단어 삭제 */
+    fun deleteWord(id: String): JSONObject = postJson(VACATION_API, JSONObject().put("action", "deleteWord").put("id", id))
 
     fun deletePCUsage(ids: List<String>): JSONObject {
         val arr = JSONArray()

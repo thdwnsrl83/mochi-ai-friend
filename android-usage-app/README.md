@@ -6,7 +6,24 @@
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
-- 버전: **v2.6** (`versionCode 10`, `versionName 2.6`) — v1.0~v2.5와 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+- 버전: **v2.7** (`versionCode 11`, `versionName 2.7`) — v1.0~v2.6과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+
+## v2.7 변경 (2027-01-01)
+
+- **⚡ 속도 튜닝 — `체감 0.01초 즉시 반응` (Optimistic UI + 재시도 대기열 + 캐시 우선 표시 + 중복 조회 제거)**:
+  - **📅 가족 스케줄 즉시 반영(Optimistic UI)** — 추가/수정하면 **클라이언트 임시 id(`sch_…`)를 미리 발급 → 메모리 목록·`ScheduleStore` 캐시에 0초 반영 → 다이얼로그 즉시 닫기**. 백그라운드에서 `POST saveSchedule` 전송(Code.gs v8 이 임시 id 를 그대로 채택 → 재시도해도 중복 0). 실패하면 `ScheduleStore` 의 **재시도 대기열에 남겨** 다음 진입(스케줄 화면 · 앱 열기) / 30초 tick / list 조회 뒤 자동 재시도하고, 토스트는 가볍게 `저장 대기 — 연결되면 자동으로 반영돼요` (15초에 한 번).
+  - **삭제도 즉시 반영** — 화면·캐시에서 바로 빼고 `POST deleteSchedule` 백그라운드 전송. **삭제 대기 id 는 `GET ?action=list` 재조회 때 서버 목록에 남아 있어도 되살리지 않는다** (`ScheduleSync.mergeFetched`). 저장 대기 item 은 서버 목록에 없으면 더하고(새 일정), 있으면 로컬 최신 값으로 덮는다(수정). 전송 중 더 새 수정이 들어오면 옛 응답이 덮지 않는다(`applyServerSaved`).
+  - **불필요한 `refreshSettle(force=true)` 제거** — `용돈기입장`·`가족 스케줄` 화면 진입 시 강제 list 재조회를 없애고 캐시를 0초에 보여 준 뒤 간격(10초)을 두고 조용히 최신화. list 강제 조회는 21시 전송 후 · 프로필(아이) 변경 후 · 수동 새로고침 버튼에만 남는다.
+  - **정산내역도 캐시 우선 표시** — `VacationCache`(SharedPreferences)에 마지막 list 의 `records`·`deviceUsage` 를 저장, 앱을 다시 열면 첫 응답 전에 정산내역·홈 미정산 배지를 먼저 보여 준다(`저장된 기록 표시 중 · 새로 불러오는 중…`). 용돈기입장은 기존 로컬(`AllowanceStore` + pending ops), 영단어 공부 시간은 `StudyStore` 로컬 캐시 그대로.
+  - 순수 로직(Android 의존 없음 · JVM 단위 테스트 대상): **`ScheduleSync.kt`** (`newClientId` · `nowIso` · `applySave/applyDelete` · `enqueue/dequeue` · `pendingDeleteIds/pendingSaveIds` · `mergeFetched` · `applyServerSaved` · `encodeOps/decodeOps` 다기열 캐시 코덱).
+- **📖 원격 단어(시트 `Words` 탭) 동기화 — 앱 재설치 없이 새 단어 추가**:
+  - 기본 `assets/words28.json`(28단어)을 즉시 표시하고, 백그라운드에서 `GET ?action=words` 를 읽어 **`WordsSync.merge` 로 병합(word 소문자 기준 원격 우선 — 빈 칸은 기본값 유지, 새 단어는 뒤에 추가)** → 단어장·퀴즈에 바로 반영하고 `WordsCache`(SharedPreferences · `WordsSync.encodeRemote/decodeRemote`)에 캐시.
+  - 조회 시점: 앱 열기(`enterMain`) · 영단어 화면 진입 · 30초 tick(영단어 화면일 때) · 최소 간격 15초. 원격 단어의 `defEn`·`dialog` 가 있으면 `quiz_extra.json` 값보다 우선한다.
+  - 원격 단어만으로도 단어장 카드 · 퀴즈(`QuizLogic`) · 공부 시간이 그대로 동작한다 (실패해도 기본 28단어로 동작).
+- **📝 `quiz_extra.json` 에 28단어 각각 `extraEx` 2세트 추가 + `QuizLogic` 랜덤 선택**:
+  - 28개 단어 모두 `extraEx: [{"en","ko"},{"en","ko"}]` — 각 문장에 **원형 단어가 어형 변형 없이 정확히 포함**되도록 쉬운 일상 문장으로 작성(기존 `exEn` 과 합쳐 단어마다 3문장).
+  - `QuizLogic` 에 `QuizExample` · `QuizWord.extraEx` · `sentenceCandidates` · `pickBlankSentence` 추가 — `SENTENCE_BLANK` · `CHOICE2` · `CONTEXT4` 빈칸·문맥 문제는 **[기존 exEn] + extraEx 총 3문장 중 랜덤 1개**를 뽑아 출제하고, 주관식 `[한글 해석]` 은 고른 문장의 `ko` 를 쓴다. `DIALOG_BLANK`(중1)는 대화(`dialog`)가 있으면 대화 우선, 없으면 랜덤 예문.
+- v2.6 기능(백그라운드 위치 수집 · 앱별/타임라인 · 21시 전송 · 실시간 공유 · 홈 6칸 · 용돈 · 퀴즈 · 단어장) **100% 보존!**
 
 ## v2.6 변경 (2027-01-01)
 

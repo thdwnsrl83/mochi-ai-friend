@@ -4,7 +4,13 @@ import java.util.Locale
 import java.util.Random
 
 /**
- * v2.4 퀴즈용 단어 한 개 — assets/words28.json 의 단어 + assets/quiz_extra.json 의 영영풀이·대화.
+ * v2.7 추가 예문 한 세트 — quiz_extra.json 의 extraEx[{en, ko}].
+ * 빈칸·문맥 문제는 [기본 exEn] + extraEx 총 3개 중 랜덤 1개를 골라 출제한다.
+ */
+data class QuizExample(val en: String, val ko: String = "")
+
+/**
+ * v2.4 퀴즈용 단어 한 개 — assets/words28.json 의 단어 + assets/quiz_extra.json 의 영영풀이·대화·추가 예문.
  */
 data class QuizWord(
     val word: String,
@@ -20,7 +26,9 @@ data class QuizWord(
     val exKo: String = "",
     val date: String = "",
     val defEn: String = "",
-    val dialog: String = ""
+    val dialog: String = "",
+    /** v2.7: 추가 예문 2세트 (기본 exEn 과 합쳐 3개 중 랜덤 1개) */
+    val extraEx: List<QuizExample> = emptyList()
 )
 
 /**
@@ -147,6 +155,27 @@ object QuizLogic {
         return "(${w.first().lowercaseChar()}, ${w.length}글자)"
     }
 
+    /**
+     * v2.7: 빈칸·문맥 문제에 쓸 예문 후보 — [기본 exEn(있으면)] + extraEx 중 비어 있지 않은 문장.
+     * (exEn 이 비어 있는 원격 단어도 extraEx·exEn 중 있는 것만 후보가 된다)
+     */
+    fun sentenceCandidates(w: QuizWord): List<QuizExample> {
+        val out = ArrayList<QuizExample>()
+        if (w.exEn.isNotBlank()) out.add(QuizExample(w.exEn, w.exKo))
+        for (e in w.extraEx) if (e.en.isNotBlank()) out.add(e)
+        return out
+    }
+
+    /**
+     * v2.7: [exEn] + extraEx 총 3개 중에서 원형 단어가 들어가 빈칸을 만들 수 있는 문장 하나를 랜덤으로 고른다.
+     * 후보가 없으면 null (다른 유형으로 넘어감).
+     */
+    fun pickBlankSentence(w: QuizWord, rnd: Random): QuizExample? {
+        val cand = sentenceCandidates(w).filter { blankOut(it.en, w.word) != null }
+        if (cand.isEmpty()) return null
+        return cand[rnd.nextInt(cand.size)]
+    }
+
     /** 문장에서 word 가 단어로 들어간 첫 자리를 "____" 로 바꾼다 (대소문자 무시 · 단어 경계). 없으면 null */
     fun blankOut(text: String, word: String): String? {
         val w = word.trim()
@@ -227,11 +256,13 @@ object QuizLogic {
             )
 
             T_SENTENCE_BLANK -> {
-                val blanked = blankOut(w.exEn, w.word) ?: return null
+                // v2.7: [exEn] + extraEx 3개 중 랜덤 1개 문장
+                val ex = pickBlankSentence(w, rnd) ?: return null
+                val blanked = blankOut(ex.en, w.word) ?: return null
                 QuizQuestion(
                     id = id, type = type, word = w.word,
                     prompt = blanked,
-                    sub = if (w.exKo.isNotBlank()) "[한글 해석] ${w.exKo}" else "",
+                    sub = if (ex.ko.isNotBlank()) "[한글 해석] ${ex.ko}" else "",
                     hint = formatHint(w.word),
                     options = emptyList(), answerIndex = -1, answerText = w.word,
                     explanation = expl, meaning = w.mean
@@ -239,7 +270,8 @@ object QuizLogic {
             }
 
             T_DIALOG_BLANK -> {
-                val src = if (w.dialog.isNotBlank()) w.dialog else w.exEn
+                // 대화가 있으면 대화 우선(없으면 v2.7 랜덤 예문 후보)
+                val src = if (w.dialog.isNotBlank()) w.dialog else (pickBlankSentence(w, rnd)?.en ?: w.exEn)
                 val blanked = blankOut(src, w.word) ?: return null
                 QuizQuestion(
                     id = id, type = type, word = w.word,
@@ -252,14 +284,16 @@ object QuizLogic {
             }
 
             T_CHOICE2 -> {
-                val blanked = blankOut(w.exEn, w.word) ?: return null
+                // v2.7: [exEn] + extraEx 3개 중 랜덤 1개 문장
+                val ex = pickBlankSentence(w, rnd) ?: return null
+                val blanked = blankOut(ex.en, w.word) ?: return null
                 val d = wordDistractors(w, all, 1, rnd)
                 if (d.size < 1) return null
                 val (opts, idx) = choiceOptions(w.word, d, rnd)
                 QuizQuestion(
                     id = id, type = type, word = w.word,
                     prompt = blanked,
-                    sub = if (w.exKo.isNotBlank()) "[한글 해석] ${w.exKo}" else "",
+                    sub = if (ex.ko.isNotBlank()) "[한글 해석] ${ex.ko}" else "",
                     hint = "",
                     options = opts, answerIndex = idx, answerText = w.word,
                     explanation = expl, meaning = w.mean
@@ -281,7 +315,9 @@ object QuizLogic {
             }
 
             T_CONTEXT4 -> {
-                val blanked = blankOut(w.exEn, w.word) ?: return null
+                // v2.7: [exEn] + extraEx 3개 중 랜덤 1개 문장
+                val ex = pickBlankSentence(w, rnd) ?: return null
+                val blanked = blankOut(ex.en, w.word) ?: return null
                 val d = wordDistractors(w, all, 3, rnd)
                 if (d.size < 3) return null
                 val (opts, idx) = choiceOptions(w.word, d, rnd)
