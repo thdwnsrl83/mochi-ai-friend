@@ -4599,9 +4599,15 @@ h1, h2, h3, p { margin: 0; }
         '<span class="tub-amt' + (net < 0 ? ' neg' : '') + '">' + amtTxt + ' 칩</span>' +
       '</div>';
     });
-    el.tubList.innerHTML = rows;
-    el.tubTotal.textContent = (totAmt < 0 ? '−' + fmt(-totAmt) : fmt(totAmt)) + ' 칩';
-    el.tubTotalCnt.textContent = '총 ' + (totCnt < 0 ? '−' + (-totCnt) : totCnt) + '개';
+    /* v2.1 kidApp=1: 칩 통 정산·인원별 합계(DOM)에는 다른 아이 기록을 넣지 않는다 (숨김 카드) */
+    if (KID_APP) {
+      el.tubList.innerHTML = '';
+      el.personList.innerHTML = '';
+    } else {
+      el.tubList.innerHTML = rows;
+      el.tubTotal.textContent = (totAmt < 0 ? '−' + fmt(-totAmt) : fmt(totAmt)) + ' 칩';
+      el.tubTotalCnt.textContent = '총 ' + (totCnt < 0 ? '−' + (-totCnt) : totCnt) + '개';
+    }
 
     /* 인원별 합계 */
     var pHtml = '';
@@ -4644,7 +4650,7 @@ h1, h2, h3, p { margin: 0; }
         (legend ? '<div class="ratio-legend">' + legend + '</div>' : '') +
       '</div>';
     });
-    el.personList.innerHTML = pHtml;
+    if (!KID_APP) el.personList.innerHTML = pHtml;
 
     /* kidApp=1: 내 구매내역 합계 카드 (선택한 날짜의 본인 기록만 합산 — PC·핸드폰 정산 포함) */
     if (KID_APP) {
