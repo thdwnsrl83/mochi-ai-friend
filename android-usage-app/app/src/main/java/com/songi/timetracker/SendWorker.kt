@@ -15,8 +15,13 @@ class SendWorker(appContext: Context, params: WorkerParameters) : Worker(appCont
     override fun doWork(): Result {
         val ctx = applicationContext
         val prefs = Prefs(ctx)
-        if (!UsageSync.canSend(ctx, prefs)) return Result.success()
         val now = System.currentTimeMillis()
+        // v2.4: 21:00 정산 때 오늘 공부 시간도 시트 StudyLog 탭으로 (마지막 전송보다 늘었을 때만)
+        try {
+            StudySync.sendIfChanged(ctx, prefs, UsageCollector.todayString(now))
+        } catch (_: Throwable) {
+        }
+        if (!UsageSync.canSend(ctx, prefs)) return Result.success()
         val ok = try {
             UsageSync.refreshConfigIfStale(prefs, now)
             UsageSync.collectAndSendIfDue(ctx, prefs, now)

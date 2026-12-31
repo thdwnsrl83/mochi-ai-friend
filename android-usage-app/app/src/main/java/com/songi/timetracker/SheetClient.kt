@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -38,8 +39,17 @@ object SheetClient {
         val records: List<SettleRec>,
         val deviceUsage: List<DeviceUse>,
         val config: RemoteConfig?,
+        val allowances: List<RemoteAllowance>,
+        val studyLogs: List<RemoteStudyLog>,
+        val schedules: List<ScheduleItem>,
         val error: String
     )
+
+    /** 쓰기(POST) 결과 — saveAllowance · deleteAllowance · saveStudyLog · deleteSchedule 공통 */
+    data class WriteResult(val ok: Boolean, val error: String)
+
+    /** saveSchedule 결과 — 성공이면 서버가 정리해 돌려준 schedule */
+    data class ScheduleSaveResult(val ok: Boolean, val item: ScheduleItem?, val error: String)
 
     /** POST markPaid 결과 — 성공이면 record(서버가 돌려준 정산완료 기록) */
     data class PayResult(val ok: Boolean, val record: SettleRec?, val error: String)
@@ -57,7 +67,7 @@ object SheetClient {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.3 (Android ${Build.VERSION.RELEASE})")
+                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.4 (Android ${Build.VERSION.RELEASE})")
                 if (method == "POST" && payload != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "text/plain;charset=utf-8")
@@ -113,10 +123,15 @@ object SheetClient {
         return try {
             val sep = if (apiUrl.contains("?")) "&" else "?"
             val r = request(apiUrl + sep + "action=list", "GET", null)
-            if (r.code !in 200..299) return ListResult(false, emptyList(), emptyList(), null, "HTTP ${r.code}")
+            if (r.code !in 200..299) {
+                return ListResult(false, emptyList(), emptyList(), null, emptyList(), emptyList(), emptyList(), "HTTP ${r.code}")
+            }
             val j = JSONObject(r.body)
             if (!j.optBoolean("ok")) {
-                return ListResult(false, emptyList(), emptyList(), null, j.optString("error", "알 수 없는 오류"))
+                return ListResult(
+                    false, emptyList(), emptyList(), null, emptyList(), emptyList(), emptyList(),
+                    j.optString("error", "알 수 없는 오류")
+                )
             }
             val out = ArrayList<SettleRec>()
             val arr = j.optJSONArray("records")
@@ -153,9 +168,189 @@ object SheetClient {
                     payoutMode = c.optString("payoutMode", "round100")
                 )
             }
-            ListResult(true, out, usage, cfg, "")
+            ListResult(true, out, usage, cfg, parseAllowances(j.optJSONArray("allowances")), parseStudyLogs(j.optJSONArray("studyLogs")), parseSchedules(j.optJSONArray("schedules")), "")
         } catch (e: Throwable) {
-            ListResult(false, emptyList(), emptyList(), null, e.message ?: e.javaClass.simpleName)
+            ListResult(false, emptyList(), emptyList(), null, emptyList(), emptyList(), emptyList(), e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /* ─────────────────────── v2.4: list 의 새 배열 파싱 ─────────────────────── */
+
+    /** allowances[] — 시트 Allowance 탭 (부모님 앱과 공용) */
+    private fun parseAllowances(arr: JSONArray?): List<RemoteAllowance> {
+        val out = ArrayList<RemoteAllowance>()
+        if (arr == null) return out
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id", "").trim()
+            val kid = o.optString("kid", "").trim()
+            val date = o.optString("date", "").trim()
+            if (id.isEmpty() || kid.isEmpty() || date.isEmpty()) continue
+            out.add(
+                RemoteAllowance(
+                    id = id, kid = kid,
+                    isIncome = o.optString("type", "out").trim() == "in",
+                    amount = Math.max(0, o.optInt("amount", 0)),
+                    date = date,
+                    category = o.optString("category", "기타").trim().ifEmpty { "기타" },
+                    memo = o.optString("memo", ""),
+                    createdAt = o.optString("createdAt", "")
+                )
+            )
+        }
+        return out
+    }
+
+    /** studyLogs[] — 시트 StudyLog 탭 */
+    private fun parseStudyLogs(arr: JSONArray?): List<RemoteStudyLog> {
+        val out = ArrayList<RemoteStudyLog>()
+        if (arr == null) return out
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val date = o.optString("date", "").trim()
+            val kid = o.optString("kid", "").trim()
+            if (date.isEmpty() || kid.isEmpty()) continue
+            out.add(
+                RemoteStudyLog(
+                    date = date, kid = kid,
+                    seconds = Math.max(0, o.optInt("seconds", 0)),
+                    chips = Math.max(0, o.optInt("chips", 0)),
+                    settled = optBool(o, "settled"),
+                    updatedAt = o.optString("updatedAt", "")
+                )
+            )
+        }
+        return out
+    }
+
+    /** schedules[] — 시트 FamilySchedule 탭 (부모님 앱과 공용) */
+    private fun parseSchedules(arr: JSONArray?): List<ScheduleItem> {
+        val out = ArrayList<ScheduleItem>()
+        if (arr == null) return out
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            parseSchedule(o)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    /** schedule JSON 한 건 → ScheduleItem (id·date·title 이 없으면 null) */
+    fun parseSchedule(o: JSONObject): ScheduleItem? {
+        val id = o.optString("id", "").trim()
+        val date = o.optString("date", "").trim()
+        val title = o.optString("title", "").trim()
+        if (id.isEmpty() || date.isEmpty() || title.isEmpty()) return null
+        return ScheduleItem(
+            id = id, date = date,
+            time = o.optString("time", "").trim(),
+            endDate = o.optString("endDate", "").trim(),
+            title = title,
+            who = ScheduleLogic.normalizeWho(o.optString("who", ScheduleLogic.WHO_FAMILY)),
+            memo = o.optString("memo", ""),
+            color = ScheduleLogic.normalizeColor(o.optString("color", "")),
+            createdBy = o.optString("createdBy", "").trim(),
+            updatedAt = o.optString("updatedAt", "")
+        )
+    }
+
+    /* ─────────────────────── v2.4: 시트 쓰기 (용돈 · 영단어 · 스케줄) ─────────────────────── */
+
+    /** POST 공통 — { ok:true } 이면 성공, 아니면 error 메시지 */
+    private fun postWrite(apiUrl: String, body: JSONObject): WriteResult {
+        return try {
+            val r = request(apiUrl, "POST", body.toString())
+            if (r.code !in 200..299) return WriteResult(false, "HTTP ${r.code}")
+            val j = JSONObject(r.body)
+            if (j.optBoolean("ok")) WriteResult(true, "")
+            else WriteResult(false, j.optString("error", "알 수 없는 오류"))
+        } catch (e: Throwable) {
+            WriteResult(false, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * saveAllowance — 용돈기입장 한 건을 시트 Allowance 탭에 upsert (id 가 있으면 그 행 갱신).
+     *  POST { action:'saveAllowance', allowance:{ id, kid, type:'in'|'out', amount, date, category, memo, createdAt(ISO) } }
+     */
+    fun saveAllowance(apiUrl: String, kid: String, e: AllowanceEntry): WriteResult {
+        return try {
+            val a = JSONObject()
+                .put("id", e.id)
+                .put("kid", kid)
+                .put("type", if (e.isIncome) "in" else "out")
+                .put("amount", e.amount)
+                .put("date", e.date)
+                .put("category", e.category)
+                .put("memo", e.memo)
+            val iso = AllowanceSync.toIso(e.createdAt)
+            if (iso.isNotEmpty()) a.put("createdAt", iso)
+            postWrite(apiUrl, JSONObject().put("action", "saveAllowance").put("allowance", a))
+        } catch (e2: Throwable) {
+            WriteResult(false, e2.message ?: e2.javaClass.simpleName)
+        }
+    }
+
+    /** deleteAllowance — 용돈기입장 한 건을 시트 Allowance 탭에서 지운다. POST { action:'deleteAllowance', id } */
+    fun deleteAllowance(apiUrl: String, id: String): WriteResult {
+        return try {
+            postWrite(apiUrl, JSONObject().put("action", "deleteAllowance").put("id", id))
+        } catch (e: Throwable) {
+            WriteResult(false, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * saveStudyLog — 오늘 공부 시간(초)을 시트 StudyLog 탭에 (날짜·아이) 1행 upsert.
+     *  POST { action:'saveStudyLog', studyLog:{ date, kid, seconds } } — chips 는 서버가 계산, settled 는 기존 값 유지
+     */
+    fun saveStudyLog(apiUrl: String, date: String, kid: String, seconds: Int): WriteResult {
+        return try {
+            val s = JSONObject()
+                .put("date", date)
+                .put("kid", kid)
+                .put("seconds", Math.max(0, seconds))
+            postWrite(apiUrl, JSONObject().put("action", "saveStudyLog").put("studyLog", s))
+        } catch (e: Throwable) {
+            WriteResult(false, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * saveSchedule — 가족 스케줄 한 건을 시트 FamilySchedule 탭에 upsert.
+     *  POST { action:'saveSchedule', schedule:{ id?, date, time, endDate, title, who, memo, color, createdBy } }
+     *  → 서버가 정리한 schedule 을 돌려준다.
+     */
+    fun saveSchedule(apiUrl: String, s: ScheduleItem, createdBy: String): ScheduleSaveResult {
+        return try {
+            val o = JSONObject()
+                .put("date", s.date)
+                .put("time", s.time)
+                .put("endDate", s.endDate)
+                .put("title", s.title)
+                .put("who", s.who)
+                .put("memo", s.memo)
+                .put("color", s.color)
+                .put("createdBy", createdBy)
+            if (s.id.isNotBlank()) o.put("id", s.id)
+            val r = request(apiUrl, "POST", JSONObject().put("action", "saveSchedule").put("schedule", o).toString())
+            if (r.code !in 200..299) return ScheduleSaveResult(false, null, "HTTP ${r.code}")
+            val j = JSONObject(r.body)
+            if (!j.optBoolean("ok")) {
+                return ScheduleSaveResult(false, null, j.optString("error", "알 수 없는 오류"))
+            }
+            val item = j.optJSONObject("schedule")?.let { parseSchedule(it) }
+            ScheduleSaveResult(true, item, "")
+        } catch (e: Throwable) {
+            ScheduleSaveResult(false, null, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** deleteSchedule — 가족 스케줄 한 건 삭제. POST { action:'deleteSchedule', id } */
+    fun deleteSchedule(apiUrl: String, id: String): WriteResult {
+        return try {
+            postWrite(apiUrl, JSONObject().put("action", "deleteSchedule").put("id", id))
+        } catch (e: Throwable) {
+            WriteResult(false, e.message ?: e.javaClass.simpleName)
         }
     }
 

@@ -23,6 +23,12 @@ class PeriodicWorker(appContext: Context, params: WorkerParameters) : Worker(app
         } catch (_: Throwable) {
         }
 
+        // v2.4: 오늘 공부 시간이 마지막 전송보다 늘었으면 시트 StudyLog 탭으로 (오프라인에 쌓인 공부 시간 복구)
+        try {
+            StudySync.sendIfChanged(ctx, prefs)
+        } catch (_: Throwable) {
+        }
+
         // 2) 스냅샷 갱신 + 밀린 기록(21시 이후 오늘 / 놓친 지난 날) 재시도
         if (!UsageSync.canSend(ctx, prefs)) return Result.success()
         val now = System.currentTimeMillis()

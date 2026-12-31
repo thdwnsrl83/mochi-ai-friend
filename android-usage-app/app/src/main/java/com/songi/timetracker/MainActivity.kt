@@ -42,6 +42,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -55,6 +56,7 @@ import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
 import com.songi.timetracker.databinding.ActivityMainBinding
 import org.json.JSONArray
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -78,6 +80,7 @@ class MainActivity : AppCompatActivity() {
         private const val SCR_KIOSK = 3
         private const val SCR_ALLOWANCE = 4
         private const val SCR_STUDY = 5
+        private const val SCR_SCHEDULE = 6
 
         private const val PARENT_PIN = "0000"
         private const val STUDY_IDLE_LIMIT_SEC = 120
@@ -130,6 +133,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var screenKiosk: LinearLayout
     private lateinit var screenAllow: ScrollView
     private lateinit var screenStudy: ScrollView
+    private lateinit var screenSchedule: ScrollView
 
     /* ── 홈 ── */
     private lateinit var homeAvatar: ImageView
@@ -140,6 +144,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var homeSubSettle: TextView
     private lateinit var homeSubAllow: TextView
     private lateinit var homeSubStudy: TextView
+    private lateinit var homeSubSched: TextView
     private lateinit var homeBadgeSettle: TextView
 
     /* ── ⏱️ 핸드폰 시간 ── */
@@ -234,6 +239,54 @@ class MainActivity : AppCompatActivity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
+    /* ── 📚 영단어 공부 v2.4: 단어장 | 퀴즈 세그먼트 탭 + 퀴즈 ── */
+    private var studyTab = "deck"           // "deck" = 단어장 · "quiz" = 퀴즈
+    private lateinit var studyTabDeck: TextView
+    private lateinit var studyTabQuiz: TextView
+    private lateinit var studyDeckPane: LinearLayout
+    private lateinit var studyQuizPane: LinearLayout
+    private lateinit var quizBox: LinearLayout
+    private var quizWords: List<QuizWord> = emptyList()
+    private var quizCount = 10              // 5 / 10 / 전체(28)
+    private var quizQuestions: List<QuizQuestion> = emptyList()
+    private var quizIndex = 0
+    private var quizAnswered = false
+    private var quizCorrect = 0
+    private var quizWrong: List<QuizQuestion> = emptyList()
+    private var quizFinished = false
+    private var quizRetryMode = false
+    private var quizSelectedOption = -1
+    private var quizInputText = ""
+    private var quizInputView: EditText? = null
+    /** v2.4: 퀴즈 화면을 마지막으로 그린 난이도·아이 (바뀌면 새 퀴즈로 다시 시작) */
+    private var quizBuiltFor = ""
+
+    /* ── 📒 v2.4: 용돈기입장 시트(Allowance) 동기화 ── */
+    private var remoteAllowances: List<RemoteAllowance> = emptyList()
+    private var remoteStudyLogs: List<RemoteStudyLog> = emptyList()
+    private var allowanceFlushing = false
+
+    /* ── 📚 v2.4: 영단어 공부 시간 시트(StudyLog) 전송 ── */
+    private var studySendAttemptAt = 0L
+    private var studySyncing = false
+
+    /* ── 📅 v2.4: 가족 스케줄 (FamilySchedule 실시간 공유) ── */
+    private var schedules: List<ScheduleItem> = emptyList()
+    private var schedulesLoaded = false
+    private var scheduleLastFetchAt = 0L
+    private var schedYear = 2026
+    private var schedMonth = 12
+    private var schedSelectedDate = Ui.todayStr()
+    private var schedFilter = ScheduleLogic.FILTER_ALL
+    private lateinit var schedMonthTv: TextView
+    private lateinit var schedGridBox: LinearLayout
+    private val schedFilterPills = HashMap<String, TextView>()
+    private lateinit var schedStatus: TextView
+    private lateinit var schedDayLabel: TextView
+    private lateinit var schedDayBox: LinearLayout
+    private lateinit var schedUpcomingBox: LinearLayout
+    private lateinit var schedRefreshBtn: TextView
+
     private val avatarCache = HashMap<String, Bitmap>()
 
     /* ─────────────────────────── 생명주기 ─────────────────────────── */
@@ -280,6 +333,13 @@ class MainActivity : AppCompatActivity() {
                 if (currentScreen == SCR_HOME) refreshHomeData()
                 if (currentScreen == SCR_USAGE && usageDate == Ui.todayStr()) refreshUsage()
                 maybeRefreshAfterDailySend()
+                // v2.4: 시트에 아직 못 올린 용돈 변경이 남아 있으면 조용히 다시 시도
+                if (currentScreen == SCR_HOME || currentScreen == SCR_ALLOWANCE) {
+                    val k = prefs.kid
+                    if (!k.isNullOrEmpty() && AllowanceStore.pendingOps(this@MainActivity, k).isNotEmpty()) {
+                        flushAllowanceOps(k)
+                    }
+                }
             }
             handler.postDelayed(this, 30_000L)
         }
@@ -325,6 +385,21 @@ class MainActivity : AppCompatActivity() {
             val secs = StudyStore.addSecond(this@MainActivity, kid, today)
             studyIdle++
             renderStudyTimer(secs)
+            // v2.4: 60초마다 공부 시간을 시트 StudyLog 탭으로 (실패하면 15초 뒤 재시도 · 타이머는 계속)
+            if (StudySyncLogic.shouldSendPeriodic(prefs.studySentSec(today), secs)) {
+                val nowMs = System.currentTimeMillis()
+                if (!studySyncing && nowMs - studySendAttemptAt >= 15_000L) {
+                    studySyncing = true
+                    studySendAttemptAt = nowMs
+                    Thread {
+                        try {
+                            StudySync.sendNow(prefs, today, secs)
+                        } catch (_: Throwable) {
+                        }
+                        runOnUiThread { studySyncing = false }
+                    }.start()
+                }
+            }
             if (studyIdle >= STUDY_IDLE_LIMIT_SEC) {
                 // 2분 동안 터치·스와이프·검색·정렬 조작이 없으면 자동 일시정지
                 pauseStudy(true)
@@ -346,17 +421,30 @@ class MainActivity : AppCompatActivity() {
         b.gate.btnGateUsage.setOnClickListener { openUsageAccessSettings() }
         b.gate.btnGateWrite.setOnClickListener { openWriteSettings() }
 
-        // 6개 화면(홈 + 메뉴 5개)을 모두 만들어 mainRoot 에 넣어 두고 visibility 로 전환
+        // 7개 화면(홈 + 메뉴 6개)을 모두 만들어 mainRoot 에 넣어 두고 visibility 로 전환
+        // v2.4: 마지막 메뉴로 📅 가족 스케줄 추가 (홈 2열×3줄 대칭)
         screenHome = buildHomeScreen()
         screenUsage = buildUsageScreen()
         screenSettle = buildSettleScreen()
         screenKiosk = buildKioskScreen()
         screenAllow = buildAllowanceScreen()
         screenStudy = buildStudyScreen()
-        for (v in listOf<View>(screenHome, screenUsage, screenSettle, screenKiosk, screenAllow, screenStudy)) {
+        screenSchedule = buildScheduleScreen()
+        for (v in listOf<View>(screenHome, screenUsage, screenSettle, screenKiosk, screenAllow, screenStudy, screenSchedule)) {
             b.mainRoot.addView(v)
             v.visibility = View.GONE
         }
+
+        // v2.4: 가족 스케줄 — 마지막으로 받은 목록을 캐시에서 먼저 보여 주고, 달력은 이번 달로 시작
+        schedules = ScheduleStore.load(this)
+        schedulesLoaded = schedules.isNotEmpty()
+        scheduleLastFetchAt = ScheduleStore.fetchedAt(this)
+        val td0 = Ui.parseDate(Ui.todayStr())
+        if (td0 != null) {
+            schedYear = td0.year
+            schedMonth = td0.monthValue
+        }
+        schedSelectedDate = Ui.todayStr()
 
         loadWords()
         initTts()
@@ -527,6 +615,14 @@ class MainActivity : AppCompatActivity() {
         refreshHomeData()
         refreshSettle(force = false) // 읽기 전용 list 조회 (홈 미정산 배지 · 정산내역 · v2.3 다른 기기 시간)
 
+        // v2.4: 앱을 열면 오늘 공부 시간도 시트 StudyLog 로 (마지막 전송보다 늘었을 때만 · 오프라인에 쌓인 시간 복구)
+        Thread {
+            try {
+                StudySync.sendIfChanged(this, prefs)
+            } catch (_: Throwable) {
+            }
+        }.start()
+
         // v2.3: 앱을 열면 오늘 누적 사용시간을 조용히 시트로 upsert (다른 기기가 최신 시간을 읽게 · 30초에 한 번)
         if (UsageSync.canSend(this, prefs)) {
             Thread {
@@ -594,10 +690,13 @@ class MainActivity : AppCompatActivity() {
     /* ─────────────────────────── 화면 전환 ─────────────────────────── */
 
     private fun showScreen(s: Int) {
+        val prev = currentScreen
         currentScreen = s
         if (s != SCR_STUDY) {
             if (studyRunning) pauseStudy(false)
             hideStudyKeyboard()
+            // v2.4: 영단어 공부 화면을 나가면 오늘 공부 시간을 시트 StudyLog 로 (늘었을 때만)
+            if (prev == SCR_STUDY) sendStudyIfChanged()
         }
         screenHome.visibility = if (s == SCR_HOME) View.VISIBLE else View.GONE
         screenUsage.visibility = if (s == SCR_USAGE) View.VISIBLE else View.GONE
@@ -605,6 +704,7 @@ class MainActivity : AppCompatActivity() {
         screenKiosk.visibility = if (s == SCR_KIOSK) View.VISIBLE else View.GONE
         screenAllow.visibility = if (s == SCR_ALLOWANCE) View.VISIBLE else View.GONE
         screenStudy.visibility = if (s == SCR_STUDY) View.VISIBLE else View.GONE
+        screenSchedule.visibility = if (s == SCR_SCHEDULE) View.VISIBLE else View.GONE
         backCallback.isEnabled = s != SCR_HOME
 
         val wv = kioskWeb
@@ -642,10 +742,23 @@ class MainActivity : AppCompatActivity() {
             SCR_ALLOWANCE -> {
                 resetAllowanceToFirstPage()
                 renderAllowance()
+                // v2.4: 화면 진입 시 시트 Allowance 탭을 다시 읽어 내 이름 것만 병합·표시 (미반영 변경도 재시도)
+                refreshSettle(force = true)
             }
             SCR_STUDY -> {
                 renderStudy()
                 maybeAutoStartStudy()     // 탭 진입 즉시 자동 카운트 시작
+            }
+            SCR_SCHEDULE -> {
+                // v2.4: 화면 진입 시 FamilySchedule 실시간 조회 (달력은 이번 달·오늘 선택으로)
+                val td = Ui.parseDate(Ui.todayStr())
+                if (td != null) {
+                    schedYear = td.year
+                    schedMonth = td.monthValue
+                }
+                schedSelectedDate = Ui.todayStr()
+                renderSchedule()
+                refreshSettle(force = true)
             }
             else -> {}
         }
@@ -833,7 +946,7 @@ class MainActivity : AppCompatActivity() {
         groupTop.topMargin = dp(14)
         col.addView(group, groupTop)
 
-        // 그 아래 2열(키오스크 · 용돈기입장) + 전체폭(영단어 공부)
+        // 그 아래 2열(키오스크 · 용돈기입장) + 2열(영단어 공부 · 📅 가족 스케줄) — v2.4 6칸 대칭(2열×3줄)
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val gridTop = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         gridTop.topMargin = dp(12)
@@ -851,15 +964,22 @@ class MainActivity : AppCompatActivity() {
             studyBar.setDate(studyDate, false)
             showScreen(SCR_STUDY)
         }
+        // v2.4: 마지막 칸 📅 가족 스케줄 — 부제: 오늘 일정 N건 또는 다음 일정 한 줄
+        val c6 = iconCard("📅", "가족 스케줄")
+        homeSubSched = c6.second
+        c6.first.setOnClickListener { showScreen(SCR_SCHEDULE) }
 
         row2.addView(c3.first, gridLp(endDp = 6))
         row2.addView(c4.first, gridLp(startDp = 6))
+        val row3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row3.addView(c5.first, gridLp(endDp = 6))
+        row3.addView(c6.first, gridLp(startDp = 6))
 
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         grid.addView(row2)
-        val fullLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(112))
-        fullLp.topMargin = dp(12)
-        grid.addView(c5.first, fullLp)
+        val row3Lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        row3Lp.topMargin = dp(12)
+        grid.addView(row3, row3Lp)
         col.addView(grid, gridTop)
 
         // 맨 아래 안내
@@ -980,6 +1100,9 @@ class MainActivity : AppCompatActivity() {
         // 📚 영단어 공부
         val secs = if (kid != null) StudyStore.seconds(this, kid, today) else 0L
         homeSubStudy.text = "오늘 ${StudyStore.fmtShort(secs)} · +${Ui.fmtNum(StudyStore.reward(secs))}칩"
+
+        // 📅 가족 스케줄 (v2.4) — 오늘 일정 N건 또는 다음 일정 한 줄 (마지막으로 받은 목록 기준)
+        homeSubSched.text = ScheduleLogic.homeSubtitle(schedules, today)
     }
 
     private fun applyAvatar(kid: String?) {
@@ -1097,12 +1220,25 @@ class MainActivity : AppCompatActivity() {
         col.addView(devGroup.root, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
         var timeoutGroup: PillGroup? = null
+        var levelGroup: PillGroup? = null
         if (!first) {
             col.addView(Ui.text(this, "화면 꺼짐 시간", 14f, R.color.text_secondary, true).apply { setPadding(0, dp(14), 0, 0) })
             val cur = prefs.screenOffMs.toString()
             timeoutGroup = PillGroup(this, timeoutLabels, timeoutVals, if (cur in timeoutVals) cur else "30000")
             col.addView(timeoutGroup.root, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
             col.addView(Ui.text(this, "길어지면 자동으로 다시 맞춰요 (부모님 PIN 으로만 변경)", 11f, R.color.text_muted).apply { setPadding(0, dp(6), 0, 0) })
+
+            // v2.4: 퀴즈 난이도 — 기본은 아이 이름 기준 자동(이산 중3 · 이서 중1 · 이설·이수·이솔 초6)
+            col.addView(Ui.text(this, "영단어 퀴즈 난이도", 14f, R.color.text_secondary, true).apply { setPadding(0, dp(14), 0, 0) })
+            val curLv = prefs.quizLevel
+            levelGroup = PillGroup(
+                this,
+                QuizLogic.LEVEL_PILL_LABELS,
+                QuizLogic.LEVEL_PILL_VALUES,
+                if (curLv in QuizLogic.LEVEL_PILL_VALUES) curLv else QuizLogic.LEVEL_AUTO
+            )
+            col.addView(levelGroup.root, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+            col.addView(Ui.text(this, QuizLogic.levelAutoHint(), 11f, R.color.text_muted).apply { setPadding(0, dp(6), 0, 0) })
 
             val st = Ui.text(this, lastSendText(), 12f, R.color.text_secondary, false).apply {
                 setPadding(0, dp(14), 0, 0)
@@ -1146,6 +1282,9 @@ class MainActivity : AppCompatActivity() {
                     prefs.screenOffMs = ms
                     if (ScreenTimeout.canWrite(this@MainActivity)) ScreenTimeout.set(this@MainActivity, ms)
                 }
+                if (levelGroup != null) {
+                    prefs.quizLevel = levelGroup.selected ?: QuizLogic.LEVEL_AUTO
+                }
                 dialog.dismiss()
                 onProfileApplied(oldKid, name, first)
                 Toast.makeText(this@MainActivity, "$name · ${SettleLogic.deviceLabel(dev)} 기기로 저장했어요", Toast.LENGTH_SHORT).show()
@@ -1182,6 +1321,8 @@ class MainActivity : AppCompatActivity() {
         }
         applyAvatar(prefs.kid)
         refreshHomeData()
+        // v2.4: 아이·퀴즈 난이도가 바뀌었으면 퀴즈를 새로 만든다 (이름 기준 학년 자동 적용)
+        resetQuizForProfile()
         if (currentScreen == SCR_USAGE) refreshUsage()
         if (currentScreen == SCR_SETTLE) renderSettle()
         if (currentScreen == SCR_ALLOWANCE) renderAllowance()
@@ -1553,6 +1694,7 @@ class MainActivity : AppCompatActivity() {
         settleFetching = true
         settleLastFetchAt = now
         if (currentScreen == SCR_SETTLE) renderSettle()
+        if (currentScreen == SCR_SCHEDULE) renderSchedule()
 
         Thread {
             val res = SheetClient.fetchList(prefs.apiUrl)
@@ -1568,13 +1710,24 @@ class MainActivity : AppCompatActivity() {
                     }
                     settleUsage = res.deviceUsage
                     settleRecords = res.records
+                    remoteAllowances = res.allowances
+                    remoteStudyLogs = res.studyLogs
                     settleHasData = true
                     settleError = ""
+                    // v2.4: 가족 스케줄(FamilySchedule) — 실시간 목록을 캐시에도 저장
+                    schedules = res.schedules
+                    schedulesLoaded = true
+                    scheduleLastFetchAt = System.currentTimeMillis()
+                    ScheduleStore.save(this, res.schedules)
+                    // v2.4: 용돈기입장 — 시트 Allowance 탭의 내 이름 것만 로컬에 병합, 로컬에만 있는 것은 업로드 대기
+                    mergeAllowancesFromSheet(res.allowances)
                     // v2.3: 다른 기기(핸드폰↔태블릿) 최신 사용시간을 본인 것만 로컬 캐시에 저장 (오프라인에도 합산 유지)
                     DeviceUsageCache.putAll(this, res.deviceUsage, kid, Ui.todayStr())
                     rebuildSettleDays()
                     applySettleDefaultDate()
                     if (currentScreen == SCR_SETTLE) renderSettle()
+                    if (currentScreen == SCR_ALLOWANCE) renderAllowance()
+                    if (currentScreen == SCR_SCHEDULE) renderSchedule()
                     // 사용시간 탭을 보고 있으면 합산 요약을 바로 다시 그린다
                     if (currentScreen == SCR_USAGE) refreshUsageInternal(null)
                     refreshHomeData()
@@ -1582,6 +1735,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     settleError = res.error.ifBlank { "연결 실패" }
                     if (currentScreen == SCR_SETTLE) renderSettle()
+                    if (currentScreen == SCR_SCHEDULE) renderSchedule()
                     if (manual) Toast.makeText(this, "새로고침 실패 — 연결을 확인해 주세요", Toast.LENGTH_SHORT).show()
                 }
             }
@@ -2603,6 +2757,91 @@ class MainActivity : AppCompatActivity() {
         allowStatsBox.addView(inCard, inLp)
     }
 
+    /* ─────────────────────── v2.4: 용돈기입장 ↔ 시트 Allowance 탭 ─────────────────────── */
+
+    /**
+     * GET ?action=list 의 allowances 에서 **내 이름(Prefs.kid)만** 골라 로컬에 병합한다.
+     *  - 시트에만 있는 내역 → 로컬로 가져와 보여 준다 (부모님 앱에서 넣은 것 등)
+     *  - 시트에 없는 로컬 내역 → save 대기로 올려 시트에 upsert (기존 로컬 내역 최초 1회 안전 업로드)
+     *  - 삭제 대기 중인 id 는 시트에 남아 있어도 되살리지 않는다
+     * 병합이 끝나면 대기 중인 변경을 바로 시트로 보낸다(flush).
+     */
+    private fun mergeAllowancesFromSheet(remote: List<RemoteAllowance>) {
+        val kid = prefs.kid ?: return
+        val pending = AllowanceStore.pendingOps(this, kid)
+        val pendingDeletes = AllowanceSync.pendingDeleteIds(pending)
+        val local = AllowanceStore.list(this, kid)
+        val remoteMine = AllowanceSync.mine(remote, kid)
+        val merged = AllowanceSync.merge(local, remoteMine, pendingDeletes)
+        if (merged != local) AllowanceStore.replace(this, kid, merged)
+        for (e in AllowanceSync.pendingUploads(merged, remoteMine, pendingDeletes)) {
+            AllowanceStore.addPendingOp(this, kid, PendingOp(AllowanceSync.OP_SAVE, e.id))
+        }
+        if (AllowanceStore.pendingOps(this, kid).isNotEmpty()) flushAllowanceOps(kid)
+    }
+
+    /** 대기 중인 용돈 변경(save/delete)을 순서대로 시트에 보낸다 — 실패하면 거기서 멈추고 다음 기회에 재시도 */
+    private fun flushAllowanceOps(kid: String, round: Int = 0) {
+        if (allowanceFlushing) return
+        if (prefs.kid != kid) return
+        if (AllowanceStore.pendingOps(this, kid).isEmpty()) return
+        allowanceFlushing = true
+        Thread {
+            var failed = false
+            try {
+                var guard = 0
+                while (guard < 60) {
+                    guard++
+                    val ops = AllowanceStore.pendingOps(this, kid)
+                    val op = ops.firstOrNull() ?: break
+                    val ok = try {
+                        if (op.op == AllowanceSync.OP_DELETE) {
+                            SheetClient.deleteAllowance(prefs.apiUrl, op.id).ok
+                        } else {
+                            val entry = AllowanceStore.list(this, kid).firstOrNull { it.id == op.id }
+                            if (entry == null) true else SheetClient.saveAllowance(prefs.apiUrl, kid, entry).ok
+                        }
+                    } catch (_: Throwable) {
+                        false
+                    }
+                    if (!ok) {
+                        failed = true
+                        break
+                    }
+                    AllowanceStore.removePendingOp(this, kid, op)
+                }
+            } finally {
+                runOnUiThread {
+                    allowanceFlushing = false
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    // 보내는 동안 새로 생긴 대기가 있으면 한 번 더 (실패 직후 · 연속 3번 넘게 남으면 다음 기회 — ticker · 화면 진입)
+                    if (!failed && round < 2 && prefs.kid == kid && AllowanceStore.pendingOps(this, kid).isNotEmpty()) {
+                        flushAllowanceOps(kid, round + 1)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    /* ─────────────────────── v2.4: 영단어 공부 시간 → 시트 StudyLog 탭 ─────────────────────── */
+
+    /** 오늘 공부 시간이 마지막 전송보다 늘었을 때만 시트 StudyLog 로 보낸다 (화면 이탈 · 일시정지 때) */
+    private fun sendStudyIfChanged() {
+        val kid = prefs.kid ?: return
+        val today = Ui.todayStr()
+        val secs = StudyStore.seconds(this, kid, today)
+        if (!StudySyncLogic.shouldSend(prefs.studySentSec(today), secs)) return
+        val now = System.currentTimeMillis()
+        if (now - studySendAttemptAt < 3_000L) return
+        studySendAttemptAt = now
+        Thread {
+            try {
+                StudySync.sendIfChanged(this, prefs, today)
+            } catch (_: Throwable) {
+            }
+        }.start()
+    }
+
     private fun askDeleteAllowance(e: AllowanceEntry) {
         AlertDialog.Builder(this)
             .setTitle("기록 삭제")
@@ -2611,6 +2850,9 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("삭제") { _, _ ->
                 val kid = prefs.kid ?: return@setPositiveButton
                 AllowanceStore.delete(this, kid, e.id)
+                // v2.4: 시트 Allowance 탭에서도 지운다 (지워질 때까지 같은 id 가 되살아나지 않게 delete 대기)
+                AllowanceStore.addPendingOp(this, kid, PendingOp(AllowanceSync.OP_DELETE, e.id))
+                flushAllowanceOps(kid)
                 renderAllowance()
                 refreshHomeData()
                 Toast.makeText(this, "삭제했어요", Toast.LENGTH_SHORT).show()
@@ -2781,6 +3023,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val kid = prefs.kid ?: return@setOnClickListener
                 val isIncome = type == "in"
+                val targetId: String
                 if (curEdit != null) {
                     // v2.2: 수정 — 최초 입력 시각(createdAt)·id 는 그대로 유지한다
                     AllowanceStore.update(
@@ -2790,16 +3033,21 @@ class MainActivity : AppCompatActivity() {
                         memo = memo.text.toString(),
                         category = AllowanceStore.normalizeCategory(cat, isIncome)
                     )
+                    targetId = curEdit.id
                 } else {
-                    AllowanceStore.add(
+                    val added = AllowanceStore.add(
                         this, kid, dstr,
                         isIncome = isIncome,
                         amount = amt,
                         memo = memo.text.toString(),
                         category = AllowanceStore.normalizeCategory(cat, isIncome)
                     )
+                    targetId = added.id
                 }
                 dialog.dismiss()
+                // v2.4: 시트 Allowance 탭에 실시간 반영 (saveAllowance upsert · 실패하면 대기에 남아 재시도)
+                AllowanceStore.addPendingOp(this, kid, PendingOp(AllowanceSync.OP_SAVE, targetId))
+                flushAllowanceOps(kid)
                 renderAllowance()
                 refreshHomeData()
                 Toast.makeText(this, if (curEdit != null) "수정했어요" else "저장했어요", Toast.LENGTH_SHORT).show()
@@ -2835,8 +3083,36 @@ class MainActivity : AppCompatActivity() {
                 )
             }
             words = out
+            quizWords = buildQuizWords(out)
         } catch (_: Throwable) {
             words = emptyList()
+            quizWords = emptyList()
+        }
+    }
+
+    /** v2.4: words28.json + quiz_extra.json(영영풀이·대화) → 퀴즈용 단어 목록 (28단어) */
+    private fun buildQuizWords(list: List<Word>): List<QuizWord> {
+        val extra = HashMap<String, JSONObject>()
+        try {
+            val txt = assets.open("quiz_extra.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val o = JSONObject(txt)
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = o.optJSONObject(k) ?: continue
+                extra[k.lowercase(Locale.ROOT)] = v
+            }
+        } catch (_: Throwable) {
+        }
+        return list.map { w ->
+            val e = extra[w.word.lowercase(Locale.ROOT)]
+            QuizWord(
+                word = w.word, pos = w.pos, mean = w.mean, pron = w.pron,
+                past = w.past, ing = w.ing, pl = w.pl, deriv = w.deriv,
+                tip = w.tip, exEn = w.exEn, exKo = w.exKo, date = w.date,
+                defEn = e?.optString("defEn", "") ?: "",
+                dialog = e?.optString("dialog", "") ?: ""
+            )
         }
     }
 
@@ -2889,11 +3165,23 @@ class MainActivity : AppCompatActivity() {
 
         col.addView(topBar("📚 영단어 공부"))
 
+        // v2.4: 상단 세그먼트 탭 — 📖 단어장 | 🧩 퀴즈 (퀴즈를 푸는 동안에도 공부 시간 자동 카운트 유지)
+        val studyTabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        studyTabDeck = togglePill("📖 단어장", true) { selectStudyTab("deck") }
+        studyTabQuiz = togglePill("🧩 퀴즈", false) { selectStudyTab("quiz") }
+        studyTabRow.addView(studyTabDeck, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+        studyTabRow.addView(studyTabQuiz, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
+        addTopMargin(col, studyTabRow, 10)
+
+        // 단어장(날짜별 단어 카드) 영역 — 퀴즈 탭에서는 숨긴다
+        studyDeckPane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(studyDeckPane)
+
         studyBar = DateBarView(this, studyDate, Ui.todayStr()) { d ->
             studyDate = d
             onStudyDateChanged()
         }
-        addTopMargin(col, studyBar.root, 8)
+        addTopMargin(studyDeckPane, studyBar.root, 8)
 
         // 공부 시간 카드 — 시작/일시정지 버튼 없음: 탭에 들어오면 자동으로 쌓이고, 2분 가만히 있으면 자동 멈춤
         val timerCard = LinearLayout(this).apply {
@@ -2960,7 +3248,7 @@ class MainActivity : AppCompatActivity() {
                 }
             })
         }
-        addTopMargin(col, studySearch, 10)
+        addTopMargin(studyDeckPane, studySearch, 10)
 
         // 정렬 토글 2개: A~Z 알파벳순 / 날짜순(최신 단어가 맨 위)
         val sortRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -2970,7 +3258,7 @@ class MainActivity : AppCompatActivity() {
         studySortDate.setOnClickListener { selectStudySort("date") }
         sortRow.addView(studySortAlpha, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
         sortRow.addView(studySortDate, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
-        addTopMargin(col, sortRow, 8)
+        addTopMargin(studyDeckPane, sortRow, 8)
 
         // 현재 / 전체 + ◀ ▶ 보조 버튼 (카드 슬라이드 외에 탭으로도 이동)
         val navRow = LinearLayout(this).apply {
@@ -2987,7 +3275,7 @@ class MainActivity : AppCompatActivity() {
         navRow.addView(studyBtnPrev)
         navRow.addView(studyTvCounter, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         navRow.addView(studyBtnNext)
-        addTopMargin(col, navRow, 10)
+        addTopMargin(studyDeckPane, navRow, 10)
 
         // 좌우 슬라이드 상세 단어 카드 (화면에 큼직한 카드 1장을 바로 표시)
         studyDeck = StudyDeckView(this).apply {
@@ -3002,12 +3290,23 @@ class MainActivity : AppCompatActivity() {
         cardHost.addView(studyCardBox, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        addTopMargin(col, studyDeck, 10)
+        addTopMargin(studyDeckPane, studyDeck, 10)
 
-        col.addView(Ui.text(this, "카드를 왼쪽·오른쪽으로 밀면 다음·이전 단어로 넘어가요", 11.5f, R.color.text_muted, false).apply {
+        studyDeckPane.addView(Ui.text(this, "카드를 왼쪽·오른쪽으로 밀면 다음·이전 단어로 넘어가요", 11.5f, R.color.text_muted, false).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, 0)
         })
+
+        // v2.4: 🧩 퀴즈 영역 — 단어장 탭에서는 숨긴다
+        studyQuizPane = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        quizBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        studyQuizPane.addView(quizBox)
+        addTopMargin(col, studyQuizPane, 10)
+
+        paintStudyTabs()
         return scroll
     }
 
@@ -3055,7 +3354,7 @@ class MainActivity : AppCompatActivity() {
         studyTvReward.text = "+${Ui.fmtNum(StudyStore.reward(secs))}칩"
         paintStudySort()
         updateStudyStatus()
-        renderStudyDeck()
+        if (studyTab == "quiz") renderQuiz() else renderStudyDeck()
     }
 
     private fun renderStudyTimer(secs: Long) {
@@ -3257,11 +3556,457 @@ class MainActivity : AppCompatActivity() {
         if (auto) {
             Toast.makeText(this, "2분 동안 조작이 없어서 잠시 멈췄어요 · 화면을 만지면 이어집니다", Toast.LENGTH_SHORT).show()
         }
+        // v2.4: 일시정지·화면 이탈 때 오늘 공부 시간을 시트 StudyLog 로 (늘었을 때만)
+        if (studyDate == Ui.todayStr()) sendStudyIfChanged()
         refreshHomeDataIfHome()
     }
 
     private fun refreshHomeDataIfHome() {
         if (currentScreen == SCR_HOME && mainShown) refreshHomeData()
+    }
+
+    /* ─────────────────────── v2.4: 📚 영단어 공부 — 📖 단어장 | 🧩 퀴즈 ─────────────────────── */
+
+    /** 상단 세그먼트 탭 전환 — 퀴즈로 가면 문제가 없을 때 새 퀴즈를 만든다 (타이머는 계속) */
+    private fun selectStudyTab(tab: String) {
+        val target = if (tab == "quiz") "quiz" else "deck"
+        if (target != studyTab) hideStudyKeyboard()
+        studyTab = target
+        paintStudyTabs()
+        if (studyTab == "quiz") {
+            if (quizQuestions.isEmpty()) newQuiz()
+            renderQuiz()
+        } else {
+            renderStudyDeck()
+        }
+        touchStudy()
+    }
+
+    private fun paintStudyTabs() {
+        val quiz = studyTab == "quiz"
+        for ((tv, on) in listOf(studyTabDeck to !quiz, studyTabQuiz to quiz)) {
+            tv.background = Ui.pillBg(this@MainActivity, if (on) R.color.green_600 else R.color.white, 12, if (on) 0 else R.color.green_200)
+            tv.setTextColor(color(if (on) R.color.white else R.color.green_700))
+        }
+        if (::studyDeckPane.isInitialized) studyDeckPane.visibility = if (quiz) View.GONE else View.VISIBLE
+        if (::studyQuizPane.isInitialized) studyQuizPane.visibility = if (quiz) View.VISIBLE else View.GONE
+    }
+
+    /** 지금 이 기기 아이·설정에 맞는 퀴즈 난이도 (자동이면 이름 기준: 이산 중3 · 이서 중1 · 이설·이수·이솔 초6) */
+    private fun currentQuizLevel(): String = QuizLogic.resolveLevel(prefs.quizLevel, prefs.kid)
+
+    /** v2.4: 28단어에서 중복 없이 랜덤 N문제로 새 퀴즈를 만든다 */
+    private fun newQuiz(count: Int = quizCount) {
+        val total = quizWords.size
+        val n = if (total <= 0) 0 else if (count <= 0 || count > total) total else count
+        quizQuestions = if (total > 0) QuizLogic.generate(quizWords, currentQuizLevel(), n, System.nanoTime()) else emptyList()
+        quizRetryMode = false
+        quizIndex = 0
+        quizAnswered = false
+        quizCorrect = 0
+        quizWrong = emptyList()
+        quizFinished = false
+        quizSelectedOption = -1
+        quizInputText = ""
+        quizBuiltFor = (prefs.kid ?: "") + "|" + currentQuizLevel()
+    }
+
+    private fun renderQuiz() {
+        quizBox.removeAllViews()
+        quizInputView = null
+        val kid = prefs.kid
+        val level = currentQuizLevel()
+        val total = quizWords.size
+        if (quizQuestions.isEmpty() && kid != null && total > 0) newQuiz()
+
+        // ── 머리 카드: 아이 · 난이도(학년 자동) + 새 퀴즈 버튼 ──
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 18, R.color.card_bg, R.color.card_stroke)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headRow.addView(
+            Ui.text(this, "🎯 ${kid ?: "이름 없음"} · ${QuizLogic.levelLabel(level)} 난이도", 15.5f, R.color.green_900, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        val newBtn = pillButton(this, "🔄 새 퀴즈", R.color.green_100, R.color.green_700) {
+            newQuiz()
+            touchStudy()
+            renderQuiz()
+        }
+        newBtn.textSize = 12.5f
+        newBtn.setPadding(dp(10), dp(8), dp(10), dp(8))
+        headRow.addView(newBtn)
+        head.addView(headRow)
+        head.addView(
+            Ui.text(
+                this,
+                "${QuizLogic.levelDescription(level)}\n설정: ${QuizLogic.levelSettingLabel(prefs.quizLevel, kid)} · 단어 ${total}개",
+                12f, R.color.text_secondary, false
+            ).apply {
+                setPadding(0, dp(6), 0, 0)
+                setLineSpacing(dp(2).toFloat(), 1.12f)
+            }
+        )
+        addTopMargin(quizBox, head, 0)
+
+        if (quizWords.isEmpty()) {
+            val msg = Ui.text(this, "단어를 불러오지 못했어요", 15f, R.color.text_secondary, false).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(30), dp(8), dp(30))
+            }
+            addTopMargin(quizBox, msg, 10)
+            return
+        }
+
+        // ── 문제 수 선택: 5문제 | 10문제 | 전체 ──
+        val counts = QuizLogic.countChoices(total)
+        val countRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((i, n) in counts.withIndex()) {
+            val on = quizCount == n || (quizCount >= total && n == total)
+            val p = togglePill(QuizLogic.countLabel(n, total), on) {
+                quizCount = n
+                newQuiz(n)
+                touchStudy()
+                renderQuiz()
+            }
+            p.textSize = 13f
+            p.setPadding(dp(4), dp(9), dp(4), dp(9))
+            countRow.addView(p, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = if (i < counts.size - 1) dp(5) else 0
+            })
+        }
+        addTopMargin(quizBox, countRow, 8)
+
+        // ── 결과 화면 ──
+        if (quizFinished) {
+            val totalQ = quizQuestions.size
+            val pct = QuizLogic.scorePercent(quizCorrect, totalQ)
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Ui.cardBg(this@MainActivity, 20, R.color.green_50, R.color.green_200)
+                setPadding(dp(16), dp(14), dp(16), dp(16))
+            }
+            card.addView(
+                Ui.text(
+                    this,
+                    if (quizRetryMode && quizWrong.isEmpty()) "🎉 틀린 문제를 모두 맞혔어요!" else "🎉 퀴즈 결과",
+                    15f, R.color.green_700, true
+                )
+            )
+            card.addView(Ui.text(this, "${quizCorrect} / ${totalQ}", 38f, R.color.green_900, true).apply { setPadding(0, dp(6), 0, 0) })
+            card.addView(
+                Ui.text(this, "${pct}점 · 맞힘 ${quizCorrect} · 틀림 ${quizWrong.size}", 15f, R.color.text_primary, true).apply {
+                    setPadding(0, dp(4), 0, 0)
+                }
+            )
+            addTopMargin(quizBox, card, 10)
+
+            if (quizWrong.isNotEmpty()) {
+                quizBox.addView(Ui.text(this, "틀린 단어 ${quizWrong.size}개", 15f, R.color.text_primary, true).apply { setPadding(dp(2), dp(14), 0, dp(4)) })
+                for (wq in quizWrong) {
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = Ui.cardBg(this@MainActivity, 14, R.color.card_bg, R.color.card_stroke)
+                        setPadding(dp(12), dp(11), dp(12), dp(11))
+                    }
+                    row.addView(Ui.text(this, "❌ ${wq.word}", 16f, R.color.red_600, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    row.addView(Ui.text(this, wq.meaning, 13f, R.color.text_secondary, false))
+                    val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    lp.topMargin = dp(6)
+                    quizBox.addView(row, lp)
+                }
+            }
+            if (quizWrong.isNotEmpty()) {
+                val retry = pillButton(this, "🔁 틀린 문제만 다시 풀기 (${quizWrong.size}문제)", R.color.green_600, R.color.white) { quizRetryWrong() }
+                retry.textSize = 14.5f
+                retry.setPadding(dp(12), dp(13), dp(12), dp(13))
+                addTopMargin(quizBox, retry, 14)
+            }
+            val again = pillButton(this, "🔄 새 퀴즈 시작 (${quizQuestions.size}문제)", R.color.green_100, R.color.green_700) {
+                newQuiz()
+                touchStudy()
+                renderQuiz()
+            }
+            again.textSize = 14.5f
+            again.setPadding(dp(12), dp(13), dp(12), dp(13))
+            addTopMargin(quizBox, again, 8)
+            return
+        }
+
+        // ── 문제 ──
+        val q = quizQuestions.getOrNull(quizIndex) ?: return
+        val progRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        progRow.addView(
+            Ui.text(this, "문제 ${quizIndex + 1} / ${quizQuestions.size}" + if (quizRetryMode) " · 다시 풀기" else "", 14f, R.color.green_700, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        progRow.addView(Ui.text(this, "✅ $quizCorrect · ❌ ${quizWrong.size}", 13.5f, R.color.text_secondary, true))
+        addTopMargin(quizBox, progRow, 12)
+
+        val qCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 20, R.color.green_50, R.color.green_200)
+            setPadding(dp(16), dp(14), dp(16), dp(16))
+        }
+        qCard.addView(Ui.text(this, QuizLogic.typeInstruction(q.type), 13f, R.color.green_700, true))
+        qCard.addView(
+            Ui.text(this, q.prompt, if (q.type == QuizLogic.T_MEANING4) 30f else 21f, R.color.text_primary, true).apply {
+                setPadding(0, dp(8), 0, 0)
+                setLineSpacing(dp(3).toFloat(), 1.15f)
+            }
+        )
+        if (q.sub.isNotBlank()) {
+            qCard.addView(
+                Ui.text(this, q.sub, 14f, R.color.green_700, true).apply {
+                    setPadding(0, dp(10), 0, 0)
+                    setLineSpacing(dp(2).toFloat(), 1.12f)
+                }
+            )
+        }
+        // 주관식 빈칸에만 (첫 글자, 글자 수) 힌트 — 보기(단어 목록)는 제공하지 않는다
+        if (q.hint.isNotBlank()) {
+            qCard.addView(Ui.text(this, "힌트: ${q.hint}", 14.5f, R.color.warn_text, true).apply { setPadding(0, dp(8), 0, 0) })
+        }
+        addTopMargin(quizBox, qCard, 8)
+
+        // ── 답안 입력 ──
+        if (q.isChoice) {
+            if (q.options.size <= 2) {
+                // 괄호 2지선다 — 두 보기를 한 줄에
+                val optsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for ((i, opt) in q.options.withIndex()) {
+                    val tv = quizOptionView(q, i, opt, compact = true)
+                    optsRow.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = if (i == 0) 0 else dp(5)
+                        marginEnd = if (i == q.options.size - 1) 0 else dp(5)
+                    })
+                }
+                addTopMargin(quizBox, optsRow, 10)
+            } else {
+                for ((i, opt) in q.options.withIndex()) {
+                    val tv = quizOptionView(q, i, opt, compact = false)
+                    val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    lp.topMargin = if (i == 0) dp(10) else dp(6)
+                    quizBox.addView(tv, lp)
+                }
+            }
+        } else {
+            val et = EditText(this).apply {
+                hint = "영단어를 쓰세요"
+                textSize = 21f
+                setSingleLine(true)
+                setTextColor(color(if (!quizAnswered) R.color.text_primary else if (quizWrong.none { it.id == q.id }) R.color.green_700 else R.color.red_600))
+                setHintTextColor(color(R.color.text_muted))
+                background = Ui.pillBg(
+                    this@MainActivity,
+                    if (!quizAnswered) R.color.white else if (quizWrong.none { it.id == q.id }) R.color.green_100 else R.color.red_100,
+                    14,
+                    if (!quizAnswered) R.color.green_200 else if (quizWrong.none { it.id == q.id }) R.color.green_600 else R.color.red_600
+                )
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+                isEnabled = !quizAnswered
+                if (quizInputText.isNotEmpty()) setText(quizInputText)
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: Editable?) {
+                        if (!quizAnswered) quizInputText = s?.toString() ?: ""
+                    }
+                })
+                setOnEditorActionListener { _, actionId, _ ->
+                    if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                        quizAnswerTyped()
+                        true
+                    } else false
+                }
+            }
+            quizInputView = et
+            val etLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            etLp.topMargin = dp(10)
+            quizBox.addView(et, etLp)
+            if (!quizAnswered) {
+                val okBtn = pillButton(this, "확인", R.color.green_600, R.color.white) { quizAnswerTyped() }
+                okBtn.textSize = 15f
+                okBtn.setPadding(dp(12), dp(13), dp(12), dp(13))
+                addTopMargin(quizBox, okBtn, 8)
+            }
+        }
+
+        // ── 채점 결과 + 어형 변형 · 문법 해설 카드 (답을 보는 즉시) + 다음 문제 ──
+        if (quizAnswered) {
+            val wasRight = quizWrong.none { it.id == q.id }
+            val banner = Ui.text(
+                this,
+                if (wasRight) "✅ 정답! ${q.word}" else "❌ 아쉬워요 · 정답은 '${q.word}'",
+                17f,
+                if (wasRight) R.color.green_700 else R.color.red_600,
+                true
+            ).apply {
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                background = Ui.pillBg(this@MainActivity, if (wasRight) R.color.green_100 else R.color.red_100, 14, 0)
+            }
+            addTopMargin(quizBox, banner, 12)
+
+            val expCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Ui.cardBg(this@MainActivity, 16, R.color.card_bg, R.color.card_stroke)
+                setPadding(dp(14), dp(12), dp(14), dp(13))
+            }
+            expCard.addView(Ui.text(this, "📘 어형 변형 · 문법 해설", 13.5f, R.color.green_700, true))
+            expCard.addView(
+                Ui.text(this, q.explanation, 14.5f, R.color.text_primary, false).apply {
+                    setPadding(0, dp(6), 0, 0)
+                    setLineSpacing(dp(3).toFloat(), 1.15f)
+                }
+            )
+            addTopMargin(quizBox, expCard, 8)
+
+            val last = quizIndex >= quizQuestions.size - 1
+            val nextBtn = pillButton(this, if (last) "결과 보기 ▶" else "다음 문제 ▶", R.color.green_600, R.color.white) { quizNext() }
+            nextBtn.textSize = 15f
+            nextBtn.setPadding(dp(12), dp(13), dp(12), dp(13))
+            addTopMargin(quizBox, nextBtn, 12)
+
+            try {
+                expCard.post {
+                    try {
+                        expCard.requestRectangleOnScreen(android.graphics.Rect(0, 0, expCard.width, expCard.height + dp(4)))
+                    } catch (_: Throwable) {
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /** 선택형 보기 하나 — 답하기 전에는 탭 가능, 답한 뒤에는 정답(초록) · 고른 오답(빨강) 표시 */
+    private fun quizOptionView(q: QuizQuestion, index: Int, text: String, compact: Boolean): TextView {
+        val correct = index == q.answerIndex
+        val picked = quizSelectedOption == index
+        val fillRes = when {
+            quizAnswered && correct -> R.color.green_100
+            quizAnswered && picked && !correct -> R.color.red_100
+            else -> R.color.white
+        }
+        val strokeRes = when {
+            quizAnswered && correct -> R.color.green_600
+            quizAnswered && picked && !correct -> R.color.red_600
+            quizAnswered -> R.color.card_stroke
+            else -> R.color.green_200
+        }
+        val textColorRes = when {
+            quizAnswered && correct -> R.color.green_700
+            quizAnswered && picked && !correct -> R.color.red_600
+            quizAnswered -> R.color.text_muted
+            else -> R.color.text_primary
+        }
+        val label = if (compact) "( $text )" else text
+        return Ui.text(this, label, if (compact) 19f else 16f, textColorRes, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), if (compact) dp(15) else dp(13), dp(8), if (compact) dp(15) else dp(13))
+            setLineSpacing(dp(2).toFloat(), 1.1f)
+            background = Ui.pillBg(this@MainActivity, fillRes, 14, strokeRes)
+            if (!quizAnswered) {
+                isClickable = true
+                setOnClickListener { quizAnswerChoice(index) }
+            }
+        }
+    }
+
+    private fun quizAnswerTyped() {
+        val q = quizQuestions.getOrNull(quizIndex) ?: return
+        if (quizAnswered || q.isChoice) return
+        val input = (quizInputView?.text?.toString() ?: quizInputText).trim()
+        if (input.isEmpty()) {
+            Toast.makeText(this, "답을 입력해 주세요", Toast.LENGTH_SHORT).show()
+            return
+        }
+        quizInputText = input
+        applyQuizGrade(q, QuizLogic.isCorrect(q, input))
+    }
+
+    private fun quizAnswerChoice(index: Int) {
+        val q = quizQuestions.getOrNull(quizIndex) ?: return
+        if (quizAnswered || !q.isChoice) return
+        quizSelectedOption = index
+        applyQuizGrade(q, QuizLogic.isCorrectChoice(q, index))
+    }
+
+    /** 즉시 채점 — 맞힘/틀림 기록 후 바로 결과·해설 카드를 그린다 */
+    private fun applyQuizGrade(q: QuizQuestion, ok: Boolean) {
+        quizAnswered = true
+        if (ok) quizCorrect++ else quizWrong = quizWrong + q
+        hideQuizKeyboard()
+        renderQuiz()
+    }
+
+    private fun quizNext() {
+        if (quizIndex + 1 >= quizQuestions.size) {
+            quizFinished = true
+        } else {
+            quizIndex++
+            quizAnswered = false
+            quizSelectedOption = -1
+            quizInputText = ""
+        }
+        touchStudy()
+        renderQuiz()
+    }
+
+    /** 틀린 문제만 다시 풀기 — 틀린 문제들을 그대로 다시 낸다 */
+    private fun quizRetryWrong() {
+        val wrong = quizWrong
+        if (wrong.isEmpty()) return
+        quizQuestions = QuizLogic.retrySet(wrong)
+        quizIndex = 0
+        quizAnswered = false
+        quizCorrect = 0
+        quizWrong = emptyList()
+        quizFinished = false
+        quizSelectedOption = -1
+        quizInputText = ""
+        quizRetryMode = true
+        touchStudy()
+        renderQuiz()
+    }
+
+    /** 아이·퀴즈 난이도가 바뀌면 퀴즈를 새로 만든다 (이름 기준 학년 자동 적용) */
+    private fun resetQuizForProfile() {
+        quizQuestions = emptyList()
+        quizIndex = 0
+        quizAnswered = false
+        quizCorrect = 0
+        quizWrong = emptyList()
+        quizFinished = false
+        quizRetryMode = false
+        quizSelectedOption = -1
+        quizInputText = ""
+        quizBuiltFor = ""
+        if (currentScreen == SCR_STUDY && studyTab == "quiz") {
+            newQuiz()
+            renderQuiz()
+        }
+    }
+
+    private fun hideQuizKeyboard() {
+        try {
+            val et = quizInputView ?: return
+            et.clearFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.hideSoftInputFromWindow(et.windowToken, 0)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun hideStudyKeyboard() {
@@ -3271,6 +4016,646 @@ class MainActivity : AppCompatActivity() {
             imm?.hideSoftInputFromWindow(studySearch.windowToken, 0)
         } catch (_: Throwable) {
         }
+    }
+
+    /* ─────────────────────────── 6. 📅 가족 스케줄 (v2.4 · FamilySchedule 실시간 공유) ─────────────────────────── */
+
+    private fun buildScheduleScreen(): ScrollView {
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(color(R.color.bg))
+            visibility = View.GONE
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(18), dp(16), dp(28))
+        }
+        scroll.addView(col)
+
+        schedRefreshBtn = pillButton(this, "↻ 새로고침", R.color.green_100, R.color.green_700) { refreshSchedule(manual = true) }
+        col.addView(topBar("📅 가족 스케줄", schedRefreshBtn))
+
+        schedStatus = Ui.text(this, "", 12f, R.color.text_muted, false).apply { setPadding(dp(4), dp(6), dp(4), 0) }
+        col.addView(schedStatus)
+
+        // 사람 필터 칩: 전체 / 가족 / 이산 / 이서 / 이설 / 이수 / 이솔 (가로 스크롤)
+        val hs = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            clipToPadding = false
+        }
+        val filterRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (f in ScheduleLogic.FILTERS) {
+            val pill = Ui.text(this, f, 14f, R.color.green_700, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(15), dp(9), dp(15), dp(9))
+                setOnClickListener {
+                    schedFilter = f
+                    paintSchedFilters()
+                    renderSchedule()
+                }
+            }
+            schedFilterPills[f] = pill
+            filterRow.addView(pill, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            })
+        }
+        hs.addView(filterRow)
+        addTopMargin(col, hs, 8)
+        paintSchedFilters()
+
+        // 월간 달력 카드 (◀ YYYY년 M월 ▶ + 오늘 · 일요일 시작)
+        val calCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 20, R.color.card_bg, R.color.card_stroke)
+            setPadding(dp(10), dp(10), dp(10), dp(12))
+        }
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val prev = pillButton(this, "◀", R.color.green_100, R.color.green_700) { moveSchedMonth(-1) }
+        prev.setPadding(dp(14), dp(9), dp(14), dp(9))
+        val next = pillButton(this, "▶", R.color.green_100, R.color.green_700) { moveSchedMonth(1) }
+        next.setPadding(dp(14), dp(9), dp(14), dp(9))
+        schedMonthTv = Ui.text(this, "", 18f, R.color.green_900, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+        val todayBtn = pillButton(this, "오늘", R.color.green_100, R.color.green_700) { gotoSchedToday() }
+        nav.addView(prev)
+        nav.addView(schedMonthTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        nav.addView(todayBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+        nav.addView(next)
+        calCard.addView(nav)
+
+        // 요일 머리 (일요일 시작)
+        val wdRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val wds = listOf("일", "월", "화", "수", "목", "금", "토")
+        for ((i, wd) in wds.withIndex()) {
+            val tv = Ui.text(
+                this, wd, 12.5f,
+                if (i == 0) R.color.red_600 else if (i == 6) R.color.blue_600 else R.color.text_secondary, true
+            ).apply { gravity = Gravity.CENTER }
+            wdRow.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        val wdLp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        wdLp.topMargin = dp(8)
+        calCard.addView(wdRow, wdLp)
+
+        schedGridBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        calCard.addView(schedGridBox)
+        addTopMargin(col, calCard, 10)
+
+        // 선택 날짜 일정 + ＋ 일정 추가
+        val dayHead = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        schedDayLabel = Ui.text(this, "", 16f, R.color.text_primary, true)
+        dayHead.addView(schedDayLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val addBtn = pillButton(this, "＋ 일정 추가", R.color.green_600, R.color.white) { showScheduleDialog(null) }
+        dayHead.addView(addBtn)
+        addTopMargin(col, dayHead, 16)
+
+        schedDayBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addTopMargin(col, schedDayBox, 8)
+
+        addTopMargin(col, Ui.text(this, "다가오는 일정", 16f, R.color.text_primary, true), 16)
+        schedUpcomingBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addTopMargin(col, schedUpcomingBox, 8)
+
+        addTopMargin(
+            col,
+            Ui.text(this, "부모님 앱 「우리집 부모님」과 같은 가족 스케줄(FamilySchedule 시트)을 실시간으로 함께 봐요.", 11.5f, R.color.text_muted, false).apply {
+                setLineSpacing(dp(2).toFloat(), 1.15f)
+            },
+            16
+        )
+        return scroll
+    }
+
+    private fun paintSchedFilters() {
+        for ((f, tv) in schedFilterPills) {
+            val on = f == schedFilter
+            tv.background = Ui.pillBg(this@MainActivity, if (on) R.color.green_600 else R.color.white, 999, if (on) 0 else R.color.green_200)
+            tv.setTextColor(color(if (on) R.color.white else R.color.green_700))
+        }
+    }
+
+    /** 새로고침 버튼 — GET ?action=list 로 FamilySchedule 실시간 재조회 (스케줄·용돈·정산 한 번에) */
+    private fun refreshSchedule(manual: Boolean) {
+        refreshSettle(force = true, manual = manual)
+    }
+
+    private fun moveSchedMonth(delta: Int) {
+        var y = schedYear
+        var m = schedMonth + delta
+        if (m < 1) {
+            m = 12
+            y -= 1
+        } else if (m > 12) {
+            m = 1
+            y += 1
+        }
+        schedYear = y
+        schedMonth = m
+        renderSchedule()
+    }
+
+    private fun gotoSchedToday() {
+        val today = Ui.todayStr()
+        val d = Ui.parseDate(today)
+        if (d != null) {
+            schedYear = d.year
+            schedMonth = d.monthValue
+        }
+        schedSelectedDate = today
+        renderSchedule()
+    }
+
+    private fun scheduleStatusText(): String {
+        return when {
+            settleFetching && !schedulesLoaded -> "불러오는 중…"
+            settleError.isNotEmpty() -> "조회 실패 — $settleError (마지막 조회 ${if (scheduleLastFetchAt > 0) Ui.fmtTimeHm(scheduleLastFetchAt) else "-"})"
+            scheduleLastFetchAt > 0 -> "실시간 공유 · 마지막 조회 ${Ui.fmtTimeHm(scheduleLastFetchAt)}"
+            else -> "가족 모두와 실시간 공유 · 화면에 들어오면 자동으로 불러와요"
+        }
+    }
+
+    private fun renderSchedule() {
+        if (!::schedGridBox.isInitialized) return
+        schedRefreshBtn.alpha = if (settleFetching) 0.4f else 1f
+        schedRefreshBtn.isEnabled = !settleFetching
+        schedStatus.text = scheduleStatusText()
+        paintSchedFilters()
+        schedMonthTv.text = "${schedYear}년 ${schedMonth}월"
+        val today = Ui.todayStr()
+
+        // ── 월간 달력 그리드 (일요일 시작) — 일정 있는 날짜에 색깔 점 ──
+        schedGridBox.removeAllViews()
+        val cells = ScheduleLogic.buildMonthCells(schedYear, schedMonth)
+        var idx = 0
+        while (idx < cells.size) {
+            val week = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (c in 0 until 7) {
+                val d = cells.getOrNull(idx + c)
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(0, dp(4), 0, dp(3))
+                }
+                if (d == null) {
+                    week.addView(cell, LinearLayout.LayoutParams(0, dp(50), 1f))
+                    continue
+                }
+                val ds = d.toString()
+                val sel = ds == schedSelectedDate
+                val isToday = ds == today
+                val num = Ui.text(
+                    this, d.dayOfMonth.toString(), 15f,
+                    if (sel) R.color.white else if (c == 0) R.color.red_600 else if (c == 6) R.color.blue_600 else R.color.text_primary,
+                    sel || isToday
+                ).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(9), dp(3), dp(9), dp(3))
+                    background = when {
+                        sel -> Ui.pillBg(this@MainActivity, R.color.green_600, 999, 0)
+                        isToday -> Ui.pillBg(this@MainActivity, R.color.green_100, 999, R.color.green_600)
+                        else -> null
+                    }
+                }
+                cell.addView(num)
+                val dotRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                val dots = ScheduleLogic.dotsForDate(schedules, ds, schedFilter, 3)
+                for ((ci, hex) in dots.withIndex()) {
+                    val dv = Ui.dotView(this, ScheduleLogic.parseHexColor(hex), 6)
+                    val dlp = LinearLayout.LayoutParams(dp(6), dp(6))
+                    dlp.marginStart = if (ci == 0) 0 else dp(2)
+                    dlp.topMargin = dp(3)
+                    dotRow.addView(dv, dlp)
+                }
+                cell.addView(dotRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(12)))
+                cell.isClickable = true
+                cell.setOnClickListener {
+                    schedSelectedDate = ds
+                    renderSchedule()
+                }
+                week.addView(cell, LinearLayout.LayoutParams(0, dp(50), 1f))
+            }
+            schedGridBox.addView(week)
+            idx += 7
+        }
+
+        // ── 선택 날짜 일정 ──
+        val dayList = ScheduleLogic.onDate(schedules, schedSelectedDate, schedFilter)
+        schedDayLabel.text = "${ScheduleLogic.dayLabel(schedSelectedDate)} 일정 ${dayList.size}건"
+        schedDayBox.removeAllViews()
+        when {
+            !schedulesLoaded && settleFetching -> schedDayBox.addView(
+                Ui.text(this, "불러오는 중…", 13.5f, R.color.text_secondary, false).apply { setPadding(0, dp(6), 0, dp(6)) }
+            )
+            dayList.isEmpty() -> schedDayBox.addView(
+                Ui.text(this, "이 날짜에는 일정이 없어요 — '＋ 일정 추가'로 새 일정을 넣어 보세요.", 13.5f, R.color.text_secondary, false).apply {
+                    setPadding(0, dp(6), 0, dp(6))
+                }
+            )
+            else -> for (s in dayList) {
+                val card = buildScheduleCard(s, withDate = false, selectOnClick = false)
+                val clp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                clp.topMargin = dp(6)
+                schedDayBox.addView(card, clp)
+            }
+        }
+
+        // ── 다가오는 일정 (오늘 이후 · 선택 날짜에 이미 보이는 건 제외) ──
+        schedUpcomingBox.removeAllViews()
+        val upcoming = ScheduleLogic.upcoming(schedules, today, schedFilter, 12)
+        val shownIds = dayList.map { it.id }.toSet()
+        val rest = upcoming.filter { it.id !in shownIds }
+        when {
+            !schedulesLoaded && settleFetching -> schedUpcomingBox.addView(
+                Ui.text(this, "불러오는 중…", 13.5f, R.color.text_secondary, false).apply { setPadding(0, dp(6), 0, dp(6)) }
+            )
+            rest.isEmpty() -> schedUpcomingBox.addView(
+                Ui.text(this, "다가오는 일정이 없어요.", 13.5f, R.color.text_secondary, false).apply { setPadding(0, dp(6), 0, dp(6)) }
+            )
+            else -> for (s in rest) {
+                val card = buildScheduleCard(s, withDate = true, selectOnClick = true)
+                val ulp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                ulp.topMargin = dp(6)
+                schedUpcomingBox.addView(card, ulp)
+            }
+        }
+    }
+
+    /** 일정 카드 한 장 — 색 점 · 시각 배지 · 제목 · 대상 배지 · 메모 · 입력자 · 수정/삭제 */
+    private fun buildScheduleCard(s: ScheduleItem, withDate: Boolean, selectOnClick: Boolean): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 18, R.color.card_bg, R.color.card_stroke)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        if (selectOnClick) {
+            c.isClickable = true
+            c.setOnClickListener {
+                val d = Ui.parseDate(s.date)
+                schedSelectedDate = s.date
+                if (d != null) {
+                    schedYear = d.year
+                    schedMonth = d.monthValue
+                }
+                renderSchedule()
+            }
+        }
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val dot = Ui.dotView(this, ScheduleLogic.parseHexColor(s.color), 12)
+        row1.addView(dot, LinearLayout.LayoutParams(dp(12), dp(12)).apply {
+            topMargin = dp(5)
+            marginEnd = dp(8)
+        })
+        val timeBadge = Ui.badge(
+            this,
+            if (s.time.isNotBlank()) R.color.green_100 else R.color.gray_100,
+            if (s.time.isNotBlank()) R.color.green_700 else R.color.text_secondary
+        ).apply {
+            text = ScheduleLogic.timeLabel(s)
+            textSize = 12.5f
+            setPadding(dp(9), dp(4), dp(9), dp(4))
+        }
+        row1.addView(timeBadge)
+        row1.addView(
+            Ui.text(this, s.title, 16.5f, R.color.text_primary, true).apply {
+                setPadding(dp(8), 0, dp(6), 0)
+                maxLines = 2
+                ellipsize = TextUtils.TruncateAt.END
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row1.addView(Ui.badge(this, R.color.amber_100, R.color.warn_text).apply {
+            text = ScheduleLogic.whoLabel(s.who)
+            textSize = 11.5f
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        })
+        c.addView(row1)
+
+        val meta = ArrayList<String>()
+        val range = ScheduleLogic.rangeLabel(s)
+        if (withDate) {
+            meta.add(if (range.isNotEmpty()) "${ScheduleLogic.dateLabel(s.date)} ~ ${ScheduleLogic.dateLabel(s.endDate)}" else ScheduleLogic.dateLabel(s.date))
+        } else if (range.isNotEmpty()) {
+            meta.add(range)
+        }
+        if (s.memo.isNotBlank()) meta.add(s.memo)
+        if (meta.isNotEmpty()) {
+            c.addView(Ui.text(this, meta.joinToString(" · "), 13.5f, R.color.text_secondary, false).apply {
+                setPadding(0, dp(6), 0, 0)
+                setLineSpacing(dp(2).toFloat(), 1.12f)
+            })
+        }
+        val byParts = ArrayList<String>()
+        if (s.createdBy.isNotBlank()) byParts.add("입력: ${s.createdBy}")
+        val at = ScheduleLogic.updatedLabel(s.updatedAt)
+        if (at.isNotEmpty()) byParts.add(at)
+        if (byParts.isNotEmpty()) {
+            c.addView(Ui.text(this, byParts.joinToString(" · "), 12f, R.color.text_muted, false).apply { setPadding(0, dp(3), 0, 0) })
+        }
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+        }
+        val editBtn = Ui.text(this, "수정", 12.5f, R.color.green_700, true).apply {
+            setPadding(dp(12), dp(8), dp(8), dp(4))
+            setOnClickListener { showScheduleDialog(s) }
+        }
+        val delBtn = Ui.text(this, "삭제", 12.5f, R.color.red_600, true).apply {
+            setPadding(dp(8), dp(8), 0, dp(4))
+            setOnClickListener { askDeleteSchedule(s) }
+        }
+        btnRow.addView(editBtn)
+        btnRow.addView(delBtn)
+        val blp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        blp.topMargin = dp(4)
+        c.addView(btnRow, blp)
+        return c
+    }
+
+    private fun askDeleteSchedule(s: ScheduleItem) {
+        AlertDialog.Builder(this)
+            .setTitle("일정 삭제")
+            .setMessage("${s.title}\n${s.date}${if (s.time.isNotBlank()) " ${s.time}" else ""} · ${ScheduleLogic.whoLabel(s.who)}\n이 일정을 삭제할까요?\n되돌릴 수 없어요. (가족 모두의 앱에서 사라져요)")
+            .setNegativeButton("취소", null)
+            .setPositiveButton("삭제") { _, _ -> deleteSchedule(s) }
+            .show()
+    }
+
+    /** POST deleteSchedule — 성공하면 목록·캐시에서 빼고 다시 그린다 */
+    private fun deleteSchedule(s: ScheduleItem) {
+        Thread {
+            val r = try {
+                SheetClient.deleteSchedule(prefs.apiUrl, s.id)
+            } catch (_: Throwable) {
+                SheetClient.WriteResult(false, "network")
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (r.ok) {
+                    schedules = ScheduleLogic.remove(schedules, s.id)
+                    ScheduleStore.save(this, schedules)
+                    renderSchedule()
+                    refreshHomeData()
+                    Toast.makeText(this, "일정을 삭제했어요", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "삭제 실패 — ${r.error}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
+    }
+
+    /** 일정 추가(edit == null) · 수정 — createdBy 는 현재 기기 아이 이름 */
+    private fun showScheduleDialog(edit: ScheduleItem?) {
+        if (prefs.kid == null) {
+            showProfileDialog(first = true)
+            return
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(10), dp(20), dp(4))
+        }
+
+        fun input(hint: String, text: String = ""): EditText {
+            return EditText(this).apply {
+                this.hint = hint
+                inputType = InputType.TYPE_CLASS_TEXT
+                textSize = 16f
+                setText(text)
+                setTextColor(color(R.color.text_primary))
+                setHintTextColor(color(R.color.text_muted))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = Ui.cardBg(this@MainActivity, 12, R.color.white, R.color.card_stroke)
+            }
+        }
+        fun lab(s: String): TextView = Ui.text(this, s, 13f, R.color.text_secondary, true).apply { setPadding(0, dp(13), 0, 0) }
+        fun topLp(marginDp: Int = 6): LinearLayout.LayoutParams =
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(marginDp) }
+        fun pickDate(et: EditText) {
+            val cur = Ui.parseDate(et.text.toString().trim()) ?: Ui.parseDate(Ui.todayStr())
+            if (cur != null) {
+                try {
+                    android.app.DatePickerDialog(this@MainActivity, { _, y, m, dd ->
+                        et.setText(String.format(Locale.KOREA, "%04d-%02d-%02d", y, m + 1, dd))
+                    }, cur.year, cur.monthValue - 1, cur.dayOfMonth).show()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
+        var selWho = ScheduleLogic.normalizeWho(edit?.who)
+        var selColor = ScheduleLogic.normalizeColor(edit?.color)
+        if (selColor !in ScheduleLogic.COLORS) selColor = ScheduleLogic.COLORS[0]
+
+        val titleEt = input("예: 가족 저녁 · 치과 예약", edit?.title ?: "")
+        col.addView(lab("제목"))
+        col.addView(titleEt, topLp(6))
+
+        val dateEt = input("YYYY-MM-DD", edit?.date ?: schedSelectedDate)
+        dateEt.isFocusable = false
+        dateEt.isClickable = true
+        dateEt.setOnClickListener { pickDate(dateEt) }
+        col.addView(lab("날짜"))
+        col.addView(dateEt, topLp(6))
+
+        val timeEt = input("예: 18:30 — 비우면 종일", edit?.time ?: "")
+        col.addView(lab("시간 (선택)"))
+        col.addView(timeEt, topLp(6))
+
+        val endEt = input("YYYY-MM-DD — 비우면 하루 일정", edit?.endDate ?: "")
+        endEt.isFocusable = false
+        endEt.isClickable = true
+        endEt.setOnClickListener { pickDate(endEt) }
+        endEt.setOnLongClickListener {
+            endEt.setText("")
+            true
+        }
+        val endRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        endRow.addView(endEt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val clearEnd = pillButton(this, "비우기", R.color.green_100, R.color.green_700) { endEt.setText("") }
+        endRow.addView(clearEnd, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        col.addView(lab("종료일 (선택 · 여러 날 일정)"))
+        col.addView(endRow, topLp(6))
+
+        // 대상 — 4개씩 줄바꿈 (가족전체 · 엄마 · 아빠 · 이산 ...)
+        col.addView(lab("대상"))
+        val whoBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val whoPills = ArrayList<Pair<TextView, String>>()
+        lateinit var paintWho: () -> Unit
+        paintWho = {
+            for ((tv, w) in whoPills) {
+                val on = w == selWho
+                tv.background = Ui.pillBg(this@MainActivity, if (on) R.color.green_600 else R.color.white, 12, if (on) 0 else R.color.green_200)
+                tv.setTextColor(color(if (on) R.color.white else R.color.green_700))
+            }
+        }
+        val whos = ScheduleLogic.WHO_LIST
+        var wi = 0
+        while (wi < whos.size) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (j in 0 until 4) {
+                val k = wi + j
+                if (k >= whos.size) {
+                    row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                    continue
+                }
+                val w = whos[k]
+                val tv = Ui.text(this, ScheduleLogic.whoLabel(w), 14.5f, R.color.green_700, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(4), dp(11), dp(4), dp(11))
+                    setOnClickListener {
+                        selWho = w
+                        paintWho()
+                    }
+                }
+                whoPills.add(tv to w)
+                row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = if (j < 3) dp(6) else 0
+                })
+            }
+            val rlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            rlp.topMargin = dp(6)
+            whoBox.addView(row, rlp)
+            wi += 4
+        }
+        paintWho()
+        col.addView(whoBox, topLp(2))
+
+        // 색깔 (달력 점 색)
+        col.addView(lab("색깔 (달력 점 색)"))
+        val colorRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun renderColors() {
+            colorRow.removeAllViews()
+            for (hex in ScheduleLogic.COLORS) {
+                val on = hex == selColor
+                val v = View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(ScheduleLogic.parseHexColor(hex))
+                        if (on) setStroke(dp(3), color(R.color.text_primary))
+                    }
+                    setOnClickListener {
+                        selColor = hex
+                        renderColors()
+                    }
+                }
+                val lp = LinearLayout.LayoutParams(dp(30), dp(30))
+                lp.marginEnd = dp(8)
+                lp.topMargin = dp(6)
+                colorRow.addView(v, lp)
+            }
+        }
+        renderColors()
+        col.addView(colorRow, topLp(2))
+
+        val memoEt = input("예: 3시 픽업", edit?.memo ?: "")
+        col.addView(lab("메모 (선택)"))
+        col.addView(memoEt, topLp(6))
+
+        col.addView(
+            Ui.text(this, "저장하면 FamilySchedule 시트에 바로 반영되고, 가족 모두의 앱에 실시간으로 보여요. (입력: ${prefs.kid} 기기)", 12f, R.color.text_secondary, false).apply {
+                setPadding(0, dp(10), 0, 0)
+                setLineSpacing(dp(2).toFloat(), 1.12f)
+            }
+        )
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (edit == null) "일정 추가" else "일정 수정")
+            .setView(ScrollView(this).apply { addView(col) })
+            .setNegativeButton("취소", null)
+            .setPositiveButton("저장", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val title = titleEt.text.toString().replace(Regex("\\s+"), " ").trim()
+                val date = dateEt.text.toString().trim()
+                val end = endEt.text.toString().trim()
+                val timeRaw = timeEt.text.toString().trim()
+                when {
+                    title.isEmpty() -> {
+                        Toast.makeText(this@MainActivity, "일정 제목을 넣어 주세요", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    !ScheduleLogic.validDateStr(date) -> {
+                        Toast.makeText(this@MainActivity, "날짜는 YYYY-MM-DD 형식으로 넣어 주세요", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    end.isNotEmpty() && !ScheduleLogic.validDateStr(end) -> {
+                        Toast.makeText(this@MainActivity, "종료일은 YYYY-MM-DD 형식으로 넣어 주세요 (비워 두면 하루 일정)", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    !ScheduleLogic.isTimeInputValid(timeRaw) -> {
+                        Toast.makeText(this@MainActivity, "시간은 HH:mm 형식(예: 18:30)으로 넣어 주세요", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                }
+                val time = ScheduleLogic.normalizeTime(timeRaw)
+                var endDate = if (end.length >= 10) end else ""
+                if (endDate.isNotEmpty() && endDate < date) endDate = date
+                val kid = prefs.kid ?: return@setOnClickListener
+                val item = ScheduleItem(
+                    id = edit?.id ?: "",
+                    date = date,
+                    time = time,
+                    endDate = endDate,
+                    title = title,
+                    who = ScheduleLogic.normalizeWho(selWho),
+                    memo = memoEt.text.toString().trim(),
+                    color = ScheduleLogic.normalizeColor(selColor),
+                    createdBy = kid,
+                    updatedAt = edit?.updatedAt ?: ""
+                )
+                dialog.dismiss()
+                saveSchedule(item, isNew = edit == null)
+            }
+        }
+        dialog.show()
+    }
+
+    /** POST saveSchedule — 성공하면 서버가 정리해 돌려준 일정으로 목록·캐시를 갱신한다 */
+    private fun saveSchedule(item: ScheduleItem, isNew: Boolean) {
+        val kid = prefs.kid ?: return
+        Thread {
+            val r = try {
+                SheetClient.saveSchedule(prefs.apiUrl, item, kid)
+            } catch (_: Throwable) {
+                SheetClient.ScheduleSaveResult(false, null, "network")
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (r.ok) {
+                    val saved = r.item ?: item.copy(id = item.id.ifBlank { "local" + System.currentTimeMillis().toString(36) })
+                    schedules = ScheduleLogic.upsert(schedules, saved)
+                    schedulesLoaded = true
+                    scheduleLastFetchAt = System.currentTimeMillis()
+                    ScheduleStore.save(this, schedules)
+                    // 달력·선택 날짜를 저장한 일정에 맞춰 보여 준다
+                    val d = Ui.parseDate(saved.date)
+                    schedSelectedDate = saved.date
+                    if (d != null) {
+                        schedYear = d.year
+                        schedMonth = d.monthValue
+                    }
+                    renderSchedule()
+                    refreshHomeData()
+                    Toast.makeText(this, if (isNew) "일정을 추가했어요" else "일정을 수정했어요", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(this, "저장 실패 — ${r.error}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }.start()
     }
 
     /* ─────────────────────────── 유틸 ─────────────────────────── */

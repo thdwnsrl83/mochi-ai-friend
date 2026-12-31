@@ -7,29 +7,10 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * 용돈기입장 한 줄 (이 기기 · 본인 이름 전용 로컬 저장).
- *  - date      : 사용 날짜 (YYYY-MM-DD)
- *  - isIncome  : true = 수입, false = 지출
- *  - amount    : 금액(원)
- *  - memo      : 내용
- *  - category  : 분류 — 지출(간식·식사·학용품·취미·쇼핑·기타) / 수입(용돈·선물·심부름·기타), 없으면 "기타"
- *  - createdAt : 최초 입력 시각 (ms) — 화면에 "최초 입력: YYYY-MM-DD HH:mm" 로 표시
- */
-data class AllowanceEntry(
-    val id: String,
-    val date: String,
-    val isIncome: Boolean,
-    val amount: Int,
-    val memo: String,
-    val category: String,
-    val createdAt: Long
-)
-
-data class AllowanceSummary(val totalIn: Int, val totalOut: Int, val balance: Int)
-
-/**
- * 용돈기입장 저장소 — SharedPreferences JSON, 아이 이름별로 따로 보관한다.
- * 다른 형제·자매 기록은 읽지도 쓰지도 않는다.
+ * 용돈기입장 한 줄 (AllowanceEntry) · 요약(AllowanceSummary) · 시트 한 줄(RemoteAllowance) 은
+ * v2.4 에서 AllowanceModels.kt 로 옮겼다 (순수 로직 단위 테스트용).
+ *
+ * v2.4: 시트 `Allowance` 탭 반영 대기(pending ops) 도 여기서 보관한다 — 키 "p_<아이>".
  */
 object AllowanceStore {
 
@@ -162,6 +143,70 @@ object AllowanceStore {
         )
         save(context, kid, cur)
         return true
+    }
+
+    /** v2.4: 로컬 목록을 통째로 바꿔 저장한다 (시트 병합 결과 반영) */
+    fun replace(context: Context, kid: String, list: List<AllowanceEntry>) {
+        save(context, kid, list)
+    }
+
+    /* ─────────────────────── v2.4: 시트 반영 대기(pending ops) ─────────────────────── */
+
+    private fun opsKey(kid: String) = "p_$kid"
+
+    /** 아직 시트에 반영하지 못한 변경 목록 (없으면 빈 목록) */
+    fun pendingOps(context: Context, kid: String): List<PendingOp> {
+        val out = ArrayList<PendingOp>()
+        val raw = try {
+            sp(context).getString(opsKey(kid), null)
+        } catch (_: Throwable) {
+            null
+        }
+        if (raw.isNullOrBlank()) return out
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val op = o.optString("op", "")
+                val id = o.optString("id", "")
+                if (id.isEmpty()) continue
+                if (op != AllowanceSync.OP_SAVE && op != AllowanceSync.OP_DELETE) continue
+                out.add(PendingOp(op, id))
+            }
+        } catch (_: Throwable) {
+        }
+        return out
+    }
+
+    fun setPendingOps(context: Context, kid: String, ops: List<PendingOp>) {
+        try {
+            if (ops.isEmpty()) {
+                sp(context).edit().remove(opsKey(kid)).apply()
+                return
+            }
+            val arr = JSONArray()
+            for (p in ops) arr.put(JSONObject().put("op", p.op).put("id", p.id))
+            sp(context).edit().putString(opsKey(kid), arr.toString()).apply()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 변경 하나를 대기에 더한다 (AllowanceSync.enqueue 규칙) */
+    fun addPendingOp(context: Context, kid: String, op: PendingOp) {
+        setPendingOps(context, kid, AllowanceSync.enqueue(pendingOps(context, kid), op))
+    }
+
+    /** 처리 끝난 대기 하나를 뺀다 */
+    fun removePendingOp(context: Context, kid: String, done: PendingOp) {
+        setPendingOps(context, kid, AllowanceSync.dequeue(pendingOps(context, kid), done))
+    }
+
+    /** 이 아이의 대기를 모두 지운다 (아이 변경 등) */
+    fun clearPendingOps(context: Context, kid: String) {
+        try {
+            sp(context).edit().remove(opsKey(kid)).apply()
+        } catch (_: Throwable) {
+        }
     }
 
     fun summary(list: List<AllowanceEntry>): AllowanceSummary {

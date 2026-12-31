@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -43,6 +44,28 @@ object Ui {
             cornerRadius = dp(c, radiusDp).toFloat()
             setColor(color(c, fillRes))
             if (strokeRes != 0) setStroke(dp(c, 1), color(c, strokeRes))
+        }
+    }
+
+    /** v2.4: 색 Int 로 직접 만드는 알약 배경 (스케줄 색 #RRGGBB 등) */
+    fun pillBgColor(c: Context, fillColor: Int, radiusDp: Int = 999, strokeColor: Int = 0, strokeDp: Int = 1): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(c, radiusDp).toFloat()
+            setColor(fillColor)
+            if (strokeColor != 0) setStroke(dp(c, strokeDp), strokeColor)
+        }
+    }
+
+    /** v2.4: 작은 색 점 (스케줄 색 · 달력 표시) */
+    fun dotView(c: Context, colorInt: Int, sizeDp: Int): View {
+        val s = dp(c, sizeDp)
+        return View(c).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(colorInt)
+            }
+            layoutParams = ViewGroup.LayoutParams(s, s)
         }
     }
 

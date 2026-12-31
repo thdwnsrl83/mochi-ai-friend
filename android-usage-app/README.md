@@ -6,7 +6,20 @@
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
-- 버전: **v2.3** (`versionCode 7`, `versionName 2.3`) — v1.0~v2.2와 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…`)라서 위로 덮어쓰기 설치됨
+- 버전: **v2.4** (`versionCode 8`, `versionName 2.4`) — v1.0~v2.3과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+
+## v2.4 변경 (2027-01-01)
+
+- **홈 2열×3줄 6칸 대칭**: `핸드폰 & 태블릿`(사용시간 | 초과사용시간 정산) · `키오스크 | 용돈기입장` · **`영단어 공부 | 📅 가족 스케줄`**. 마지막 줄 전체폭이던 영단어 카드를 반으로 줄이고 가족 스케줄 카드를 나란히 넣었다. 가족 스케줄 카드 부제는 `오늘 일정 N건` 또는 `다음 · 1/5(화) 18:30 가족회의` / `일정 없음` (`ScheduleLogic.homeSubtitle`).
+- **`📅 가족 스케줄` 화면 (`SCR_SCHEDULE`) — 부모님 앱과 실시간 공유**: `GET ?action=list` 의 `schedules[]`(FamilySchedule 시트)를 화면 진입 시 + `↻ 새로고침` 버튼으로 조회. 월간 달력(`◀ YYYY년 M월 ▶` + `오늘`, 일요일 시작)에 일정 있는 날짜 색깔 점(최대 3개), 사람 필터 칩 `전체 / 가족 / 이산 / 이서 / 이설 / 이수 / 이솔`, 선택 날짜 일정 목록 + 다가오는 일정, `＋ 일정 추가` / `수정` / `삭제` → `POST saveSchedule` / `deleteSchedule` (`createdBy` = 현재 기기 아이 이름). 마지막으로 받은 목록은 `ScheduleStore`(SharedPreferences)에 캐시해 앱을 열자마자 보여 준다.
+- **`📒 용돈기입장` 실시간 시트 연동 (Allowance 탭)**: 화면 진입 시 `GET ?action=list` 의 `allowances[]` 에서 **내 이름(Prefs.kid)만** 골라 로컬에 병합(`AllowanceSync.mine/merge`)하고, 추가·수정·삭제는 `POST saveAllowance` / `deleteAllowance` 로 시트에 바로 반영한다. 시트에 없는 로컬 항목은 `save` 대기로 올려 **최초 1회 안전 업로드(upsert)** — 기존 로컬 내역을 잃지 않는다. 시트에만 있는 내역(부모님 앱에서 넣은 것 등)은 로컬로 합쳐 보여 주고, 같은 id 는 로컬 값을 유지한다. 실패한 변경은 `AllowanceStore` 대기 목록(`p_<아이>`)에 남아 ticker(30초)·화면 진입·다음 변경 때 재시도하며, 삭제 대기 중인 id 는 시트에 남아 있어도 되살리지 않는다.
+- **`📚 영단어 공부` 공부 시간 → 시트 StudyLog 탭**: `POST saveStudyLog` (`date, kid, seconds` — 서버가 (날짜·아이) 1행 upsert, chips 계산, settled 유지). **60초마다**(공부 타이머 틱) · **화면을 나갈 때**(`showScreen`/`pauseStudy`/`onPause`/`onStop`) · **21:00 정산 때**(`SendWorker`) · 15분 주기(`PeriodicWorker`) · 앱 열기(`enterMain`)에, 마지막으로 보낸 초(`Prefs.studySentSec`)보다 늘었을 때만 보낸다(`StudySync` · `StudySyncLogic`).
+- **`📚 영단어 공부` 안의 `🧩 퀴즈` 서브 탭**: 상단 세그먼트 `📖 단어장 | 🧩 퀴즈` — 퀴즈를 푸는 동안에도 공부 시간 자동 카운트 유지.
+  - **학년별 자동 난이도**(`QuizLogic.levelForKid`, 설정 화면에서 `자동/초6/중1/중3` 변경 가능 · 기본 자동): `이산` → **중3**(영문 예문 빈칸 + 4지선다 뜻 + 문맥 선택) · `이서` → **중1**(대화 빈칸 + 뜻 맞추기 + 영영풀이) · `이설·이수·이솔` → **초6**(한글 뜻 보고 영단어 쓰기 + 쉬운 문장 빈칸 + 괄호 2지선다).
+  - `assets/words28.json` 28단어 + `assets/quiz_extra.json`(28단어 영영풀이·대화)에서 **중복 없이 랜덤 N문제**(`5문제 / 10문제 / 전체`, 기본 10) 자체 생성.
+  - **보기(단어 목록) 없음** — 주관식 빈칸에는 `힌트: (j, 5글자)`(첫 글자·글자 수) + `[한글 뜻]`/`[한글 해석]` 만.
+  - 즉시 채점(진행 중 `✅ N · ❌ M`) → 정답/오답 배너 + **`📘 어형 변형 · 문법 해설` 카드**(과거·-ing·복수·파생어·팁·예문) 즉시 노출 → `다음 문제`. 끝나면 점수(`8 / 10 · 80점`)와 틀린 단어 목록 + **`🔁 틀린 문제만 다시 풀기`** · `🔄 새 퀴즈 시작`.
+- 순수 로직 파일(Android 의존 없음 — JVM 단위 테스트 대상): `QuizLogic.kt` · `ScheduleLogic.kt` · `AllowanceSync.kt` · `AllowanceModels.kt` · `StudySyncLogic.kt`.
 
 ## v2.3 변경 (2026-12-31)
 

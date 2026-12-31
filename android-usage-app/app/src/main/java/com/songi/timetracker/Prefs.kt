@@ -125,6 +125,43 @@ class Prefs(context: Context) {
             sp.edit().putLong("lastShareAt", v).apply()
         }
 
+    /**
+     * v2.4: 퀴즈 난이도 설정 — "auto"(기본: 아이 이름 기준 자동) | "elem6"(초6) | "mid1"(중1) | "mid3"(중3)
+     * 부모님 PIN 설정 화면에서 바꿀 수 있다.
+     */
+    var quizLevel: String
+        get() = sp.getString("quizLevel", QuizLogic.LEVEL_AUTO) ?: QuizLogic.LEVEL_AUTO
+        set(v) {
+            sp.edit().putString("quizLevel", v).apply()
+        }
+
+    /** v2.4: 날짜별로 시트 StudyLog 에 마지막으로 보낸 공부 시간(초) — 늘었을 때만 다시 보낸다 */
+    fun studySentSec(date: String): Long {
+        return try {
+            sp.getLong("studySent_$date", 0L)
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    fun markStudySent(date: String, secs: Long) {
+        try {
+            val ed = sp.edit().putLong("studySent_$date", secs)
+            // 최근 30일치만 남기고 정리
+            val cutoff = LocalDate.parse(date).minusDays(30).toString()
+            for (k in sp.all.keys.toList()) {
+                if (!k.startsWith("studySent_")) continue
+                if (k.substring("studySent_".length) < cutoff) ed.remove(k)
+            }
+            ed.apply()
+        } catch (_: Throwable) {
+            try {
+                sp.edit().putLong("studySent_$date", secs).apply()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     /** 날짜별 전송 성공 기록 읽기 (없으면 빈 맵) */
     fun sentMap(): Map<String, Long> {
         val out = HashMap<String, Long>()
