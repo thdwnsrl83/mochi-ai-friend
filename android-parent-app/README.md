@@ -1,13 +1,25 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.5
+# 우리집 부모님 (SongiParentApp.apk) v1.6
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.5** (`versionCode 6`, `versionName 1.5`) — v1.4 의 7탭·Optimistic UI·캐시·Words·시험지 PDF 그대로 + **📅 스케줄 시작 시간 `TimePickerDialog`·「하루 종일」 버튼 · 📖 영단어 단어장 기본 접힘(토글) · 시험지 PDF 카드 바로 아래**
+- 버전: **v1.6** (`versionCode 7`, `versionName 1.6`) — v1.5 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·`TimePickerDialog`·단어장 접힘 그대로 + **🕒 타임라인 📲 설치 / 🗑️ 삭제 표시 · 📍 실시간 미니 핀 축소 · 🗺️ 전체화면 동선 지도(◎ 머묾 · 작은 이동점 · 말풍선) · 지도 성능 최적화 3종**
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라·위치 없음 — 지도는 WebView 로만 표시)
 - 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 8** — list 15초 캐시+무효화 · saveSchedule 클라이언트 id 채택 · `Words` 탭/`?action=words` 60초 캐시 · 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.6 변경 (2027-01-01)
+
+- **🕒 타임라인 `📲 설치` · `🗑️ 삭제` 표시 (Code.gs 무변경)** — `Models.TimelineRec` 에 `val k: String = "use"` 추가. `ParentsApi.parseDeviceTimeline` 은 `k` 가 `install`/`uninstall` 이면 보존하고(그때는 `sec 0` 허용), 없거나 다른 값이면 `"use"`(기존 사용 구간 — `sec > 0` 만). `ParentCacheCodec` 은 timeline 5번째 칸에 `k` 를 저장하고 4칸짜리 옛 v1.5 캐시는 `"use"` 로 복원한다. `ParentLogic.timelineRows` 는 이벤트 항목(`k != "use"`)을 `sec 0` 이어도 통과시키고 `timelineRowTitle`(설치 `HH:mm · 앱 · 설치됨` / 삭제 `HH:mm · 앱 · 삭제됨` / 사용 기존 형식)·`timelineKindBadge`(`📲 설치` · `🗑️ 삭제`)를 추가. `renderPhoneTimeline` 은 **파란 `📲 설치` 배지**(`blue_100`/`blue_700`) · **빨간 `🗑️ 삭제` 배지**(`red_100`/`red_600`) + 기기 배지를 붙인다.
+- **📍 실시간 위치 지도 미니 핀 축소** — 큰 초록 박스 말풍선(`.pin`) 대신 슬림한 **미니 핀 라벨**(`.sp`: 작은 컬러 점 + 라벨 + `🔋100%` 배터리 아이콘). `LocationLogic.miniPinTitle` 은 **`전체` 탭일 때만 이름**(`이산 9분전`), 아이를 고르면 이름을 숨기고 `9분전` 만 표시. `onReady` → `hideNote()` 로 **카카오맵 로드가 끝나면 우상단 `지도 준비 중…` 배지를 바로 숨긴다**.
+- **🗺️ 전체화면 동선 지도 (`🗺️ 동선 지도 크게 보기` 버튼 → `SCR_LOCATION` 위 전체화면 오버레이, `assets/parent_route_map.html`)** — 왼쪽 위 원형 `←` 뒤로 버튼, 하단 떠 있는 `M월 d일 (요일) ▼` 날짜 시트(◀ ▶ · 가운데를 누르면 달력 · 미래 날짜 비활성 · 메인 날짜 바와 동기화), 하루 이동 경로 **매끈한 실선 폴리라인**(아이별 파랑 계열 `ROUTE_KID_COLORS`, 기본 `#2563EB`).
+  - **머문 지점 `◎` 쌍동그라미**(흰 테두리 + 컬러 링 + 흰 속 + 컬러 점) — `LocationLogic.buildRouteNodes()` 가 연속으로 가까운 지점(반경 25m 이내 · 또는 `kind == "stay"` · 또는 2점 이상 3분 이상 머문 묶음)을 클러스터링해 시작/종료 시각·체류 분을 계산. 탭하면 흰색 둥근 말풍선에 `HH:mm ~ HH:mm · N분 머묾`(단독 점은 `HH:mm · 머묾`).
+  - **이동 지점** — 10px 작은 점(흰 테두리). 탭하면 말풍선에 `오전/오후 h:mm`. 같은 마커를 다시 누르면 닫히고, 지도를 누르면 닫힌다. **카카오맵 · OSM(Leaflet) 폴백 모두 동일 마커·말풍선 지원.** 뒤로가기 키는 오버레이를 먼저 닫는다.
+- **지도 성능 최적화 3종** — ① 인라인 지도 WebView `setOnTouchListener` 가 `ACTION_DOWN`/`ACTION_MOVE` 에 `requestDisallowInterceptTouchEvent(true)`, `ACTION_UP`/`ACTION_CANCEL` 에 `false` (스크롤 간섭 제거) + 전체화면 동선 지도는 `ScrollView` 밖(`root` 바로 아래) ② 지도 WebView 둘 다 `setLayerType(View.LAYER_TYPE_HARDWARE, null)` + manifest `android:hardwareAccelerated="true"` ③ 20초 자동 갱신은 `fit=false` 로 보내고 JS 는 사용자가 지도를 만졌으면(`userMoved`) `setBounds`/`fitBounds` 를 건너뛰어 **기존 시야를 유지한 채 핀·선만 갱신**하며, Kotlin(payload 문자열)과 JS(state signature) 양쪽에서 **데이터가 같으면 redraw 를 생략**한다. 날짜·아이 변경·페이지 로드 직후에만 범위 맞춤.
+- v1.5 기능(`TimePickerDialog`·단어장 기본 접힘·전 탭 Optimistic UI·캐시·Words·시험지 PDF·카카오맵 위치·동선) **100% 보존**. UA `SongiParentApp/1.6`.
+- APK: `/workspace/downloads/SongiParentApp.apk` (== `SongiParentApp-v1.6.apk`) — `versionCode 7` / `versionName 1.6` / 서명 SHA-256 `48953edf…2dcb06`(v1.5 와 동일 → 덮어쓰기 설치).
+- 검증: `work/apk-parent-v16-verify/ParentV16LogicTest.kt` 32/32 OK(k 보존 왕복 · 옛 캐시 호환 · 설치/삭제 행) · `LocationV16LogicTest.kt` 37/37 OK(클러스터링 · 말풍선 · 미니 핀) · `verify_apk_parent_v16.py` 134/134 OK(aapt2 · apksigner · dexdump · dex 문자열 · 자산) · 회귀 `work/apk-parent-v14-verify` 54/54 OK. 실기기 터치·지도 확인은 남아 있음.
 
 ## v1.5 변경 (2027-01-01)
 

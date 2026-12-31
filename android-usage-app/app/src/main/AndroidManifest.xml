@@ -84,6 +84,18 @@
             </intent-filter>
         </receiver>
 
+        <!-- v2.9: 앱 설치·삭제 시각 기록 — ACTION_PACKAGE_ADDED / ACTION_PACKAGE_REMOVED (단순 업데이트 REPLACING 은 무시) -->
+        <receiver
+            android:name=".PackageEventsReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <action android:name="android.intent.action.PACKAGE_REMOVED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
         <!-- 매일 오후 9시(21:00) 자동 전송 알람 수신 → SendWorker(NetworkType.CONNECTED) 큐에 넣고 다음 알람 재예약 -->
         <receiver
             android:name=".DailySendReceiver"

@@ -21,8 +21,17 @@ data class AppSnapshot(
     val installedToday: Boolean = false
 )
 
-/** 타임라인 한 구간 — saveDeviceUsage 의 timeline 배열 항목 [{s, e, app, sec}] */
-data class TimelineEntry(val s: String, val e: String, val app: String, val sec: Int)
+/**
+ * 타임라인 한 구간 — saveDeviceUsage 의 timeline 배열 항목 [{s, e, app, sec, k?}]
+ *  - k: 없거나 "use" 면 기존 사용 구간 / "install" · "uninstall" 은 v2.9 설치·삭제 시각 (s == e, sec == 0)
+ */
+data class TimelineEntry(
+    val s: String,
+    val e: String,
+    val app: String,
+    val sec: Int,
+    val k: String = "use"
+)
 
 /**
  * v2.5 — 부모님 앱의 「📊 앱별 사용시간 · 🕒 타임라인」에 쓰는 데이터 정리.
@@ -30,8 +39,9 @@ data class TimelineEntry(val s: String, val e: String, val app: String, val sec:
  *
  *  - appsJson     : [{app, sec, inst, del}] — 이름 같은 앱은 합산, 합계 시간 내림차순 상위 40개
  *                   inst = 이 날짜에 새로 설치됨 · del = 지금 기기에 없음(삭제됨, 캐시 기록 보존)
- *  - timelineJson : [{s:"HH:mm", e:"HH:mm", app, sec}] — 시작 시각 오름차순,
+ *  - timelineJson : [{s:"HH:mm", e:"HH:mm", app, sec, k?}] — 시작 시각 오름차순,
  *                   같은 앱의 연속/짧은 간격(기본 60초 이하) 구간은 하나로 묶어 최대 80개
+ *                   v2.9: 설치/삭제 항목은 k:"install"|"uninstall" · 사용 구간은 k 를 넣지 않는다(기존과 동일)
  *  - 두 JSON 모두 45,000자(셀 한도 50,000자 안전 여유) 이하가 되도록 항목을 덜어 내며 직렬화
  */
 object UsageReportLogic {
@@ -227,7 +237,10 @@ object UsageReportLogic {
             sb.append("{\"s\":").append(jsonString(t.s))
             sb.append(",\"e\":").append(jsonString(t.e))
             sb.append(",\"app\":").append(jsonString(t.app))
-            sb.append(",\"sec\":").append(t.sec).append('}')
+            sb.append(",\"sec\":").append(t.sec)
+            val kind = AppEventLogic.normalizeKind(t.k)
+            if (kind != AppEventLogic.K_USE) sb.append(",\"k\":").append(jsonString(kind))
+            sb.append('}')
         }
         sb.append(']')
         return sb.toString()

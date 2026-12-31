@@ -26,24 +26,31 @@
   /* Leaflet divIcon: 아이콘 박스를 (0,0) 으로 두고 그 안에서 아래-가운데 정렬 */
   .div-icon-plain { background: transparent !important; border: none !important; }
   .mk-anchor { position: absolute; left: 0; bottom: 0; transform: translateX(-50%); }
-  /* 현재 위치 핀 */
-  .pin { display: inline-block; white-space: nowrap; background: #FFFFFF; border-radius: 12px; border: 2px solid #2563EB;
-         padding: 3px 8px 4px 8px; box-shadow: 0 2px 6px rgba(0,0,0,.28); text-align: center; }
-  .pin-top { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: bold; color: #111827; }
-  .pin-top .d { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-  .pin-sub { font-size: 9.5px; color: #475569; margin-top: 1px; font-weight: 600; }
-  .pin-tail { width: 0; height: 0; margin: 0 auto; border-left: 5px solid transparent; border-right: 5px solid transparent;
-              border-top: 6px solid #2563EB; }
+  /* v1.6 실시간 미니 핀 — 작은 컬러 점 + 라벨(전체 탭이면 이름) + 배터리 아이콘만. 지도를 가리지 않게 슬림하게 */
+  .sp-wrap { display: inline-flex; flex-direction: column; align-items: center; }
+  .sp { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; background: #FFFFFF; border-radius: 10px;
+        padding: 1px 6px 2px 5px; box-shadow: 0 1px 4px rgba(0,0,0,.3); border: 1px solid rgba(15,23,42,.08);
+        font-size: 10.5px; font-weight: 700; color: #111827; line-height: 1.35; }
+  .sp .d { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: 0 0 auto;
+           box-shadow: 0 0 0 1.5px #FFFFFF, 0 0 0 2.5px rgba(15,23,42,.14); }
+  .sp .t { max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
+  .sp .b { font-size: 9px; font-weight: 600; color: #475569; letter-spacing: -0.2px; }
+  .sp-tail { width: 0; height: 0; margin: -1px auto 0; border-left: 4px solid transparent; border-right: 4px solid transparent;
+             border-top: 5px solid #FFFFFF; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
 </style>
 <!-- 카카오맵 JavaScript SDK (autoload=false → 아래에서 직접 kakao.maps.load 콜백) — 실패하면 OpenStreetMap(Leaflet) 으로 자동 폴백 -->
 <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=__KAKAO_JS_KEY__&autoload=false" onerror="window.__kakaoErr=true"></script>
 <script>
-  window.__state = { current: [], tracks: [] };
+  window.__state = { current: [], tracks: [], date: '' };
   window.__mode = '';           // 'kakao' | 'leaflet'
   window.__ready = false;
   var kMap = null, kOverlays = [];
   var lMap = null, lLayers = [];
   var leafletTried = false;
+  var lastSig = null;
+  var userMoved = false;        // 사용자가 지도를 움직였으면 자동 갱신 때도 시야를 유지한다
+  var needFit = true;           // 다음 draw 에서 범위 맞춤이 필요
+  var userBound = false;
 
   function esc(s) {
     return String(s === undefined || s === null ? '' : s)
@@ -55,27 +62,41 @@
     n.textContent = t;
     n.style.display = 'block';
   }
+  function hideNote() {
+    var n = document.getElementById('note');
+    if (n) n.style.display = 'none';
+  }
   function showEmpty(t) {
     var e = document.getElementById('empty');
     if (!e) return;
     if (t) { e.textContent = t; e.style.display = 'block'; } else { e.style.display = 'none'; }
   }
 
-  /* Kotlin 이 evaluateJavascript 로 부르는 진입점 — 지도가 아직 준비되지 않았으면 state 에만 저장하고 준비되면 그린다 */
-  window.__setData = function (jsonText) {
-    try {
-      var d = typeof jsonText === 'string' ? JSON.parse(jsonText) : jsonText;
-      window.__state = {
-        current: (d && d.current) ? d.current : [],
-        tracks: (d && d.tracks) ? d.tracks : []
-      };
-    } catch (e) {
-      window.__state = { current: [], tracks: [] };
+  /* Kotlin 이 evaluateJavascript 로 부르는 진입점 — 지도가 아직 준비되지 않았으면 state 에만 저장하고 준비되면 그린다.
+     fit=true: 날짜·아이 변경 등 → 범위 맞춤. fit=false: 20초 자동 갱신 → 사용자가 움직였으면 시야 유지.
+     데이터가 이전과 완전히 같으면 redraw 를 생략한다. */
+  window.__setData = function (jsonText, fit) {
+    var d = null;
+    try { d = typeof jsonText === 'string' ? JSON.parse(jsonText) : jsonText; } catch (e) { d = null; }
+    var st = {
+      current: (d && d.current) ? d.current : [],
+      tracks: (d && d.tracks) ? d.tracks : [],
+      date: (d && d.date) ? String(d.date) : ''
+    };
+    if (fit) { needFit = true; userMoved = false; }
+    var sig = '';
+    try { sig = JSON.stringify(st); } catch (e) { sig = ''; }
+    if (sig === lastSig) {
+      if (window.__ready && needFit) draw();
+      return;
     }
+    lastSig = sig;
+    window.__state = st;
     if (window.__ready) draw();
   };
   window.__focus = function (lat, lng) {
     try {
+      userMoved = true;
       if (window.__mode === 'kakao' && kMap) {
         kMap.setCenter(new kakao.maps.LatLng(lat, lng));
         if (kMap.getLevel() > 4) kMap.setLevel(4);
@@ -91,10 +112,11 @@
   }
   function pinHtml(p) {
     var color = esc(p.color || '#2563EB');
-    return '<div class="pin" style="border-color:' + color + '">' +
-           '<div class="pin-top"><span class="d" style="background:' + color + '"></span><span>' + esc(p.label) + '</span></div>' +
-           '<div class="pin-sub">' + esc(p.sub || '') + '</div>' +
-           '<div class="pin-tail" style="border-top-color:' + color + '"></div>' +
+    var bat = p.bat ? '<span class="b">' + esc(p.bat) + '</span>' : '';
+    return '<div class="sp-wrap">' +
+           '<div class="sp"><span class="d" style="background:' + color + '"></span>' +
+           '<span class="t">' + esc(p.title || p.label || '') + '</span>' + bat + '</div>' +
+           '<div class="sp-tail"></div>' +
            '</div>';
   }
   function allPoints() {
@@ -110,6 +132,17 @@
     }
     return pts;
   }
+  /* 사용자가 지도를 만지면(터치·마우스·휠) userMoved = true — 20초 자동 갱신에도 시야를 뺏지 않는다 */
+  function bindUserMoved() {
+    if (userBound) return;
+    var el = document.getElementById('map');
+    if (!el) return;
+    userBound = true;
+    var mark = function () { userMoved = true; };
+    try { el.addEventListener('touchstart', mark, { passive: true }); } catch (e) { el.addEventListener('touchstart', mark); }
+    el.addEventListener('mousedown', mark);
+    try { el.addEventListener('wheel', mark, { passive: true }); } catch (e) {}
+  }
 
   /* ───────────── 카카오맵 ───────────── */
   function setupKakao() {
@@ -119,6 +152,7 @@
       level: 5
     });
     window.__mode = 'kakao';
+    bindUserMoved();
   }
   function clearKakao() {
     for (var i = 0; i < kOverlays.length; i++) {
@@ -163,12 +197,14 @@
       pov.setMap(kMap);
       kOverlays.push(pov);
     }
-    fitKakao();
+    maybeFitKakao();
   }
-  function fitKakao() {
+  function maybeFitKakao() {
     var pts = allPoints();
     if (pts.length === 0) { showEmpty('표시할 위치가 없어요'); return; }
     showEmpty('');
+    if (!(needFit || !userMoved)) return;   // 사용자가 옮긴 지도는 시야 유지 (핀·선만 갱신)
+    needFit = false;
     try {
       if (pts.length === 1) {
         kMap.setCenter(new kakao.maps.LatLng(pts[0][0], pts[0][1]));
@@ -190,6 +226,7 @@
       attribution: '&copy; OpenStreetMap contributors'
     }).addTo(lMap);
     window.__mode = 'leaflet';
+    bindUserMoved();
   }
   function clearLeaflet() {
     for (var i = 0; i < lLayers.length; i++) {
@@ -228,12 +265,14 @@
       var pin = L.marker([cur[c].lat, cur[c].lng], { icon: leafletLabelIcon(pinHtml(cur[c])), interactive: false }).addTo(lMap);
       lLayers.push(pin);
     }
-    fitLeaflet();
+    maybeFitLeaflet();
   }
-  function fitLeaflet() {
+  function maybeFitLeaflet() {
     var pts = allPoints();
     if (pts.length === 0) { showEmpty('표시할 위치가 없어요'); return; }
     showEmpty('');
+    if (!(needFit || !userMoved)) return;
+    needFit = false;
     try {
       if (pts.length === 1) {
         lMap.setView([pts[0][0], pts[0][1]], 16);
@@ -253,6 +292,7 @@
   }
 
   function onReady() {
+    hideNote();                 // 카카오맵 로드 완료 → '지도 준비 중…' 배지 바로 숨김
     window.__ready = true;
     draw();
   }
@@ -269,8 +309,8 @@
     s.onload = function () {
       try {
         setupLeaflet();
-        showNote('OpenStreetMap 지도');
         onReady();
+        showNote('OpenStreetMap 지도');
       } catch (e) {
         showNote('지도를 불러오지 못했어요');
       }

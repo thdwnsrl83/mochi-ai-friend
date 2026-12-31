@@ -28,12 +28,16 @@ data class AppUsageRec(
     val del: Boolean = false     // 지금 기기에 없음(삭제됨 — 캐시에 남은 기록)
 )
 
-/** v1.2 — 기기(DeviceUsage)가 함께 보내온 타임라인 구간 한 줄 [{s:"HH:mm", e:"HH:mm", app, sec}] */
+/**
+ * v1.2 — 기기(DeviceUsage)가 함께 보내온 타임라인 구간 한 줄 [{s:"HH:mm", e:"HH:mm", app, sec, k?}]
+ * v1.6 — k: 없거나 "use" 면 기존 사용 구간 / "install" · "uninstall" 은 앱 설치·삭제 시각 (s == e, sec == 0)
+ */
 data class TimelineRec(
     val s: String,
     val e: String,
     val app: String,
-    val sec: Int
+    val sec: Int,
+    val k: String = "use"
 )
 
 data class DeviceUse(

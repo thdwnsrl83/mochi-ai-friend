@@ -20,7 +20,7 @@ import java.net.URL
  * 쓰기(write) action 은 코드와 정확히 같은 모양으로만 보낸다:
  *  - saveDeviceUsage : 앱 전용 기기별 사용시간 → DeviceUsage 시트 (정산표 Records 와 별개)
  *                      POST { action:'saveDeviceUsage', date, kid, device, minutes, deviceId, model, appVersion,
- *                             apps:[{app,sec,inst,del}], timeline:[{s,e,app,sec}] }
+ *                             apps:[{app,sec,inst,del}], timeline:[{s,e,app,sec,k?}] }
  *                      → (날짜·아이·기기) 1행 upsert. Records(정산표)는 절대 건드리지 않는다.
  *                      v2.5: apps(앱별 합계 상위 40개) · timeline(시간순 구간 최대 80개)도 함께 보낸다.
  *                            보낼 앱/구간이 없으면 그 필드는 빼고 보내서 서버가 기존 값을 유지하게 한다.
@@ -73,7 +73,7 @@ object SheetClient {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.8 (Android ${Build.VERSION.RELEASE})")
+                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.9 (Android ${Build.VERSION.RELEASE})")
                 if (method == "POST" && payload != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "text/plain;charset=utf-8")
@@ -662,13 +662,15 @@ object SheetClient {
                 }
                 val arr = JSONArray()
                 for (t in kept) {
-                    arr.put(
-                        JSONObject()
-                            .put("s", t.s)
-                            .put("e", t.e)
-                            .put("app", t.app)
-                            .put("sec", t.sec)
-                    )
+                    val o = JSONObject()
+                        .put("s", t.s)
+                        .put("e", t.e)
+                        .put("app", t.app)
+                        .put("sec", t.sec)
+                    // v2.9 — 설치/삭제 항목은 k:"install"|"uninstall" · 사용 구간은 k 를 넣지 않는다(기존과 동일)
+                    val kind = AppEventLogic.normalizeKind(t.k)
+                    if (kind != AppEventLogic.K_USE) o.put("k", kind)
+                    arr.put(o)
                 }
                 body.put("timeline", arr)
             }

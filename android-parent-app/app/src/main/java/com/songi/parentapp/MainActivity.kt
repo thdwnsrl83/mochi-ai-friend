@@ -17,6 +17,7 @@ import android.text.TextWatcher
 import android.text.format.DateFormat
 import android.util.Base64
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
@@ -208,6 +209,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var locMap: WebView
     private lateinit var locMapCaption: TextView
     private lateinit var locLogBox: LinearLayout
+    /* ── v1.6 전체화면 동선 지도 (◎ 머묾 · 작은 이동점 · 말풍선) ── */
+    private var routeOpen = false
+    private lateinit var routeOverlay: FrameLayout
+    private lateinit var routeMap: WebView
+    private lateinit var routeDateTv: TextView
+    private lateinit var routePrevBtn: TextView
+    private lateinit var routeNextBtn: TextView
+    private var routeMapLoaded = false
+    /** v1.6 부드러운 갱신 — 마지막으로 지도에 보낸 데이터(같으면 redraw 생략) · 범위 맞춤 기준(date|kid) */
+    private var lastLocMapPayload = ""
+    private var lastLocFitKey = ""
+    private var lastRoutePayload = ""
+    private var lastRouteFitKey = ""
 
     /* ── 홈 카드 부제 ── */
     private val homeSubs = ArrayList<TextView>()
@@ -221,6 +235,11 @@ class MainActivity : AppCompatActivity() {
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
+            // v1.6: 전체화면 동선 지도가 열려 있으면 먼저 닫는다
+            if (routeOpen) {
+                closeRouteMap()
+                return
+            }
             if (currentScreen != SCR_HOME) showScreen(SCR_HOME)
         }
     }
@@ -279,6 +298,7 @@ class MainActivity : AppCompatActivity() {
         resumed = true
         try {
             if (::locMap.isInitialized) locMap.onResume()
+            if (::routeMap.isInitialized && routeOpen) routeMap.onResume()
         } catch (_: Throwable) {
         }
         refreshAll(manual = false)
@@ -292,6 +312,7 @@ class MainActivity : AppCompatActivity() {
         handler.removeCallbacks(ticker)
         try {
             if (::locMap.isInitialized) locMap.onPause()
+            if (::routeMap.isInitialized) routeMap.onPause()
         } catch (_: Throwable) {
         }
     }
@@ -302,6 +323,7 @@ class MainActivity : AppCompatActivity() {
         io.shutdownNow()
         try {
             if (::locMap.isInitialized) locMap.destroy()
+            if (::routeMap.isInitialized) routeMap.destroy()
         } catch (_: Throwable) {
         }
     }
@@ -451,6 +473,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showScreen(s: Int) {
+        // v1.6: 다른 화면으로 이동하면 열려 있던 전체화면 동선 지도를 닫는다
+        if (routeOpen && s != SCR_LOCATION) closeRouteMap()
         currentScreen = s
         for ((id, v) in screens) v.visibility = if (id == s) View.VISIBLE else View.GONE
         backCallback.isEnabled = s != SCR_HOME
@@ -1116,15 +1140,26 @@ class MainActivity : AppCompatActivity() {
         for (r in rows) {
             val row = hRow()
             row.setPadding(0, dp(8), 0, 0)
+            // v1.6: 설치/삭제 이벤트는 "HH:mm · 앱 · 설치됨/삭제됨" + 배지(📲 설치 / 🗑️ 삭제), 사용 구간은 기존과 동일
             val tv = Ui.text(
                 this,
-                "${r.s} ~ ${r.e} · ${r.app} · ${fmtSecDur(r.sec)}",
+                timelineRowTitle(r),
                 14.5f, R.color.text_primary, true
             )
             row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val kindBadge = timelineKindBadge(r.k)
+            if (kindBadge != null) {
+                val klp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                klp.marginStart = dp(5)
+                if (r.k == "install") {
+                    row.addView(badgeTv(kindBadge, R.color.blue_100, R.color.blue_700), klp)
+                } else {
+                    row.addView(badgeTv(kindBadge, R.color.red_100, R.color.red_600), klp)
+                }
+            }
             val isTablet = r.device == "태블릿"
             val blp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            blp.marginStart = dp(8)
+            blp.marginStart = dp(if (kindBadge == null) 8 else 5)
             row.addView(
                 badgeTv(
                     if (isTablet) "태블릿" else "핸드폰",
@@ -3756,13 +3791,9 @@ class MainActivity : AppCompatActivity() {
         locCurrentBox = vCol()
         addV(col, locCurrentBox, 6)
 
-        // ◀ 날짜 ▶ 검색 (날짜를 누르면 달력)
+        // ◀ 날짜 ▶ 검색 (날짜를 누르면 달력) — v1.6: 전체화면 동선 지도와 같은 날짜를 쓴다
         locBar = DateBarView(this, locDate, Ui.todayStr()) { d ->
-            locDate = d
-            locData = ParentCacheStore.loadLocation(this, locDate, locKid)
-            locError = ""
-            renderLocation()
-            reloadLocation()
+            changeLocDate(d)
         }
         addV(col, locBar.root, 12)
 
@@ -3782,8 +3813,24 @@ class MainActivity : AppCompatActivity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // v1.6 지도 부드러움: 하드웨어 가속 레이어
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            // v1.6 터치 간섭 제거 — 지도를 만지는 동안은 상위 ScrollView 가 스크롤을 가로채지 않게 한다
+            setOnTouchListener { v, ev ->
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> v.parent.requestDisallowInterceptTouchEvent(true)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.parent.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    // 페이지 로드 전에 보낸 데이터는 사라질 수 있어 로드 완료 후 한 번 다시 그린다
+                    lastLocMapPayload = ""
+                    lastLocFitKey = ""
+                    if (currentScreen == SCR_LOCATION) renderLocation()
+                }
             }
         }
         val mapCard = FrameLayout(this).apply {
@@ -3794,9 +3841,39 @@ class MainActivity : AppCompatActivity() {
         addV(col, mapCard, 6)
         loadMapHtml()
 
-        addV(col, Ui.text(this, "🕒 시간순 동선 기록", 15.5f, R.color.green_900, true), 16)
+        // v1.6: 시간순 동선 기록 헤더 + 🗺️ 동선 지도 크게 보기 버튼 (전체화면 동선 지도)
+        val logHead = hRow()
+        logHead.addView(
+            Ui.text(this, "🕒 시간순 동선 기록", 15.5f, R.color.green_900, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        logHead.addView(
+            Ui.button(this, "🗺️ 동선 지도 크게 보기", 12.5f, R.color.green_600, R.color.white, 0, 12, 11, 8) { openRouteMap() }
+        )
+        addV(col, logHead, 16)
         locLogBox = vCol()
         addV(col, locLogBox, 6)
+
+        // v1.6 전체화면 동선 지도 오버레이 (ScrollView 밖 — root 에 바로 붙인다)
+        buildRouteOverlay()
+    }
+
+    /** v1.6 날짜 변경 — 메인 날짜 바와 전체화면 동선 지도가 같은 locDate 를 쓴다 */
+    private fun changeLocDate(d: String) {
+        if (d.length < 10) return
+        val today = Ui.todayStr()
+        val dd = if (d > today) today else d
+        if (dd == locDate) return
+        locDate = dd
+        locData = ParentCacheStore.loadLocation(this, locDate, locKid)
+        locError = ""
+        try {
+            locBar.setDate(locDate, false)
+        } catch (_: Throwable) {
+        }
+        paintRouteDateBar()
+        renderLocation()
+        reloadLocation()
     }
 
     /** assets/parent_map.html → loadDataWithBaseURL(카카오맵 등록 도메인 https://thdwnsrl83.github.io/) */
@@ -3881,6 +3958,9 @@ class MainActivity : AppCompatActivity() {
             })
         }
         for (r in log) locLogBox.addView(buildLocLogRow(r))
+
+        // v1.6: 전체화면 동선 지도가 열려 있으면 같은 데이터로 부드럽게 갱신 (시야 유지)
+        if (routeOpen) renderRouteMap(fit = false)
     }
 
     private fun buildLocCurrentCard(c: LocationCurrentRec, now: Long): LinearLayout {
@@ -3952,27 +4032,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 현재 핀 + 날짜별 동선(트랙·마커)을 JSON 으로 만들어 WebView 지도에 전달 */
+    /**
+     * v1.6 — 현재 핀(슬림 미니 핀) + 날짜별 동선(트랙·마커)을 JSON 으로 만들어 WebView 지도에 전달.
+     *  - 미니 핀: 전체 탭이면 "이산 9분전", 아이 선택 시 "9분전" + 🔋배터리
+     *  - 데이터가 이전과 같으면 evaluateJavascript 자체를 생략 (20초 자동 갱신 부담 감소)
+     *  - fit = 날짜·아이 변경일 때만 true — 그 밖에는 JS 가 사용자 시야를 유지한다
+     */
     private fun pushMapData(current: List<LocationCurrentRec>, tracks: List<LocationLogic.LocTrack>) {
         if (!::locMap.isInitialized) return
         try {
             val now = System.currentTimeMillis()
+            val showName = locKid == K.ALL
             val payload = JSONObject()
             val curArr = JSONArray()
             for (c in current) {
-                val sub = listOf(
-                    LocationLogic.receivedAgo(c.updatedAt, now),
-                    LocationLogic.batteryLabel(c.battery),
-                    LocationLogic.movingLabel(c.moving)
-                ).filter { it.isNotEmpty() }.joinToString(" · ")
                 curArr.put(
                     JSONObject()
                         .put("kid", c.kid)
                         .put("device", LocationLogic.deviceLabel(c.device))
                         .put("lat", c.lat)
                         .put("lng", c.lng)
-                        .put("label", c.kid + " · " + LocationLogic.deviceLabel(c.device))
-                        .put("sub", sub)
+                        .put("title", LocationLogic.miniPinTitle(c, now, showName))
+                        .put("bat", LocationLogic.miniBattery(c.battery))
                         .put("color", LocationLogic.kidColor(c.kid))
                         .put("moving", c.moving)
                 )
@@ -3999,8 +4080,228 @@ class MainActivity : AppCompatActivity() {
             }
             payload.put("tracks", trArr)
             payload.put("date", locDate)
-            val js = "window.__setData(" + JSONObject.quote(payload.toString()) + ")"
+            val payloadStr = payload.toString()
+            val fitKey = locDate + "|" + locKid
+            val needFit = fitKey != lastLocFitKey
+            if (!needFit && payloadStr == lastLocMapPayload) return
+            lastLocMapPayload = payloadStr
+            lastLocFitKey = fitKey
+            val js = "window.__setData(" + JSONObject.quote(payloadStr) + "," + (if (needFit) "true" else "false") + ")"
             locMap.evaluateJavascript(js, null)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /* ═════════════════════════ v1.6 전체화면 동선 지도 (◎ 머묾 · 작은 이동점 · 말풍선) ═════════════════════════ */
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildRouteOverlay() {
+        routeOverlay = FrameLayout(this).apply {
+            setBackgroundColor(color(R.color.map_bg))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            visibility = View.GONE
+            isClickable = true
+        }
+        // 전체화면 동선 지도 WebView — ScrollView 밖(root 바로 아래)이라 스크롤 간섭이 없다
+        routeMap = WebView(this).apply {
+            setBackgroundColor(color(R.color.map_bg))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.builtInZoomControls = false
+            settings.displayZoomControls = false
+            settings.setSupportZoom(false)
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    if (routeOpen) renderRouteMap(fit = true)
+                }
+            }
+        }
+        routeOverlay.addView(routeMap)
+
+        // 왼쪽 위 떠 있는 원형 ← 뒤로 버튼
+        val back = Ui.text(this, "←", 22f, R.color.text_primary, true).apply {
+            gravity = Gravity.CENTER
+            background = Ui.pillBg(this@MainActivity, R.color.white, 999, R.color.card_stroke)
+            elevation = dp(6).toFloat()
+            setOnClickListener { closeRouteMap() }
+        }
+        val blp = FrameLayout.LayoutParams(dp(46), dp(46)).apply {
+            gravity = Gravity.TOP or Gravity.START
+            setMargins(dp(14), dp(16), 0, 0)
+        }
+        routeOverlay.addView(back, blp)
+
+        // 하단 떠 있는 날짜 선택 시트 — ◀  M월 d일 (요일) ▼  ▶ (가운데를 누르면 달력)
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.cardBg(this@MainActivity, 22, R.color.white, R.color.card_stroke)
+            elevation = dp(10).toFloat()
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        routePrevBtn = Ui.text(this, "◀", 16f, R.color.green_700, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = Ui.pillBg(this@MainActivity, R.color.green_100, 999, 0)
+            setOnClickListener { changeLocDate(Ui.addDays(locDate, -1)) }
+        }
+        routeDateTv = Ui.text(this, "", 19f, R.color.text_primary, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { showRouteDatePicker() }
+        }
+        routeNextBtn = Ui.text(this, "▶", 16f, R.color.green_700, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            background = Ui.pillBg(this@MainActivity, R.color.green_100, 999, 0)
+            setOnClickListener { changeLocDate(Ui.addDays(locDate, 1)) }
+        }
+        sheet.addView(routePrevBtn)
+        sheet.addView(routeDateTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        sheet.addView(routeNextBtn)
+        val slp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.BOTTOM
+            setMargins(dp(14), 0, dp(14), dp(20))
+        }
+        routeOverlay.addView(sheet, slp)
+        paintRouteDateBar()
+
+        root.addView(routeOverlay)
+    }
+
+    private fun paintRouteDateBar() {
+        if (!::routeDateTv.isInitialized) return
+        routeDateTv.text = LocationLogic.routeDateLabel(locDate) + " ▼"
+        val canNext = locDate < Ui.todayStr()
+        routeNextBtn.isEnabled = canNext
+        routeNextBtn.alpha = if (canNext) 1f else 0.3f
+    }
+
+    private fun showRouteDatePicker() {
+        val d = try {
+            LocalDate.parse(locDate)
+        } catch (_: Throwable) {
+            LocalDate.now(K.KST)
+        }
+        try {
+            DatePickerDialog(this, { _, y, m, dd ->
+                changeLocDate(String.format(Locale.KOREA, "%04d-%02d-%02d", y, m + 1, dd))
+            }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 🗺️ 동선 지도 크게 보기 — 전체화면 동선 지도 열기 */
+    private fun openRouteMap() {
+        if (!::routeOverlay.isInitialized) return
+        routeOpen = true
+        paintRouteDateBar()
+        routeOverlay.visibility = View.VISIBLE
+        routeOverlay.bringToFront()
+        try {
+            locMap.onPause()
+        } catch (_: Throwable) {
+        }
+        try {
+            routeMap.onResume()
+        } catch (_: Throwable) {
+        }
+        if (!routeMapLoaded) {
+            routeMapLoaded = true
+            loadRouteMapHtml()
+        } else {
+            renderRouteMap(fit = true)
+        }
+    }
+
+    private fun closeRouteMap() {
+        if (!routeOpen) return
+        routeOpen = false
+        if (::routeOverlay.isInitialized) routeOverlay.visibility = View.GONE
+        try {
+            routeMap.onPause()
+        } catch (_: Throwable) {
+        }
+        try {
+            locMap.onResume()
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** assets/parent_route_map.html → loadDataWithBaseURL(카카오맵 등록 도메인) */
+    private fun loadRouteMapHtml() {
+        try {
+            val html = assets.open("parent_route_map.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                .replace("__KAKAO_JS_KEY__", LocationLogic.KAKAO_JS_KEY)
+            routeMap.loadDataWithBaseURL(LocationLogic.MAP_BASE_URL, html, "text/html", "utf-8", null)
+        } catch (_: Throwable) {
+            try {
+                routeMap.loadDataWithBaseURL(
+                    LocationLogic.MAP_BASE_URL,
+                    "<html><body style='background:#E8F0EA;font-family:sans-serif;padding:16px'>지도를 불러오지 못했어요</body></html>",
+                    "text/html", "utf-8", null
+                )
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /**
+     * v1.6 전체화면 동선 지도 데이터 — 폴리라인(아이별 파랑 계열) + 머문 지점 ◎ + 이동 작은 점 + 말풍선 문구.
+     *  - 같은 데이터면 redraw 생략, fit = 날짜·아이 변경 또는 페이지 로드 직후에만 true
+     */
+    private fun renderRouteMap(fit: Boolean) {
+        if (!::routeMap.isInitialized || !routeOpen) return
+        try {
+            val d = locData
+            val log = if (d == null) emptyList() else LocationLogic.filterLog(d.log, locKid)
+            val tracks = LocationLogic.buildTracks(log)
+            val nodes = LocationLogic.buildRouteNodes(log)
+            val payload = JSONObject()
+                .put("date", locDate)
+                .put("kid", locKid)
+            val trArr = JSONArray()
+            for (t in tracks) {
+                val pts = JSONArray()
+                for (p in t.points) pts.put(JSONArray().put(p.lat).put(p.lng))
+                trArr.put(
+                    JSONObject()
+                        .put("kid", t.kid)
+                        .put("device", LocationLogic.deviceLabel(t.device))
+                        .put("color", LocationLogic.routeKidColor(t.kid))
+                        .put("points", pts)
+                )
+            }
+            payload.put("tracks", trArr)
+            val nArr = JSONArray()
+            for (n in nodes) {
+                nArr.put(
+                    JSONObject()
+                        .put("type", n.type)
+                        .put("lat", n.lat)
+                        .put("lng", n.lng)
+                        .put("text", n.bubble)
+                        .put("color", n.color)
+                        .put("kid", n.kid)
+                        .put("device", LocationLogic.deviceLabel(n.device))
+                        .put("count", n.count)
+                )
+            }
+            payload.put("nodes", nArr)
+            val payloadStr = payload.toString()
+            val fitKey = locDate + "|" + locKid
+            val needFit = fit || fitKey != lastRouteFitKey
+            if (!needFit && payloadStr == lastRoutePayload) return
+            lastRoutePayload = payloadStr
+            lastRouteFitKey = fitKey
+            val js = "window.__setData(" + JSONObject.quote(payloadStr) + "," + (if (needFit) "true" else "false") + ")"
+            routeMap.evaluateJavascript(js, null)
         } catch (_: Throwable) {
         }
     }

@@ -458,9 +458,41 @@ object UsageCollector {
         )
         val timeline = UsageReportLogic.buildTimeline(sessions)
 
+        // v2.9 — 앱 설치·삭제 시각을 타임라인에 합친다.
+        //  · PackageEventsReceiver 가 기록한 이벤트(AppEventStore)를 그 날짜 것으로 읽고,
+        //  · 이 날짜(KST)에 firstInstallTime 이 들어온 앱 중 설치 이벤트가 아직 없는 앱은 그 시각으로 자동 보완
+        val autoCandidates = ArrayList<AppEvent>()
+        try {
+            val firstInstalls = HashMap<String, Long>()
+            @Suppress("DEPRECATION")
+            val installedApps = pm.getInstalledPackages(0)
+            for (pi in installedApps) {
+                val p = pi.packageName ?: continue
+                if (p == context.packageName) continue
+                val fit = pi.firstInstallTime
+                if (fit > 0L) firstInstalls[p] = fit
+            }
+            val existingEvents = AppEventStore.load(context, date)
+            autoCandidates.addAll(
+                AppEventLogic.missingInstalls(
+                    firstInstalls = firstInstalls,
+                    existing = existingEvents,
+                    dayStartMs = start,
+                    dayEndMs = dayEnd
+                ) { p -> installedLabels[p] ?: installedLabel(pm, p) ?: p }
+            )
+        } catch (_: Throwable) {
+        }
+        val dayEvents = try {
+            AppEventStore.ensureInstalls(context, date, autoCandidates)
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        val timelineWithEvents = AppEventLogic.merge(timeline, dayEvents)
+
         return UsageResult(
             total, apps, UsageCache.phoneMs(context, date), UsageCache.smsMs(context, date), start, end,
-            reportApps, timeline
+            reportApps, timelineWithEvents
         )
     }
 }

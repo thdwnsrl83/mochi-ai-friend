@@ -22,7 +22,7 @@ object ParentsApi {
     const val KIOSK_WEB_URL =
         "https://thdwnsrl83.github.io/mochi-ai-friend/chip-ledger/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbxWe_IBdDIw94ZghFTvZvk6YpR87PZhNLDjjA6CsXTWKUZgQnX9bwbTQewSvwl1LaXq%2Fexec"
 
-    private const val UA = "SongiParentApp/1.5"
+    private const val UA = "SongiParentApp/1.6"
 
     /** v1.4: GET ?action=words 결과 */
     data class WordsResult(val ok: Boolean, val words: List<RemoteWord>, val error: String)
@@ -228,7 +228,10 @@ object ParentsApi {
         return out
     }
 
-    /** deviceUsage[].timeline — 배열 또는 JSON 문자열(문자열이면 파싱). 없으면 빈 목록. */
+    /**
+     * deviceUsage[].timeline — 배열 또는 JSON 문자열(문자열이면 파싱). 없으면 빈 목록.
+     * v1.6: k 가 "install" | "uninstall" 이면 설치/삭제 시각 항목(s == e, sec == 0 허용) · 없거나 그 외 값이면 "use"(기존 사용 구간).
+     */
     private fun parseDeviceTimeline(v: Any?): List<TimelineRec> {
         val arr = asJsonArray(v) ?: return emptyList()
         val out = ArrayList<TimelineRec>()
@@ -238,8 +241,11 @@ object ParentsApi {
             val s = o.optString("s", "").trim()
             val e = o.optString("e", "").trim()
             val sec = o.optInt("sec", 0)
-            if (app.isEmpty() || s.isEmpty() || e.isEmpty() || sec <= 0) continue
-            out.add(TimelineRec(s = s, e = e, app = app, sec = sec))
+            val rawK = o.optString("k", "").trim()
+            val k = if (rawK == "install" || rawK == "uninstall") rawK else "use"
+            if (app.isEmpty() || s.isEmpty() || e.isEmpty()) continue
+            if (k == "use" && sec <= 0) continue
+            out.add(TimelineRec(s = s, e = e, app = app, sec = sec, k = k))
         }
         return out
     }

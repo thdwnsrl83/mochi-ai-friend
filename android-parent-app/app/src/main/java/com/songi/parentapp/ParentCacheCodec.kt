@@ -64,7 +64,7 @@ object ParentCacheCodec {
                 line(
                     "DEV", d.date, d.kid, d.device, d.minutes.toString(), d.updatedAt,
                     joinNested(d.apps.map { listOf(it.app, it.sec.toString(), it.inst.toString(), it.del.toString()) }),
-                    joinNested(d.timeline.map { listOf(it.s, it.e, it.app, it.sec.toString()) })
+                    joinNested(d.timeline.map { listOf(it.s, it.e, it.app, it.sec.toString(), it.k) })
                 )
             )
         }
@@ -177,7 +177,10 @@ object ParentCacheCodec {
                                 if (a.size < 4) null else AppUsageRec(a[0], a[1].toIntOrNull() ?: 0, a[2].toBoolean(), a[3].toBoolean())
                             },
                             timeline = parseNested(f.getOrElse(7) { "" }).mapNotNull { t ->
-                                if (t.size < 4) null else TimelineRec(t[0], t[1], t[2], t[3].toIntOrNull() ?: 0)
+                                if (t.size < 4) null else TimelineRec(
+                                    t[0], t[1], t[2], t[3].toIntOrNull() ?: 0,
+                                    k = if (t.size >= 5 && (t[4] == "install" || t[4] == "uninstall")) t[4] else "use"
+                                )
                             }
                         )
                     )

@@ -331,19 +331,28 @@ fun appUsageSummary(date: String, usage: List<DeviceUse>, kid: String, deviceFil
     return AppUsageSummary(entries = entries, appCount = entries.size, totalSec = entries.sumOf { it.totalSec }, hasAnyData = hasAnyData)
 }
 
-/** 타임라인 한 줄 — 어느 기기의 구간인지 함께 */
+/** 타임라인 한 줄 — 어느 기기의 구간인지 함께 (v1.6: k = "use" | "install" | "uninstall") */
 data class TimelineRow(
     val device: String,
     val deviceLabel: String,
     val s: String,
     val e: String,
     val app: String,
-    val sec: Int
+    val sec: Int,
+    val k: String = "use"
 )
+
+/** v1.6 — 타임라인 항목 종류 정리 (없거나 모르는 값은 "use" — 기존 데이터 호환) */
+fun timelineKindOf(k: String?): String = when (k?.trim()) {
+    "install" -> "install"
+    "uninstall" -> "uninstall"
+    else -> "use"
+}
 
 /**
  * 선택한 날짜·아이의 타임라인 구간 (기기 필터 적용).
  *  - 기본(newestFirst=false)은 시작 시각 오름차순(시간순), newestFirst=true 면 최신(늦은) 구간이 위
+ *  - v1.6: 설치/삭제 이벤트(k != "use")는 사용 시간이 0초여도 남긴다. 기존 사용 구간(k == "use")은 sec > 0 인 것만.
  */
 fun timelineRows(
     date: String,
@@ -360,8 +369,10 @@ fun timelineRows(
         val label = if (isTablet) "태블릿" else "핸드폰"
         for (t in u.timeline) {
             val app = t.app.trim()
-            if (app.isEmpty() || t.s.isBlank() || t.e.isBlank() || t.sec <= 0) continue
-            rows.add(TimelineRow(u.device, label, t.s.trim(), t.e.trim(), app, t.sec))
+            val k = timelineKindOf(t.k)
+            if (app.isEmpty() || t.s.isBlank() || t.e.isBlank()) continue
+            if (k == "use" && t.sec <= 0) continue
+            rows.add(TimelineRow(u.device, label, t.s.trim(), t.e.trim(), app, t.sec, k))
         }
     }
     return if (newestFirst) {
@@ -379,6 +390,23 @@ fun timelineRows(
                 .thenBy { it.app }
         )
     }
+}
+
+/**
+ * v1.6 — 타임라인 한 줄 제목.
+ *  - 설치: "HH:mm · 앱 · 설치됨" / 삭제: "HH:mm · 앱 · 삭제됨" / 사용: "HH:mm ~ HH:mm · 앱 · 12분"
+ */
+fun timelineRowTitle(r: TimelineRow): String = when (timelineKindOf(r.k)) {
+    "install" -> "${r.s} · ${r.app} · 설치됨"
+    "uninstall" -> "${r.s} · ${r.app} · 삭제됨"
+    else -> "${r.s} ~ ${r.e} · ${r.app} · ${fmtSecDur(r.sec)}"
+}
+
+/** v1.6 — 설치/삭제 이벤트 배지 글자 (사용 구간이면 null) */
+fun timelineKindBadge(k: String?): String? = when (timelineKindOf(k)) {
+    "install" -> "📲 설치"
+    "uninstall" -> "🗑️ 삭제"
+    else -> null
 }
 
 /** 초 → "1시간 12분" / "45분" / "1시간" / "1분 미만" (0 이하면 "0분") */

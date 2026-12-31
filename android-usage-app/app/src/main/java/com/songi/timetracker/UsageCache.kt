@@ -85,6 +85,40 @@ object UsageCache {
         return t
     }
 
+    /**
+     * v2.9 — 최근 날짜 스냅샷(최신 날짜부터)에서 그 패키지의 앱 이름을 찾는다.
+     * 삭제 브로드캐스트(PackageEventsReceiver) 때 패키지가 이미 지워져 라벨을 읽을 수 없을 때 사용.
+     */
+    @Synchronized
+    fun findLabel(context: Context, pkg: String): String? {
+        if (pkg.isEmpty()) return null
+        val prefs = try {
+            sp(context)
+        } catch (_: Throwable) {
+            return null
+        }
+        val keys = try {
+            prefs.all.keys.filter { it.startsWith(APP_PREFIX) }.sortedDescending()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        for (k in keys) {
+            val raw = try {
+                prefs.getString(k, null)
+            } catch (_: Throwable) {
+                null
+            }
+            if (raw.isNullOrBlank()) continue
+            try {
+                val o = JSONObject(raw).optJSONObject(pkg) ?: continue
+                val label = if (o.isNull("label")) null else o.optString("label", "").ifBlank { null }
+                if (!label.isNullOrBlank()) return label
+            } catch (_: Throwable) {
+            }
+        }
+        return null
+    }
+
     fun phoneMs(context: Context, date: String): Long = readLong(sp(context), phoneKey(date))
 
     fun smsMs(context: Context, date: String): Long = readLong(sp(context), smsKey(date))

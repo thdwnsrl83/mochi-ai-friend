@@ -6,7 +6,17 @@
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
-- 버전: **v2.8** (`versionCode 12`, `versionName 2.8`) — v1.0~v2.7과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+- 버전: **v2.9** (`versionCode 13`, `versionName 2.9`) — v1.0~v2.8과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+
+## v2.9 변경 (2027-01-01)
+
+- **🕒 타임라인에 `📲 설치` · `🗑️ 삭제` 시각 기록** — `Code.gs` 재배포 없이 기존 `timelineJson` 문자열을 그대로 쓴다(기존 엔트리 `{s, e, app, sec}` 에 선택 필드 `k?: "install" | "uninstall"` 만 추가 — `k` 가 없거나 `"use"` 면 기존 사용 구간 그대로 100% 호환).
+- **실시간 설치/삭제 감지 — `PackageEventsReceiver`** (`ACTION_PACKAGE_ADDED` · `ACTION_PACKAGE_REMOVED`, manifest 등록 · `package` scheme): `EXTRA_REPLACING == true` 인 단순 업데이트는 제외한다. 발생 시각(KST `HH:mm`)을 `AppEventStore`(날짜별 `e_YYYY-MM-DD` SharedPreferences JSON · 최근 30일)에 저장하고, 앱 이름은 설치면 지금 라벨 · 삭제면 `AppEventStore.lastLabel` → `UsageCache.findLabel` 로 캐시에서 복원(없으면 패키지명). 자기 패키지(`com.songi.timetracker`)는 제외.
+- **보완 — `UsageCollector`**: 집계 때 `PackageManager.getInstalledPackages(0)` 의 `PackageInfo.firstInstallTime` 이 그 날짜(KST 00:00~24:00)인 앱 중 아직 `install` 이벤트가 없는 앱은 그 설치 시각으로 `install` 이벤트를 자동 보완한다(`AppEventLogic.missingInstalls` → `AppEventStore.ensureInstalls`, 중복 없음).
+- **타임라인 합치기 — `AppEventLogic.kt`**(순수 로직 · JVM 단위 테스트 대상): `buildTimeline` 결과 사용 구간 + 설치/삭제 `{s:"HH:mm", e:"HH:mm", app, sec:0, k:"install"|"uninstall"}` 를 시각순으로 합친다(같은 분이면 설치 → 사용 → 삭제). 최대 80개 제한에서 이벤트는 우선 보존하고 이른 사용 구간부터 덜어 낸다. `UsageReportLogic.TimelineEntry` 에 `k: String = "use"` 추가 · `timelineJson`/`SheetClient.postDeviceUsage` 는 `install`/`uninstall` 일 때만 `"k"` 를 넣는다(사용 구간 JSON 은 v2.8 과 완전히 동일).
+- v2.8 기능(Optimistic UI · `TimePickerDialog` · Words · extraEx 퀴즈 · 위치·동선 수집 등) **100% 보존**. UA `PhoneUsageTracker/2.9`.
+- APK: `/workspace/downloads/PhoneUsageTracker.apk` (== `PhoneUsageTracker-v2.9.apk` == `SongiTimeTracker.apk`) — `versionCode 13` / `versionName 2.9` / 서명 SHA-256 `48953edf…2dcb06`(v2.8 과 동일 → 덮어쓰기 설치).
+- 검증: `work/apk-v29-verify/V29LogicTest.kt` 48/48 OK(업데이트 제외 · 병합 정렬 · 80개 제한 · `k` JSON 호환 · 자동 보완) · `work/apk-v29-verify/verify_apk_v29.py` 113/113 OK(aapt2 xmltree receiver · dexdump `PackageEventsReceiver`/`AppEventStore`/`AppEventLogic` · dex 문자열) · 회귀 `work/apk-v27-verify` 61/61 OK. 실기기 확인은 남아 있음.
 
 ## v2.8 변경 (2027-01-01)
 
