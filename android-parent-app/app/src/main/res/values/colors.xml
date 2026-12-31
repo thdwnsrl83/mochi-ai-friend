@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="green_50">#F0FDF4</color>
+    <color name="green_100">#DCFCE7</color>
+    <color name="green_200">#BBF7D0</color>
+    <color name="green_600">#16A34A</color>
+    <color name="green_700">#15803D</color>
+    <color name="green_900">#14532D</color>
+    <color name="white">#FFFFFF</color>
+    <color name="bg">#F5F9F6</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="card_stroke">#E3EAE4</color>
+    <color name="divider">#E5E7EB</color>
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#6B7280</color>
+    <color name="text_muted">#9CA3AF</color>
+    <color name="warn_text">#B45309</color>
+    <color name="amber_100">#FFEDD5</color>
+    <color name="gray_100">#F3F4F6</color>
+    <color name="gray_200">#E5E7EB</color>
+    <color name="orange_600">#EA580C</color>
+    <color name="badge_red">#EF4444</color>
+    <color name="red_600">#DC2626</color>
+    <color name="red_100">#FEE2E2</color>
+    <color name="red_200">#FECACA</color>
+    <color name="cat_track">#E4EEE8</color>
+    <color name="blue_600">#2563EB</color>
+    <color name="cat_0">#2E8B6E</color>
+    <color name="cat_1">#5B8DEF</color>
+    <color name="cat_2">#E8A33D</color>
+    <color name="cat_3">#8B6BC9</color>
+    <color name="cat_4">#3FA796</color>
+    <color name="cat_5">#7A9CC6</color>
+    <!-- PC 탭 세그먼트 트랙 (연회색) -->
+    <color name="seg_track">#E9EEF0</color>
+    <!-- PC 온라인/오프라인 배지 -->
+    <color name="online_bg">#DCFCE7</color>
+    <color name="offline_bg">#E9EEF0</color>
+    <color name="ic_launcher_background">#16A34A</color>
+</resources>

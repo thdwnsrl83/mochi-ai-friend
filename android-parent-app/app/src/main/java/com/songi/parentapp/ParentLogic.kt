@@ -1,0 +1,672 @@
+package com.songi.parentapp
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * 「우리집 부모님」 순수 로직 모음 (Android 의존성 없음 → 단위 테스트 가능).
+ *
+ *  - 핸드폰 사용시간 합산·초과·지불할 칩·밤 9시 정산 상태 (vacation-time calcChips_ 와 같은 규칙)
+ *  - PC 사용시간 상태(마지막 수신·온라인/오프라인·오늘 사용/남은)·필터·구매 내역(키오스크 PC 기록) 병합
+ *  - 키오스크 장부 합계(칩 단위·색상별 개수)·50% 칩 자동 계산(100칩 단위·100~3000)
+ *  - 용돈기입장 월별 수입·지출·누적 잔액·통장식 누적 잔액·분류 체크(ON/OFF) 재계산
+ *  - 영단어 공부 30분당 500칩 보상·정산 상태
+ */
+object K {
+    val KIDS = listOf("이산", "이서", "이설", "이수", "이솔")
+    val PCS = listOf("1컴", "2컴", "3컴")
+    const val ALL = "전체"
+
+    val EXPENSE_CATS = listOf("간식", "식사", "학용품", "취미", "쇼핑", "기타")
+    val INCOME_CATS = listOf("용돈", "선물", "심부름", "기타")
+
+    /** 가족 스케줄 대상 — 시트의 who 값 */
+    val SCHEDULE_WHOS = listOf("가족전체", "엄마", "아빠") + KIDS
+    /** 가족 스케줄 화면의 사람 필터 칩 */
+    val SCHEDULE_FILTERS = listOf("전체", "가족") + KIDS
+    /** 가족 스케줄 색상 팔레트 (앱에서 고르는 색) */
+    val SCHEDULE_COLORS = listOf("#16A34A", "#3B82F6", "#F59E0B", "#EF4444", "#8B5CF6", "#14B8A6", "#EC4899", "#6B7280")
+
+    /** 매일 저녁 9시(21:00, Asia/Seoul) 정산 */
+    const val SETTLE_HOUR = 21
+    /** 핸드폰 초과 사용 30분당 칩 (Config 가 없을 때 기본값 — 실제 값은 시트 Config) */
+    const val CHIP_PER_30 = 500
+    /** 영단어 공부 30분(1800초)당 보상 칩 */
+    const val STUDY_CHIP_PER_30 = 500
+    const val STUDY_STEP_SEC = 1800
+    /** PC '온라인' 판정 — 마지막 수신이 이 시간 이내면 온라인 */
+    const val PC_ONLINE_MS = 5 * 60 * 1000L
+
+    val KST: ZoneId = ZoneId.of("Asia/Seoul")
+
+    data class ChipType(val value: Int, val name: String)
+
+    /** 키오스크 5색 칩 — 100 검정 · 200 하양 · 300 파랑 · 400 빨강 · 500 초록 */
+    val CHIP_TYPES = listOf(
+        ChipType(100, "검정"),
+        ChipType(200, "하양"),
+        ChipType(300, "파랑"),
+        ChipType(400, "빨강"),
+        ChipType(500, "초록")
+    )
+}
+
+/* ─────────────────────────── 날짜·시간 도우미 ─────────────────────────── */
+
+fun parseMillis(s: String?): Long {
+    val t = (s ?: "").trim()
+    if (t.isEmpty()) return 0L
+    if (t.all { it.isDigit() }) return t.toLongOrNull() ?: 0L
+    try {
+        return Instant.parse(t).toEpochMilli()
+    } catch (_: Throwable) {
+    }
+    try {
+        return OffsetDateTime.parse(t).toInstant().toEpochMilli()
+    } catch (_: Throwable) {
+    }
+    for (p in listOf(
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"),
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"),
+        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")
+    )) {
+        try {
+            return LocalDateTime.parse(t, p).atZone(K.KST).toInstant().toEpochMilli()
+        } catch (_: Throwable) {
+        }
+    }
+    try {
+        return LocalDate.parse(t.take(10)).atStartOfDay(K.KST).toInstant().toEpochMilli()
+    } catch (_: Throwable) {
+    }
+    return 0L
+}
+
+fun todayKst(nowMs: Long): String = Instant.ofEpochMilli(nowMs).atZone(K.KST).toLocalDate().toString()
+
+fun isAfter21(nowMs: Long): Boolean =
+    Instant.ofEpochMilli(nowMs).atZone(K.KST).toLocalTime().let { it.hour >= K.SETTLE_HOUR }
+
+fun plusDays(date: String, delta: Long): String = try {
+    LocalDate.parse(date.trim()).plusDays(delta).toString()
+} catch (_: Throwable) {
+    date
+}
+
+fun validDateStr(s: String): Boolean = try {
+    LocalDate.parse(s.trim())
+    true
+} catch (_: Throwable) {
+    false
+}
+
+fun fmtNum(n: Int): String = String.format(Locale.KOREA, "%,d", n)
+
+/** 0 → "0분", 45 → "45분", 60 → "1시간", 352 → "5시간 52분" */
+fun fmtMin(totalMin: Int): String {
+    if (totalMin <= 0) return "0분"
+    val h = totalMin / 60
+    val m = totalMin % 60
+    return when {
+        h == 0 -> "${m}분"
+        m == 0 -> "${h}시간"
+        else -> "${h}시간 ${m}분"
+    }
+}
+
+/** 초 → "00:30:00" (HH:MM:SS) */
+fun fmtHms(sec: Int): String {
+    val s = Math.max(0, sec)
+    return String.format(Locale.KOREA, "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+}
+
+private fun ampmHour(hour24: Int): Pair<String, Int> {
+    val ampm = if (hour24 < 12) "오전" else "오후"
+    var h = hour24 % 12
+    if (h == 0) h = 12
+    return Pair(ampm, h)
+}
+
+/** "2026. 12. 31. 오전 11:10:16" — PC 카드 '마지막 수신' 표시 (KST) */
+fun fmtDateTimeKor(ms: Long): String {
+    if (ms <= 0L) return ""
+    val t = Instant.ofEpochMilli(ms).atZone(K.KST)
+    val (ampm, h) = ampmHour(t.hour)
+    return String.format(
+        Locale.KOREA, "%04d. %02d. %02d. %s %02d:%02d:%02d",
+        t.year, t.monthValue, t.dayOfMonth, ampm, h, t.minute, t.second
+    )
+}
+
+/** "12. 31. 오후 08:06" — PC 기록 행 오른쪽 시각 (KST) */
+fun fmtShortKor(ms: Long): String {
+    if (ms <= 0L) return "-"
+    val t = Instant.ofEpochMilli(ms).atZone(K.KST)
+    val (ampm, h) = ampmHour(t.hour)
+    return String.format(Locale.KOREA, "%02d. %02d. %s %02d:%02d", t.monthValue, t.dayOfMonth, ampm, h, t.minute)
+}
+
+/** ISO 시각 → "2026-12-30 14:05" (KST) — 최초 입력·최근 수정 표시 */
+fun fmtIsoDateTime(iso: String?): String {
+    val ms = parseMillis(iso)
+    if (ms <= 0L) return "-"
+    val t = Instant.ofEpochMilli(ms).atZone(K.KST)
+    return String.format(Locale.KOREA, "%04d-%02d-%02d %02d:%02d", t.year, t.monthValue, t.dayOfMonth, t.hour, t.minute)
+}
+
+/** "21:26:49" — 최근 확인 시각 (KST, 24시간) */
+fun fmtClockKst(ms: Long): String {
+    if (ms <= 0L) return ""
+    val t = Instant.ofEpochMilli(ms).atZone(K.KST)
+    return String.format(Locale.KOREA, "%02d:%02d:%02d", t.hour, t.minute, t.second)
+}
+
+/** "오후 9:26:49" — 최근 확인 시각 (KST, 오전/오후) */
+fun fmtClockKor(ms: Long): String {
+    if (ms <= 0L) return ""
+    val t = Instant.ofEpochMilli(ms).atZone(K.KST)
+    val (ampm, h) = ampmHour(t.hour)
+    return String.format(Locale.KOREA, "%s %d:%02d:%02d", ampm, h, t.minute, t.second)
+}
+
+/** "2026-12-31" → "12-31(수)" */
+fun shortDateLabel(date: String): String {
+    val d = try {
+        LocalDate.parse(date.trim())
+    } catch (_: Throwable) {
+        return date
+    }
+    val w = arrayOf("월", "화", "수", "목", "금", "토", "일")[d.dayOfWeek.value - 1]
+    return String.format(Locale.KOREA, "%02d-%02d(%s)", d.monthValue, d.dayOfMonth, w)
+}
+
+/* ─────────────────────────── 1탭: 핸드폰 사용시간 ─────────────────────────── */
+
+data class ChipCalc(val overMin: Int, val exactChips: Int, val payoutChips: Int)
+
+/** vacation-time Code.gs calcChips_ 와 같은 규칙 */
+fun calcChips(minutes: Int, config: VacationConfig): ChipCalc {
+    val over = Math.max(0, minutes - config.freeMin)
+    val exact = Math.round(over * config.chipPer30 / 30.0).toInt()
+    val payout = when {
+        over <= 0 -> 0
+        config.payoutMode == "exact" -> exact
+        else -> (Math.round(exact / 100.0) * 100).toInt()
+    }
+    return ChipCalc(over, exact, payout)
+}
+
+data class PhoneDay(val kid: String, val date: String, val phoneMin: Int, val tabletMin: Int) {
+    val totalMin: Int get() = phoneMin + tabletMin
+    val hasData: Boolean get() = phoneMin > 0 || tabletMin > 0
+}
+
+/**
+ * 선택한 날짜의 아이별 핸드폰·태블릿 합산.
+ *  - kidFilter == "전체" 이면 기록이 있는 아이만 (onlyWithData=true) 또는 5명 전부
+ *  - kidFilter 가 아이 이름이면 그 아이 1명 (기록이 없어도 0분으로 반환)
+ */
+fun phoneDays(date: String, usage: List<DeviceUse>, kidFilter: String, onlyWithData: Boolean = true): List<PhoneDay> {
+    val kids = if (kidFilter == K.ALL) K.KIDS else listOf(kidFilter)
+    val out = ArrayList<PhoneDay>()
+    for (k in kids) {
+        var p = 0
+        var t = 0
+        for (u in usage) {
+            if (u.date != date || u.kid != k) continue
+            if (u.device == "태블릿") t += u.minutes else p += u.minutes
+        }
+        val day = PhoneDay(k, date, p, t)
+        if (kidFilter == K.ALL && onlyWithData && !day.hasData) continue
+        out.add(day)
+    }
+    return out
+}
+
+enum class PhoneSettle(val label: String) {
+    DONE("밤 9시 정산완료 ✓"),
+    BEFORE("오늘 밤 9시 정산 전"),
+    WAITING("밤 9시 정산 대기 · 미정산")
+}
+
+/**
+ * 밤 9시 정산 상태.
+ *  - Record(정산표)의 paid == true → 정산완료
+ *  - 오늘인데 아직 21시 전 → '오늘 밤 9시 정산 전'
+ *  - 그 외(지난 날 미납, 또는 오늘 21시 이후 미납) → '밤 9시 정산 대기 · 미정산'
+ */
+fun phoneSettleState(date: String, rec: SettleRec?, nowMs: Long): PhoneSettle {
+    if (rec != null && rec.paid) return PhoneSettle.DONE
+    val today = todayKst(nowMs)
+    if (date > today) return PhoneSettle.BEFORE
+    if (date == today && !isAfter21(nowMs)) return PhoneSettle.BEFORE
+    return PhoneSettle.WAITING
+}
+
+/* ─────────────────────────── 2탭: PC 사용시간 ─────────────────────────── */
+
+data class PcStatus(
+    val pc: String,
+    val lastMs: Long,
+    val online: Boolean,
+    val todayUsedSec: Int,
+    val todayRemainSec: Int,
+    val hasToday: Boolean,
+    val todayEvent: String
+)
+
+/**
+ * 1컴·2컴·3컴 상태 — PCUsage 전체에서 PC별 마지막 수신(최신 updatedAt)과 오늘(now 기준 KST) 마지막 기록.
+ *  - online: 마지막 수신이 thresholdMs(기본 5분) 이내
+ */
+fun pcStatuses(pcUsage: List<PcUsageRec>, nowMs: Long, thresholdMs: Long = K.PC_ONLINE_MS): List<PcStatus> {
+    val today = todayKst(nowMs)
+    return K.PCS.map { pc ->
+        var lastMs = 0L
+        var latestToday: PcUsageRec? = null
+        var latestTodayMs = -1L
+        for (r in pcUsage) {
+            if (r.pc != pc) continue
+            val ms = parseMillis(r.updatedAt)
+            if (ms > lastMs) lastMs = ms
+            if (r.date == today) {
+                val m = if (ms > 0) ms else -1L
+                if (latestToday == null || m >= latestTodayMs) {
+                    latestToday = r
+                    latestTodayMs = m
+                }
+            }
+        }
+        val online = lastMs > 0L && Math.abs(nowMs - lastMs) <= thresholdMs
+        PcStatus(
+            pc = pc,
+            lastMs = lastMs,
+            online = online,
+            todayUsedSec = latestToday?.usedSec ?: 0,
+            todayRemainSec = latestToday?.remainSec ?: 0,
+            hasToday = latestToday != null,
+            todayEvent = latestToday?.event ?: ""
+        )
+    }
+}
+
+/** PCUsage 목록 필터 (날짜 · PC · 아이) + 최신순 */
+fun filterPcUsage(list: List<PcUsageRec>, date: String, pc: String, kid: String): List<PcUsageRec> {
+    return list
+        .filter { (date.isEmpty() || it.date == date) && (pc == K.ALL || it.pc == pc) && (kid == K.ALL || it.kid == kid) }
+        .sortedWith(
+            compareByDescending<PcUsageRec> { parseMillis(it.updatedAt) }
+                .thenByDescending { it.date }
+                .thenByDescending { it.id }
+        )
+}
+
+/** "2컴 · 이설 시간 만료" / "2컴 · 전원 켜짐" — 기록 제목 */
+fun pcRowTitle(r: PcUsageRec): String {
+    val ev = when {
+        r.event.isNotEmpty() -> r.event
+        r.status.isNotEmpty() -> r.status
+        else -> "기록"
+    }
+    return if (r.kid.isEmpty()) "${r.pc} · $ev" else "${r.pc} · ${r.kid} $ev"
+}
+
+/** "사용 00:30:00 · 남은 00:00:00" */
+fun pcUsedRemainLabel(r: PcUsageRec): String = "사용 ${fmtHms(r.usedSec)} · 남은 ${fmtHms(r.remainSec)}"
+
+/** 키오스크(chip-ledger) 기록 중 PC 시간(minutes[0])이 있는 'PC 구매 내역' */
+fun pcPurchases(records: List<ChipRecord>, date: String, kid: String): List<ChipRecord> {
+    return records
+        .filter { it.date == date && (kid == K.ALL || it.who == kid) && (it.minutes.getOrNull(0) ?: 0) > 0 }
+        .sortedByDescending { it.ts }
+}
+
+/** PC 구매 칩 — chip-ledger calcNeeded 의 PC 몫: round(분/30) × 500칩 */
+fun pcChipsOf(pcMinutes: Int): Int = Math.round(Math.max(0, pcMinutes) / 30.0).toInt() * 500
+
+/* ─────────────────────────── 3탭: 키오스크 장부 ─────────────────────────── */
+
+/** 편의점 정가 × 50% → 100칩 단위 반올림, 100~3000칩 (chip-ledger priceToChips 와 동일) */
+fun priceToChips(price: Int): Int {
+    if (price <= 0) return 0
+    var c = Math.round(price * 0.5 / 100.0).toInt() * 100
+    if (c < 100) c = 100
+    if (c > 3000) c = 3000
+    return c
+}
+
+fun sumSnackChips(snacks: List<SnackItem>): Int = snacks.sumOf { Math.max(0, it.chips) }
+
+/** chip-ledger calcNeeded 와 동일: PC·핸드폰·태블릿·TV 시간(30분 단위 500칩) + 핸드폰&태블릿 칩 + 간식 칩 */
+fun calcNeeded(minutes: List<Int>, ptChips: Int, snacks: List<SnackItem>): Int {
+    var steps = 0
+    for (i in 0 until 4) steps += Math.round((minutes.getOrNull(i) ?: 0) / 30.0).toInt()
+    return steps * K.CHIP_PER_30 + Math.max(0, ptChips) + sumSnackChips(snacks)
+}
+
+/** 낸 칩 합계 — chips[0..4] × (100,200,300,400,500) */
+fun calcPaid(chips: List<Int>): Int {
+    var t = 0
+    for (i in 0 until 5) {
+        val n = chips.getOrNull(i) ?: 0
+        t += Math.max(0, n) * K.CHIP_TYPES[i].value
+    }
+    return t
+}
+
+fun changeSum(change: Map<Int, Int>): Int = change.entries.sumOf { it.key * Math.max(0, it.value) }
+
+/** 거스름돈 자동 추천 — 500칩부터 큰 단위로 채움 (chip-ledger autoChangeChips 와 동일) */
+fun autoChangeChips(due: Int): List<Int> {
+    val out = IntArray(5)
+    var rem = Math.max(0, due)
+    for (i in 4 downTo 0) {
+        if (rem <= 0) break
+        val v = K.CHIP_TYPES[i].value
+        var n = rem / v
+        if (n > 99) n = 99
+        out[i] = n
+        rem -= n * v
+    }
+    return out.toList()
+}
+
+/** 칩 → 시간 (500칩 = 30분) */
+fun chipsToMinutes(chips: Int): Int = Math.round(Math.max(0, chips) * 30.0 / K.CHIP_PER_30).toInt()
+
+data class KioskSummary(
+    val count: Int,
+    val totalNeeded: Int,
+    val totalPaid: Int,
+    val chipCounts: List<Int>,
+    val changeCounts: List<Int>
+)
+
+/** 총 구매내역 합계 — 건수 · 필요 칩 · 낸 칩 · 색상별 낸 칩 개수 · 거슬러받을 칩 개수 */
+fun kioskSummary(records: List<ChipRecord>): KioskSummary {
+    val inCnt = IntArray(5)
+    val chCnt = IntArray(5)
+    var need = 0
+    var paid = 0
+    for (r in records) {
+        need += r.needed
+        paid += r.paid
+        for (i in 0 until 5) {
+            inCnt[i] += r.chips.getOrNull(i) ?: 0
+            chCnt[i] += (r.change[K.CHIP_TYPES[i].value] ?: 0)
+        }
+    }
+    return KioskSummary(records.size, need, paid, inCnt.toList(), chCnt.toList())
+}
+
+/** chip-ledger itemsSummary 와 같은 내역 한 줄 */
+fun itemsSummary(r: ChipRecord): String {
+    val parts = ArrayList<String>()
+    val m = r.minutes
+    val pc = m.getOrNull(0) ?: 0
+    val ph = m.getOrNull(1) ?: 0
+    val tb = m.getOrNull(2) ?: 0
+    val tv = m.getOrNull(3) ?: 0
+    if (pc > 0) parts.add("PC ${pc}분")
+    if (r.ptChips > 0) parts.add("핸드폰&태블릿 (${fmtMin(chipsToMinutes(r.ptChips))} · ${fmtNum(r.ptChips)}칩)")
+    if (ph > 0) parts.add("핸드폰 ${ph}분")
+    if (tb > 0) parts.add("태블릿 ${tb}분")
+    if (tv > 0) parts.add("TV ${tv}분")
+    for (s in r.snacks) {
+        if (s.label.isNotBlank()) parts.add("${s.label}(${fmtNum(s.chips)})")
+        else parts.add("간식 ${fmtNum(s.chips)}")
+    }
+    return parts.joinToString(" + ")
+}
+
+/** "냄: 초록×1, 빨강×2" — 낸 칩 배지 문자열 */
+fun chipCountsLabel(counts: List<Int>, withChip: Boolean = true): String {
+    val parts = ArrayList<String>()
+    for (i in 0 until 5) {
+        val n = counts.getOrNull(i) ?: 0
+        if (n <= 0) continue
+        val nm = K.CHIP_TYPES[i].name
+        parts.add(if (withChip) "$nm×$n" else "$nm×$n(${fmtNum(K.CHIP_TYPES[i].value)}칩)")
+    }
+    return parts.joinToString(" · ")
+}
+
+/* ─────────────────────────── 4탭: 용돈기입장 ─────────────────────────── */
+
+fun normalizeCategory(raw: String?, isIncome: Boolean): String {
+    val c = (raw ?: "").trim()
+    val cats = if (isIncome) K.INCOME_CATS else K.EXPENSE_CATS
+    return if (c in cats) c else "기타"
+}
+
+fun allowanceBalance(list: List<AllowanceRec>): Int =
+    list.sumOf { if (it.isIncome) it.amount else -it.amount }
+
+fun monthRange(year: Int, month: Int): Pair<String, String> {
+    val first = LocalDate.of(year, month, 1)
+    val last = first.withDayOfMonth(first.lengthOfMonth())
+    return first.toString() to last.toString()
+}
+
+/** 월별 검색 — date 가 그 달 안(YYYY-MM)인 항목 */
+fun inMonth(list: List<AllowanceRec>, year: Int, month: Int): List<AllowanceRec> {
+    val prefix = String.format(Locale.KOREA, "%04d-%02d-", year, month)
+    return list.filter { it.date.startsWith(prefix) }
+}
+
+data class AllowSummary(val totalIn: Int, val totalOut: Int, val balance: Int)
+
+fun periodSummary(list: List<AllowanceRec>, year: Int, month: Int): AllowSummary {
+    var tIn = 0
+    var tOut = 0
+    for (e in inMonth(list, year, month)) {
+        if (e.isIncome) tIn += e.amount else tOut += e.amount
+    }
+    return AllowSummary(tIn, tOut, tIn - tOut)
+}
+
+/**
+ * 통장식 누적 잔액 — 전체 내역을 오래된 순(date → createdAt → id)으로 합산해
+ * 각 거래 직후의 잔액(running balance)을 id 별로 돌려준다.
+ */
+fun runningBalances(list: List<AllowanceRec>): Map<String, Int> {
+    val out = HashMap<String, Int>()
+    var run = 0
+    val chrono = list.sortedWith(
+        compareBy<AllowanceRec> { it.date }.thenBy { parseMillis(it.createdAt) }.thenBy { it.id }
+    )
+    for (e in chrono) {
+        run += if (e.isIncome) e.amount else -e.amount
+        out[e.id] = run
+    }
+    return out
+}
+
+/** 내역 화면 정렬 — 최신 입력 순 (date 내림차순 → createdAt 내림차순 → id 내림차순) */
+fun sortAllowanceDesc(list: List<AllowanceRec>): List<AllowanceRec> =
+    list.sortedWith(
+        compareByDescending<AllowanceRec> { it.date }
+            .thenByDescending { parseMillis(it.createdAt) }
+            .thenByDescending { it.id }
+    )
+
+/** typeFilter: 0 전체 · 1 수입만 · 2 지출만 */
+fun filterAllowanceByType(list: List<AllowanceRec>, typeFilter: Int): List<AllowanceRec> = when (typeFilter) {
+    1 -> list.filter { it.isIncome }
+    2 -> list.filter { !it.isIncome }
+    else -> list
+}
+
+data class CatStat(val category: String, val amount: Int, val pct: Double, val enabled: Boolean)
+
+data class ExpenseView(
+    val income: Int,
+    val expense: Int,
+    /** 이번 달 수입 대비 지출 (%) — 수입이 0원이면 null */
+    val percent: Double?,
+    val cats: List<CatStat>
+)
+
+/**
+ * 지출 분류 비율 & 수입 대비 지출 비율.
+ *  - enabled 에 없는 분류는 지출 합계·비율·막대에서 모두 제외한다 (실시간 재계산).
+ *  - cats 는 지출 6개 분류(간식·식사·학용품·취미·쇼핑·기타) 고정 순서, pct 는 '선택된 지출 합계' 기준.
+ */
+fun expenseView(monthList: List<AllowanceRec>, enabled: Set<String>): ExpenseView {
+    val income = monthList.filter { it.isIncome }.sumOf { it.amount }
+    val sums = LinkedHashMap<String, Int>()
+    for (c in K.EXPENSE_CATS) sums[c] = 0
+    for (e in monthList) {
+        if (e.isIncome) continue
+        val c = normalizeCategory(e.category, false)
+        if (c !in enabled) continue
+        sums[c] = (sums[c] ?: 0) + e.amount
+    }
+    val expense = sums.values.sum()
+    val cats = K.EXPENSE_CATS.map { c ->
+        val amt = sums[c] ?: 0
+        CatStat(c, amt, if (expense > 0) amt * 100.0 / expense else 0.0, c in enabled)
+    }
+    val percent = if (income > 0) expense * 100.0 / income else null
+    return ExpenseView(income, expense, percent, cats)
+}
+
+/* ─────────────────────────── 5탭: 영단어 공부 ─────────────────────────── */
+
+/** 30분(1800초)당 500칩 → round(초 / 1800 × 500) */
+fun studyChips(seconds: Int): Int {
+    if (seconds <= 0) return 0
+    return Math.round(seconds / 1800.0 * K.STUDY_CHIP_PER_30).toInt()
+}
+
+/** "1시간 2분 3초" · "12분 34초" · "0초" */
+fun fmtStudyTime(seconds: Int): String {
+    val s = Math.max(0, seconds)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return when {
+        h > 0 -> "${h}시간 ${m}분 ${sec}초"
+        m > 0 -> "${m}분 ${sec}초"
+        else -> "${sec}초"
+    }
+}
+
+/** 날짜만 보고 밤 9시 자동 정산 시각이 지났는지 (새 기록의 '정산완료' 기본값) */
+fun studyAutoSettled(date: String, nowMs: Long): Boolean {
+    val today = todayKst(nowMs)
+    return date < today || (date == today && isAfter21(nowMs))
+}
+
+fun studySettledLabel(settled: Boolean): String =
+    if (settled) "정산완료 ✓ · 매일 밤 9시 정산" else "매일 밤 9시 정산 예정"
+
+/** 영단어 공부 목록 필터 (날짜 · 아이) + 최신 updatedAt 순 */
+fun filterStudyLogs(logs: List<StudyLogRec>, date: String, kid: String): List<StudyLogRec> {
+    return logs
+        .filter { (date.isEmpty() || it.date == date) && (kid == K.ALL || it.kid == kid) }
+        .sortedByDescending { parseMillis(it.updatedAt) }
+}
+
+/* ─────────────────────────── 6탭: 가족 스케줄 (FamilySchedule) ─────────────────────────── */
+
+/** "#RRGGBB" → ARGB 컬러 Int (해석 불가 → fallback) */
+fun parseHexColor(hex: String?, fallback: Int = 0xFF16A34A.toInt()): Int {
+    val h = (hex ?: "").trim()
+    if (!Regex("^#[0-9A-Fa-f]{6}$").matches(h)) return fallback
+    return try {
+        (0xFF000000L or h.substring(1).toLong(16)).toInt()
+    } catch (_: Throwable) {
+        fallback
+    }
+}
+
+/** 사람 필터: "전체" → 모두 · "가족" → 가족전체(가족) 일정 · 아이 이름 → 그 아이 일정 */
+fun scheduleMatchesWho(s: ScheduleRec, filter: String): Boolean {
+    if (filter.isEmpty() || filter == K.ALL) return true
+    val w = s.who.trim()
+    if (filter == "가족") return w == "가족전체" || w == "가족" || w == "가족 전체"
+    return w == filter
+}
+
+/** 스케줄이 그 날짜에 걸리나 — endDate 가 있으면 date~endDate 범위(양끝 포함) */
+fun scheduleCoversDate(s: ScheduleRec, date: String): Boolean {
+    val start = s.date.trim()
+    if (start.isEmpty() || date < start) return false
+    val end = if (validDateStr(s.endDate) && s.endDate >= start) s.endDate else start
+    return date <= end
+}
+
+/** 그 달(1~31일) 안에서 스케줄이 걸리는 날짜 목록 — 달력 점 표시용 (최대 62일) */
+fun scheduleDatesInMonth(s: ScheduleRec, year: Int, month: Int): List<String> {
+    val out = ArrayList<String>()
+    val (ms, me) = monthRange(year, month)
+    val start0 = s.date.trim()
+    if (start0.isEmpty()) return out
+    val end0 = if (validDateStr(s.endDate) && s.endDate >= start0) s.endDate else start0
+    val start = maxOf(start0, ms)
+    val end = minOf(end0, me)
+    if (start > end) return out
+    var d = try {
+        LocalDate.parse(start)
+    } catch (_: Throwable) {
+        return out
+    }
+    var guard = 0
+    while (d.toString() <= end && guard < 62) {
+        out.add(d.toString())
+        d = d.plusDays(1)
+        guard++
+    }
+    return out
+}
+
+/** 그 날짜의 일정 목록 (사람 필터 적용) — 시간 없는 일정은 뒤로, 시간 순 */
+fun schedulesOnDate(schedules: List<ScheduleRec>, date: String, filter: String): List<ScheduleRec> {
+    return schedules
+        .filter { scheduleCoversDate(it, date) && scheduleMatchesWho(it, filter) }
+        .sortedWith(
+            compareBy<ScheduleRec> { if (it.time.isEmpty()) "99:99" else it.time }
+                .thenBy { it.date }
+                .thenBy { it.title }
+        )
+}
+
+/**
+ * 다가오는 일정 — 오늘이거나 이후에 끝나는(범위 일정 포함) 일정을 날짜·시간 순으로 최대 limit 개.
+ * 진행 중인 범위 일정은 오늘을 시작점으로 본다.
+ */
+fun upcomingSchedules(schedules: List<ScheduleRec>, today: String, filter: String, limit: Int = 10): List<ScheduleRec> {
+    return schedules
+        .filter { scheduleMatchesWho(it, filter) }
+        .filter {
+            val end = if (validDateStr(it.endDate) && it.endDate >= it.date) it.endDate else it.date
+            end >= today
+        }
+        .sortedWith(
+            compareBy<ScheduleRec> { if (it.date < today) today else it.date }
+                .thenBy { if (it.time.isEmpty()) "99:99" else it.time }
+                .thenBy { it.date }
+        )
+        .take(limit)
+}
+
+/** 월간 달력 셀 — 일요일 시작(일~토), 앞뒤 빈칸은 null (7의 배수 길이) */
+fun buildMonthCells(year: Int, month: Int): List<LocalDate?> {
+    val first = LocalDate.of(year, month, 1)
+    val lead = first.dayOfWeek.value % 7   // SUN(7)->0, MON(1)->1 ... SAT(6)->6
+    val days = first.lengthOfMonth()
+    val cells = ArrayList<LocalDate?>()
+    repeat(lead) { cells.add(null) }
+    for (d in 1..days) cells.add(first.withDayOfMonth(d))
+    while (cells.size % 7 != 0) cells.add(null)
+    return cells
+}
+
+/** 일정 시각 표시 — "18:30" 또는 "종일" */
+fun scheduleTimeLabel(s: ScheduleRec): String = if (s.time.isNotEmpty()) s.time else "종일"

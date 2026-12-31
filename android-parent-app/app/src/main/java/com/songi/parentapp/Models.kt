@@ -1,0 +1,122 @@
+package com.songi.parentapp
+
+/**
+ * 「우리집 부모님」 데이터 모델 (Android·org.json 의존성 없음 → 순수 로직 단위 테스트와 함께 컴파일).
+ */
+
+/* ─────────────────────────── 데이터 모델 ─────────────────────────── */
+
+data class VacationConfig(val freeMin: Int, val chipPer30: Int, val payoutMode: String)
+
+data class SettleRec(
+    val date: String,
+    val kid: String,
+    val minutes: Int,
+    val overMin: Int,
+    val exactChips: Int,
+    val payoutChips: Int,
+    val paid: Boolean,
+    val confirmed: Boolean,
+    val updatedAt: String
+)
+
+data class DeviceUse(
+    val date: String,
+    val kid: String,
+    val device: String,
+    val minutes: Int,
+    val updatedAt: String
+)
+
+data class AllowanceRec(
+    val id: String,
+    val kid: String,
+    val type: String,          // "in"(수입) | "out"(지출)
+    val amount: Int,
+    val date: String,
+    val category: String,
+    val memo: String,
+    val createdAt: String
+) {
+    val isIncome: Boolean get() = type == "in"
+}
+
+data class StudyLogRec(
+    val date: String,
+    val kid: String,
+    val seconds: Int,
+    val chips: Int,
+    val settled: Boolean,
+    val updatedAt: String
+)
+
+data class PcUsageRec(
+    val id: String,
+    val date: String,
+    val pc: String,
+    val kid: String,
+    val event: String,
+    val minutes: Int,
+    val usedSec: Int,
+    val remainSec: Int,
+    val remainingMinutes: Int,
+    val status: String,
+    val updatedAt: String
+)
+
+data class VacationData(
+    val records: List<SettleRec>,
+    val deviceUsage: List<DeviceUse>,
+    val config: VacationConfig,
+    val allowances: List<AllowanceRec>,
+    val studyLogs: List<StudyLogRec>,
+    val pcUsage: List<PcUsageRec>,
+    val schedules: List<ScheduleRec>,
+    val serverTime: String
+)
+
+/** 가족 스케줄 한 줄 (FamilySchedule 시트) — who: 가족전체/엄마/아빠/이산/이서/이설/이수/이솔 */
+data class ScheduleRec(
+    val id: String,
+    val date: String,
+    val time: String,
+    val endDate: String,
+    val title: String,
+    val who: String,
+    val memo: String,
+    val color: String,
+    val createdBy: String,
+    val updatedAt: String
+)
+
+data class SnackItem(val label: String, val chips: Int)
+
+data class ChipRecord(
+    val id: String,
+    val date: String,
+    val time: String,
+    val ts: Long,
+    val who: String,
+    val minutes: List<Int>,       // [0]=PC, [1]=핸드폰(과거), [2]=태블릿(과거), [3]=TV
+    val ptChips: Int,
+    val snacks: List<SnackItem>,
+    val chips: List<Int>,         // [검정100, 하양200, 파랑300, 빨강400, 초록500]
+    val change: Map<Int, Int>,    // {100: n, ...}
+    val needed: Int,
+    val paid: Int,
+    val changeChips: Int,
+    val changeBreakdown: String,
+    val photoId: String,
+    val photoUrl: String,
+    val updatedAt: String
+)
+
+data class SnackMenu(
+    val code: String,
+    val name: String,
+    val origPrice: Int,
+    val chipPrice: Int,
+    val updatedAt: String
+)
+
+data class KioskData(val records: List<ChipRecord>, val snacks: List<SnackMenu>)

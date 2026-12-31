@@ -1,0 +1,2736 @@
+package com.songi.parentapp
+
+import android.app.DatePickerDialog
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.InputType
+import android.text.TextUtils
+import android.text.TextWatcher
+import android.util.Base64
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/**
+ * 「우리집 부모님」 v1.0 (com.songi.parentapp · versionCode 1)
+ *
+ *  - 홈: 큼직한 아이콘 카드 5개 (📱 핸드폰 사용시간 · 🖥️ PC 사용시간 · 🛒 키오스크 · 📒 용돈기입장 · 📚 영단어 공부)
+ *        상단 [↻ 실시간 새로고침] · 화면 진입 시 & 20초 주기 자동 갱신
+ *  - 모든 하위 화면: 상단 왼쪽 [← 홈] · 오른쪽 [↻ 새로고침]
+ *  - 실시간 데이터: vacation-time Apps Script(list/CRUD) + chip-ledger Apps Script(pull/CRUD)
+ *  - 기존 애들용 앱(com.songi.timetracker)과 별도 패키지 — 동시 설치 가능
+ */
+class MainActivity : AppCompatActivity() {
+
+    companion object {
+        private const val SCR_HOME = 0
+        private const val SCR_PHONE = 1
+        private const val SCR_PC = 2
+        private const val SCR_KIOSK = 3
+        private const val SCR_ALLOW = 4
+        private const val SCR_STUDY = 5
+        private const val SCR_SCHEDULE = 6
+
+        /** 20초 주기 자동 갱신 */
+        private const val REFRESH_MS = 20_000L
+        /** 화면 진입 등 자동 갱신 최소 간격 (연속 진입으로 요청이 몰리지 않게) */
+        private const val AUTO_GAP_MS = 1_200L
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private val avatarCache = HashMap<Int, Bitmap>()
+
+    private lateinit var root: FrameLayout
+    private val screens = HashMap<Int, View>()
+    private var currentScreen = SCR_HOME
+    private var resumed = false
+
+    /* ── 실시간 데이터 ── */
+    private var vac: VacationData? = null
+    private var kiosk: KioskData? = null
+    private var lastRefreshAt = 0L
+    private var lastRefreshError = ""
+    private var refreshing = false
+    private var lastRefreshStart = 0L
+    private val statusLabels = ArrayList<TextView>()
+
+    /* ── 1탭 핸드폰 사용시간 ── */
+    private var phoneDate = Ui.todayStr()
+    private var phoneKid = K.ALL
+    private lateinit var phoneBar: DateBarView
+    private lateinit var phonePill: PillStrip
+    private lateinit var phoneRule: TextView
+    private lateinit var phoneBox: LinearLayout
+
+    /* ── 2탭 PC 사용시간 ── */
+    private var pcDate = Ui.todayStr()
+    private var pcFilter = K.ALL
+    private var pcKid = K.ALL
+    private val pcSelected = LinkedHashSet<String>()
+    private lateinit var pcBar: DateBarView
+    private lateinit var pcSeg: SegTabs
+    private lateinit var pcKidStrip: PillStrip
+    private lateinit var pcStatusBox: LinearLayout
+    private lateinit var pcTodayBuyTv: TextView
+    private lateinit var pcSelBtn: TextView
+    private lateinit var pcCountTv: TextView
+    private lateinit var pcRowsBox: LinearLayout
+    private lateinit var pcBuyBox: LinearLayout
+
+    /* ── 3탭 키오스크 (장부·정산 전용) ── */
+    private var kioskDate = Ui.todayStr()
+    private var kioskKid = K.ALL
+    private lateinit var kioskBar: DateBarView
+    private lateinit var kioskKidStrip: PillStrip
+    private lateinit var kioskSummaryBox: LinearLayout
+    private lateinit var kioskListBox: LinearLayout
+    private lateinit var kioskMenuBox: LinearLayout
+    private lateinit var kioskMenuTitle: TextView
+
+    /* ── 4탭 용돈기입장 ── */
+    private var allowKid = K.ALL
+    private var allowYear = 2026
+    private var allowMonth = 12
+    private var allowType = 0
+    private val allowCatsOn = LinkedHashSet(K.EXPENSE_CATS)
+    private lateinit var allowAvatarRow: LinearLayout
+    private lateinit var allowBalTv: TextView
+    private lateinit var allowMonthTv: TextView
+    private lateinit var allowInTv: TextView
+    private lateinit var allowOutTv: TextView
+    private lateinit var allowTypeSeg: SegTabs
+    private lateinit var allowCatGrid: LinearLayout
+    private lateinit var allowRatioTv: TextView
+    private lateinit var allowRatioBar: LinearLayout
+    private lateinit var allowRatioSub: TextView
+    private lateinit var allowCatBars: LinearLayout
+    private lateinit var allowCatExcluded: TextView
+    private lateinit var allowCountTv: TextView
+    private lateinit var allowListBox: LinearLayout
+
+    /* ── 5탭 영단어 공부 ── */
+    private var studyDate = Ui.todayStr()
+    private var studyKid = K.ALL
+    private lateinit var studyBar: DateBarView
+    private lateinit var studyKidStrip: PillStrip
+    private lateinit var studySummaryTv: TextView
+    private lateinit var studyBox: LinearLayout
+
+    /* ── 6탭 가족 스케줄 ── */
+    private var schedYear = 2026
+    private var schedMonth = 12
+    private var schedSelectedDate = Ui.todayStr()
+    private var schedWho = "전체"
+    private lateinit var schedMonthTv: TextView
+    private lateinit var schedGrid: LinearLayout
+    private lateinit var schedWhoStrip: PillStrip
+    private lateinit var schedDayTv: TextView
+    private lateinit var schedListBox: LinearLayout
+    private lateinit var schedUpcomingBox: LinearLayout
+
+    /* ── 홈 카드 부제 ── */
+    private val homeSubs = ArrayList<TextView>()
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (resumed) refreshAll(manual = false)
+            handler.postDelayed(this, REFRESH_MS)
+        }
+    }
+
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (currentScreen != SCR_HOME) showScreen(SCR_HOME)
+        }
+    }
+
+    /* ─────────────────────────── 생명주기 ─────────────────────────── */
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val today = LocalDate.now(K.KST)
+        allowYear = today.year
+        allowMonth = today.monthValue
+        schedYear = today.year
+        schedMonth = today.monthValue
+        phoneDate = Ui.todayStr()
+        pcDate = phoneDate
+        kioskDate = phoneDate
+        studyDate = phoneDate
+        schedSelectedDate = phoneDate
+
+        root = FrameLayout(this).apply { setBackgroundColor(color(R.color.bg)) }
+        setContentView(root)
+        onBackPressedDispatcher.addCallback(this, backCallback)
+
+        buildHomeScreen()
+        buildPhoneScreen()
+        buildPcScreen()
+        buildKioskScreen()
+        buildAllowScreen()
+        buildStudyScreen()
+        buildScheduleScreen()
+
+        showScreen(SCR_HOME)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        refreshAll(manual = false)
+        handler.removeCallbacks(ticker)
+        handler.postDelayed(ticker, REFRESH_MS)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        resumed = false
+        handler.removeCallbacks(ticker)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        handler.removeCallbacksAndMessages(null)
+        io.shutdownNow()
+    }
+
+    /* ─────────────────────────── 새로고침 · 스레드 ─────────────────────────── */
+
+    private fun refreshAll(manual: Boolean, announce: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (refreshing) return
+        if (!manual && now - lastRefreshStart < AUTO_GAP_MS) return
+        refreshing = true
+        lastRefreshStart = now
+        updateStatusLabels("불러오는 중…")
+        io.execute {
+            val r = runCatching {
+                val v = ParentsApi.fetchVacation()
+                val k = ParentsApi.fetchKiosk()
+                Pair(v, k)
+            }
+            handler.post {
+                if (isFinishing || isDestroyed) return@post
+                refreshing = false
+                r.onSuccess { (v, k) ->
+                    vac = v
+                    kiosk = k
+                    lastRefreshAt = System.currentTimeMillis()
+                    lastRefreshError = ""
+                    if (announce) toast("새로고침 완료 · ${fmtClockKor(lastRefreshAt)}")
+                }.onFailure { e ->
+                    lastRefreshError = e.message ?: e.javaClass.simpleName
+                    if (announce) toast("불러오기 실패: $lastRefreshError")
+                }
+                updateStatusLabels(null)
+                renderCurrent()
+            }
+        }
+    }
+
+    private fun runNet(block: () -> Unit, onResult: (Result<Unit>) -> Unit) {
+        io.execute {
+            val r = runCatching { block() }
+            handler.post {
+                if (isFinishing || isDestroyed) return@post
+                onResult(r)
+            }
+        }
+    }
+
+    private fun updateStatusLabels(override: String?) {
+        val text = override ?: when {
+            lastRefreshAt <= 0L && lastRefreshError.isNotEmpty() -> "불러오기 실패: $lastRefreshError"
+            lastRefreshAt <= 0L -> "불러오는 중…"
+            lastRefreshError.isNotEmpty() -> "최근 확인 ${fmtClockKor(lastRefreshAt)} · 갱신 실패 ($lastRefreshError)"
+            else -> "최근 확인 ${fmtClockKor(lastRefreshAt)} · 20초마다 자동 갱신"
+        }
+        for (tv in statusLabels) {
+            tv.text = text
+            tv.setTextColor(color(if (lastRefreshError.isNotEmpty() && override == null) R.color.red_600 else R.color.text_secondary))
+        }
+    }
+
+    private fun renderCurrent() {
+        when (currentScreen) {
+            SCR_HOME -> renderHome()
+            SCR_PHONE -> renderPhone()
+            SCR_PC -> renderPc()
+            SCR_KIOSK -> renderKiosk()
+            SCR_ALLOW -> renderAllowance()
+            SCR_STUDY -> renderStudy()
+            SCR_SCHEDULE -> renderSchedule()
+        }
+    }
+
+    private fun showScreen(s: Int) {
+        currentScreen = s
+        for ((id, v) in screens) v.visibility = if (id == s) View.VISIBLE else View.GONE
+        backCallback.isEnabled = s != SCR_HOME
+        renderCurrent()
+        refreshAll(manual = false)
+    }
+
+    private fun goHome() {
+        if (currentScreen != SCR_HOME) showScreen(SCR_HOME)
+    }
+
+    /* ─────────────────────────── 공통 뷰 도우미 ─────────────────────────── */
+
+    private fun color(id: Int): Int = ContextCompat.getColor(this, id)
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    private fun newScreen(key: Int): LinearLayout {
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(color(R.color.bg))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            visibility = View.GONE
+        }
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(30))
+        }
+        scroll.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        screens[key] = scroll
+        root.addView(scroll)
+        return col
+    }
+
+    /** 상단 왼쪽 [← 홈] + 제목 + (선택) [↻ 새로고침] */
+    private fun addTopBar(col: LinearLayout, title: String, withRefresh: Boolean = true) {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bar.addView(Ui.button(this, "← 홈", 14.5f, R.color.green_100, R.color.green_700, 0, 12, 12, 9) { goHome() })
+        val t = Ui.text(this, title, 20f, R.color.green_900, true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(10), 0, 0, 0)
+        }
+        bar.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (withRefresh) {
+            bar.addView(Ui.button(this, "↻ 새로고침", 13.5f, R.color.white, R.color.green_700, R.color.green_200, 12, 11, 8) {
+                refreshAll(manual = true, announce = true)
+            })
+        }
+        addV(col, bar, 0)
+    }
+
+    /** '최근 확인 …' 상태 한 줄 (모든 새로고침에서 함께 갱신) */
+    private fun addStatusLine(col: LinearLayout, topDp: Int = 4) {
+        val tv = Ui.text(this, "불러오는 중…", 12.5f, R.color.text_secondary, false)
+        statusLabels.add(tv)
+        addV(col, tv, topDp)
+    }
+
+    private fun addV(parent: LinearLayout, v: View, topDp: Int = 0, bottomDp: Int = 0) {
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(topDp)
+        lp.bottomMargin = dp(bottomDp)
+        parent.addView(v, lp)
+    }
+
+    private fun card(radiusDp: Int = 18, padDp: Int = 14, fillRes: Int = R.color.card_bg, strokeRes: Int = R.color.card_stroke): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, radiusDp, fillRes, strokeRes)
+            setPadding(dp(padDp), dp(padDp), dp(padDp), dp(padDp))
+        }
+
+    private fun divider(topDp: Int = 8, bottomDp: Int = 8): View = View(this).apply {
+        setBackgroundColor(color(R.color.divider))
+    }.also { v ->
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+        lp.topMargin = dp(topDp)
+        lp.bottomMargin = dp(bottomDp)
+        v.layoutParams = lp
+    }
+
+    private fun addDivider(parent: LinearLayout, topDp: Int = 8, bottomDp: Int = 8) {
+        val v = View(this).apply { setBackgroundColor(color(R.color.divider)) }
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+        lp.topMargin = dp(topDp)
+        lp.bottomMargin = dp(bottomDp)
+        parent.addView(v, lp)
+    }
+
+    private fun hRow(gravityV: Int = Gravity.CENTER_VERTICAL): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = gravityV
+    }
+
+    private fun vCol(gravityH: Int = Gravity.START): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = gravityH
+    }
+
+    private fun avatarRes(kid: String?): Int = when (kid) {
+        "이산" -> R.drawable.kid_isan
+        "이서" -> R.drawable.kid_iseo
+        "이설" -> R.drawable.kid_iseol
+        "이수" -> R.drawable.kid_isu
+        "이솔" -> R.drawable.kid_isol
+        else -> 0
+    }
+
+    private fun circleBitmap(kid: String?): Bitmap? {
+        val res = avatarRes(kid ?: return null)
+        if (res == 0) return null
+        avatarCache[res]?.let { return it }
+        val bmp = Ui.circleBitmap(this, res) ?: return null
+        avatarCache[res] = bmp
+        return bmp
+    }
+
+    private fun avatarView(kid: String, sizeDp: Int = 44): ImageView = ImageView(this).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        val bmp = circleBitmap(kid)
+        if (bmp != null) setImageBitmap(bmp)
+        background = Ui.pillBg(this@MainActivity, R.color.gray_100, 999, 0)
+    }
+
+    private fun smallActionBtn(label: String, onClick: () -> Unit): TextView =
+        Ui.button(this, label, 12.5f, R.color.green_100, R.color.green_700, 0, 9, 10, 6, onClick)
+
+    private fun dangerActionBtn(label: String, onClick: () -> Unit): TextView =
+        Ui.button(this, label, 12.5f, R.color.red_100, R.color.red_600, 0, 9, 10, 6, onClick)
+
+    /* ─────────────────────────── 폼 도우미 ─────────────────────────── */
+
+    private fun fieldLabel(s: String): TextView = Ui.text(this, s, 13f, R.color.text_secondary, true).apply {
+        setPadding(0, dp(10), 0, dp(3))
+    }
+
+    private fun editBox(hint: String, inputType: Int = InputType.TYPE_CLASS_NUMBER, text: String = ""): EditText =
+        EditText(this).apply {
+            this.hint = hint
+            this.inputType = inputType
+            setText(text)
+            textSize = 16f
+            setSingleLine(true)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = Ui.pillBg(this@MainActivity, R.color.gray_100, 10, R.color.card_stroke)
+            setTextColor(color(R.color.text_primary))
+            setHintTextColor(color(R.color.text_muted))
+        }
+
+    private fun attachDatePicker(et: EditText) {
+        et.isFocusable = false
+        et.isClickable = true
+        et.setOnClickListener {
+            val d = try {
+                LocalDate.parse(et.text.toString().trim())
+            } catch (_: Throwable) {
+                LocalDate.now(K.KST)
+            }
+            DatePickerDialog(this, { _, y, m, dd ->
+                et.setText(String.format(Locale.KOREA, "%04d-%02d-%02d", y, m + 1, dd))
+            }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+        }
+    }
+
+    private fun checkBox(label: String, checked: Boolean): CheckBox = CheckBox(this).apply {
+        text = label
+        textSize = 14.5f
+        isChecked = checked
+        setTextColor(color(R.color.text_primary))
+        buttonTintList = ColorStateList.valueOf(color(R.color.green_600))
+        setPadding(0, dp(6), 0, dp(2))
+    }
+
+    private fun formDialog(title: String, body: LinearLayout, positive: String = "저장", onPositive: (AlertDialog) -> Unit): AlertDialog {
+        val sv = ScrollView(this).apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(6), dp(20), dp(6))
+        }
+        wrap.addView(body)
+        sv.addView(wrap)
+        val d = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(sv)
+            .setPositiveButton(positive, null)
+            .setNegativeButton("취소", null)
+            .create()
+        d.setOnShowListener {
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { onPositive(d) }
+        }
+        d.show()
+        return d
+    }
+
+    private fun confirmDialog(title: String, message: String, positive: String = "삭제", onYes: () -> Unit) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton(positive) { _, _ -> onYes() }
+            .setNegativeButton("취소", null)
+            .show()
+    }
+
+    /* ═══════════════════════════════ 홈 화면 ═══════════════════════════════ */
+
+    private fun buildHomeScreen() {
+        val col = newScreen(SCR_HOME)
+
+        val head = hRow()
+        val titleCol = vCol()
+        titleCol.addView(Ui.text(this, "우리집 부모님", 26f, R.color.green_900, true))
+        titleCol.addView(Ui.text(this, "가족 현황 한눈에 보기", 13f, R.color.text_secondary))
+        head.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(Ui.button(this, "↻ 실시간 새로고침", 14.5f, R.color.green_600, R.color.white, 0, 14, 13, 11) {
+            refreshAll(manual = true, announce = true)
+        })
+        addV(col, head, 0)
+        addStatusLine(col, 6)
+
+        val cards = listOf(
+            Triple("📱", "핸드폰 사용시간", SCR_PHONE),
+            Triple("🖥️", "PC 사용시간", SCR_PC),
+            Triple("🛒", "키오스크", SCR_KIOSK),
+            Triple("📒", "용돈기입장", SCR_ALLOW),
+            Triple("📚", "영단어 공부", SCR_STUDY),
+            Triple("📅", "가족 스케줄", SCR_SCHEDULE)
+        )
+        // 2열 × 3줄 그리드 (영단어 공부 오른쪽에 가족 스케줄)
+        for (r in 0 until 3) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (cIdx in 0..1) {
+                val (emoji, title, scr) = cards[r * 2 + cIdx]
+                val c = card(20, 14).apply {
+                    orientation = LinearLayout.VERTICAL
+                    isClickable = true
+                }
+                c.addView(Ui.text(this, emoji, 30f, R.color.text_primary))
+                c.addView(Ui.text(this, title, 16.5f, R.color.text_primary, true).apply {
+                    setPadding(0, dp(4), 0, 0)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                })
+                val sub = Ui.text(this, "", 12.5f, R.color.text_secondary).apply {
+                    setPadding(0, dp(3), 0, 0)
+                    maxLines = 2
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                c.addView(sub)
+                homeSubs.add(sub)
+                c.setOnClickListener { showScreen(scr) }
+                val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                if (cIdx == 0) lp.marginEnd = dp(5) else lp.marginStart = dp(5)
+                row.addView(c, lp)
+            }
+            addV(col, row, 10)
+        }
+
+        val foot = Ui.text(
+            this,
+            "20초마다 자동으로 새로고침돼요 · 가족 구글 시트와 실시간으로 움직여요.\n수정·삭제는 되돌릴 수 없으니 확인 팝업에서 한 번 더 확인해요.",
+            12f, R.color.text_muted
+        ).apply { setLineSpacing(dp(2).toFloat(), 1.15f) }
+        addV(col, foot, 18)
+    }
+
+    private fun renderHome() {
+        val v = vac
+        val k = kiosk
+        if (v == null && k == null) {
+            for (s in homeSubs) s.text = "불러오는 중…"
+            return
+        }
+        val now = System.currentTimeMillis()
+        val today = todayKst(now)
+
+        // 📱 핸드폰
+        if (v != null) {
+            val days = phoneDays(today, v.deviceUsage, K.ALL)
+            if (days.isEmpty()) {
+                homeSubs[0].text = "오늘 기록 없음"
+            } else {
+                val total = days.sumOf { it.totalMin }
+                var waiting = 0
+                for (d in days) {
+                    val rec = v.records.firstOrNull { it.date == today && it.kid == d.kid }
+                    if (phoneSettleState(today, rec, now) == PhoneSettle.WAITING) waiting++
+                }
+                homeSubs[0].text = "오늘 ${days.size}명 · ${fmtMin(total)}" + if (waiting > 0) " · 미정산 ${waiting}명" else ""
+            }
+        }
+
+        // 🖥️ PC
+        if (v != null) {
+            val st = pcStatuses(v.pcUsage, now)
+            val online = st.count { it.online }
+            val cnt = v.pcUsage.count { it.date == today }
+            homeSubs[1].text = "온라인 ${online}대 · 오늘 ${cnt}건"
+        }
+
+        // 🛒 키오스크
+        if (k != null) {
+            val recs = k.records.filter { it.date == today }
+            val sum = kioskSummary(recs)
+            homeSubs[2].text = if (recs.isEmpty()) "오늘 구매 없음" else "오늘 ${sum.count}건 · ${fmtNum(sum.totalNeeded)}칩"
+        }
+
+        // 📒 용돈기입장
+        if (v != null) {
+            val bal = allowanceBalance(v.allowances)
+            val monthCount = inMonth(v.allowances, allowYear, allowMonth).size
+            homeSubs[3].text = "전체 잔액 ${fmtNum(bal)}원 · 이번 달 ${monthCount}건"
+        }
+
+        // 📚 영단어 공부
+        if (v != null) {
+            val logs = v.studyLogs.filter { it.date == today }
+            if (logs.isEmpty()) {
+                homeSubs[4].text = "오늘 기록 없음"
+            } else {
+                val secs = logs.sumOf { it.seconds }
+                val chips = logs.sumOf { it.chips }
+                homeSubs[4].text = "오늘 ${logs.size}명 · ${fmtStudyTime(secs)} · 보상 ${fmtNum(chips)}칩"
+            }
+        }
+
+        // 📅 가족 스케줄
+        if (v != null) {
+            val todayList = schedulesOnDate(v.schedules, today, K.ALL)
+            if (todayList.isNotEmpty()) {
+                val first = todayList.first()
+                homeSubs[5].text = "오늘 일정 ${todayList.size}건 · " + (if (first.time.isNotEmpty()) "${first.time} " else "") + first.title
+            } else {
+                val next = upcomingSchedules(v.schedules, today, K.ALL, 1).firstOrNull()
+                homeSubs[5].text = if (next == null) "다가오는 일정 없음"
+                else "다음: ${shortDateLabel(next.date)}" + (if (next.time.isNotEmpty()) " ${next.time}" else "") + " ${next.title}"
+            }
+        }
+    }
+
+    /* ═════════════════════════ 1탭 · 핸드폰 사용시간 ═════════════════════════ */
+
+    private fun buildPhoneScreen() {
+        val col = newScreen(SCR_PHONE)
+        addTopBar(col, "핸드폰 사용시간")
+        addStatusLine(col)
+
+        val labels = listOf(K.ALL) + K.KIDS
+        phonePill = PillStrip(this, labels, labels, phoneKid) { v ->
+            phoneKid = v
+            renderPhone()
+        }
+        addV(col, phonePill.root, 8)
+
+        phoneBar = DateBarView(this, phoneDate, Ui.todayStr()) { d ->
+            phoneDate = d
+            renderPhone()
+        }
+        addV(col, phoneBar.root, 4)
+
+        phoneRule = Ui.text(this, "", 12.5f, R.color.text_secondary)
+        addV(col, phoneRule, 4)
+
+        phoneBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(col, phoneBox, 6)
+    }
+
+    private fun renderPhone() {
+        val v = vac ?: run {
+            phoneBox.removeAllViews()
+            phoneBox.addView(Ui.text(this, "불러오는 중…", 14f, R.color.text_secondary).apply { setPadding(0, dp(20), 0, 0) })
+            return
+        }
+        val cfg = v.config
+        phoneRule.text = "무료 ${cfg.freeMin}분 · 초과 30분당 ${cfg.chipPer30}칩 · ${if (cfg.payoutMode == "exact") "정확 칩" else "100칩 단위 반올림"} · 매일 밤 9시 정산"
+
+        val now = System.currentTimeMillis()
+        val days = phoneDays(phoneDate, v.deviceUsage, phoneKid, onlyWithData = true)
+        phoneBox.removeAllViews()
+        if (days.isEmpty()) {
+            val c = card()
+            c.addView(Ui.text(this, "이 날짜에는 핸드폰 사용 기록이 없어요", 15f, R.color.text_primary, true))
+            c.addView(Ui.text(this, "「핸드폰 사용시간」 앱이 보내면 여기에 자동으로 나타나요.", 13f, R.color.text_secondary).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            phoneBox.addView(c)
+            return
+        }
+
+        for (day in days) {
+            val rec = v.records.firstOrNull { it.date == day.date && it.kid == day.kid }
+            val calc = calcChips(day.totalMin, cfg)
+            val settle = phoneSettleState(day.date, rec, now)
+
+            val c = card(18, 14)
+            val top = hRow()
+            top.addView(avatarView(day.kid, 44))
+            val nameCol = vCol()
+            nameCol.setPadding(dp(10), 0, dp(6), 0)
+            nameCol.addView(Ui.text(this, day.kid, 18f, R.color.text_primary, true))
+            nameCol.addView(Ui.text(this, Ui.dateLabel(day.date), 12.5f, R.color.text_secondary))
+            top.addView(nameCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val badge = when (settle) {
+                PhoneSettle.DONE -> Ui.badge(this, R.color.green_100, R.color.green_700)
+                PhoneSettle.BEFORE -> Ui.badge(this, R.color.amber_100, R.color.warn_text)
+                PhoneSettle.WAITING -> Ui.badge(this, R.color.red_100, R.color.red_600)
+            }
+            badge.text = settle.label
+            top.addView(badge)
+            c.addView(top)
+
+            c.addView(Ui.text(this, "실시간 합계 ${fmtMin(day.totalMin)}", 22f, R.color.green_900, true).apply {
+                setPadding(0, dp(10), 0, 0)
+            })
+            c.addView(Ui.text(this, "📱 핸드폰 ${fmtMin(day.phoneMin)} · 📟 태블릿 ${fmtMin(day.tabletMin)}", 14f, R.color.text_secondary).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+            val payTxt = "초과 ${calc.overMin}분 · 지불할 칩 ${fmtNum(calc.payoutChips)}칩" +
+                if (cfg.payoutMode == "exact") " (정확 ${fmtNum(calc.exactChips)}칩)" else " (정확 ${fmtNum(calc.exactChips)}칩)"
+            c.addView(Ui.text(this, payTxt, 14.5f, if (calc.payoutChips > 0) R.color.warn_text else R.color.text_secondary, true).apply {
+                setPadding(0, dp(5), 0, 0)
+            })
+
+            addDivider(c, 10, 6)
+            val deviceRows = v.deviceUsage.filter { it.date == day.date && it.kid == day.kid }
+            if (deviceRows.isEmpty()) {
+                c.addView(Ui.text(this, "기기별 기록 없음", 13.5f, R.color.text_muted))
+            } else {
+                for (row in deviceRows) {
+                    val label = if (row.device == "태블릿") "태블릿" else "핸드폰"
+                    val r = hRow()
+                    val icon = if (row.device == "태블릿") "📟" else "📱"
+                    r.addView(Ui.text(this, "$icon $label ${row.minutes}분", 15f, R.color.text_primary, true),
+                        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    r.addView(smallActionBtn("수정") { showDeviceEditDialog(row) })
+                    val del = dangerActionBtn("삭제") { askDeleteDevice(row) }
+                    val dlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    dlp.marginStart = dp(6)
+                    r.addView(del, dlp)
+                    addV(c, r, 6)
+                }
+            }
+            val clp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            clp.topMargin = dp(10)
+            phoneBox.addView(c, clp)
+        }
+    }
+
+    private fun totalDeviceMinutes(date: String, kid: String, v: VacationData?): Int =
+        (v?.deviceUsage ?: emptyList()).filter { it.date == date && it.kid == kid }.sumOf { it.minutes }
+
+    private fun showDeviceEditDialog(row: DeviceUse) {
+        val label = if (row.device == "태블릿") "태블릿" else "핸드폰"
+        val rec = vac?.records?.firstOrNull { it.date == row.date && it.kid == row.kid }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        body.addView(Ui.text(this, "${row.kid} · $label · ${Ui.dateLabel(row.date)}", 14f, R.color.green_700, true))
+
+        body.addView(fieldLabel("사용 시간 (분)"))
+        val etMin = editBox("예: 120", InputType.TYPE_CLASS_NUMBER, row.minutes.toString())
+        body.addView(etMin)
+
+        body.addView(fieldLabel("밤 9시 정산 상태"))
+        val cbPaid = checkBox("정산완료로 표시 (Records 의 paid)", rec?.paid == true)
+        body.addView(cbPaid)
+
+        body.addView(Ui.text(
+            this,
+            "분을 고치면 DeviceUsage 기록이 바뀌고,\n정산 상태를 바꾸면 그 날짜·아이의 정산표(Records)가 바뀌어요.",
+            12.5f, R.color.text_secondary
+        ).apply { setPadding(0, dp(8), 0, 0) })
+
+        formDialog("${label} 사용시간 수정", body) { d ->
+            val mins = etMin.text.toString().trim().toIntOrNull()
+            if (mins == null || mins < 0 || mins > 1440) {
+                toast("분은 0~1440 사이 숫자로 넣어 주세요")
+                return@formDialog
+            }
+            val paidChanged = (cbPaid.isChecked != (rec?.paid == true))
+            val minutesChanged = mins != row.minutes
+            if (!minutesChanged && !paidChanged) {
+                d.dismiss()
+                return@formDialog
+            }
+            runNet({
+                if (minutesChanged) ParentsApi.updateDeviceUsage(row.date, row.kid, row.device, mins)
+                if (paidChanged) {
+                    if (rec != null) ParentsApi.updateRecord(row.date, row.kid, null, paid = cbPaid.isChecked)
+                    else ParentsApi.updateRecord(row.date, row.kid, totalDeviceMinutes(row.date, row.kid, vac), paid = cbPaid.isChecked)
+                }
+            }) { res ->
+                res.onSuccess {
+                    d.dismiss()
+                    toast("수정됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("수정 실패: ${it.message}") }
+            }
+        }
+    }
+
+    private fun askDeleteDevice(row: DeviceUse) {
+        val label = if (row.device == "태블릿") "태블릿" else "핸드폰"
+        confirmDialog(
+            "기록 삭제",
+            "${Ui.dateLabel(row.date)} · ${row.kid} · $label ${row.minutes}분\n이 기록을 삭제할까요?\n되돌릴 수 없어요.",
+            "삭제"
+        ) {
+            runNet({ ParentsApi.deleteDeviceUsage(row.date, row.kid, row.device) }) { res ->
+                res.onSuccess {
+                    toast("삭제됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("삭제 실패: ${it.message}") }
+            }
+        }
+    }
+
+    /* ═════════════════════════ 2탭 · PC 사용시간 ═════════════════════════ */
+
+    private fun buildPcScreen() {
+        val col = newScreen(SCR_PC)
+        addTopBar(col, "PC 사용시간")
+        addStatusLine(col, 5)
+
+        pcStatusBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(col, pcStatusBox, 8)
+
+        pcTodayBuyTv = Ui.text(this, "", 13f, R.color.text_secondary, true)
+        addV(col, pcTodayBuyTv, 8)
+
+        // ── 최근 사용 기록 카드 ──
+        val recCard = card(20, 14)
+        val headRow = hRow()
+        headRow.addView(Ui.text(this, "최근 사용 기록", 18.5f, R.color.text_primary, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        pcSelBtn = Ui.text(this, "선택 삭제 (0)", 13.5f, R.color.red_600, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = Ui.pillBg(this@MainActivity, R.color.white, 12, R.color.red_200)
+            setOnClickListener { doPcBulkDelete() }
+        }
+        headRow.addView(pcSelBtn)
+        recCard.addView(headRow)
+
+        pcSeg = SegTabs(this, listOf("전체", "1컴", "2컴", "3컴"), listOf(K.ALL, "1컴", "2컴", "3컴"), pcFilter) { v ->
+            pcFilter = v
+            pcSelected.clear()
+            renderPc()
+        }
+        addV(recCard, pcSeg.root, 10)
+
+        val kidLabels = listOf(K.ALL) + K.KIDS
+        pcKidStrip = PillStrip(this, kidLabels, kidLabels, pcKid, small = true) { v ->
+            pcKid = v
+            pcSelected.clear()
+            renderPc()
+        }
+        addV(recCard, pcKidStrip.root, 6)
+
+        pcBar = DateBarView(this, pcDate, Ui.todayStr()) { d ->
+            pcDate = d
+            pcSelected.clear()
+            renderPc()
+        }
+        addV(recCard, pcBar.root, 2)
+
+        val countRow = hRow()
+        pcCountTv = Ui.text(this, "", 13.5f, R.color.text_secondary, true)
+        countRow.addView(pcCountTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        countRow.addView(Ui.button(this, "＋ 기록 추가", 12.5f, R.color.green_100, R.color.green_700, 0, 9, 10, 6) {
+            showPcEditDialog(null)
+        })
+        addV(recCard, countRow, 6)
+
+        recCard.addView(Ui.text(this, "삭제할 기록의 체크박스를 선택하세요 · 수정 버튼으로 이벤트·시간을 고칠 수 있어요.", 12f, R.color.text_muted).apply {
+            setPadding(0, dp(3), 0, dp(2))
+        })
+
+        pcRowsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(recCard, pcRowsBox, 2)
+        addV(col, recCard, 6)
+
+        // ── PC 구매 내역 (chip-ledger PC 기록 병합 표시) ──
+        val buyTitle = Ui.text(this, "🖥️ PC 구매 내역 (키오스크 결제)", 17f, R.color.text_primary, true)
+        addV(col, buyTitle, 14)
+        pcBuyBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(col, pcBuyBox, 6)
+    }
+
+    private fun renderPc() {
+        val v = vac
+        val now = System.currentTimeMillis()
+        val statuses = pcStatuses(v?.pcUsage ?: emptyList(), now)
+
+        // 상단 PC 상태 카드 3개
+        pcStatusBox.removeAllViews()
+        for (st in statuses) {
+            val c = card(18, 16)
+            val row = hRow()
+            val lc = vCol()
+            lc.addView(Ui.text(this, st.pc, 18f, R.color.text_primary, true))
+            val lastTxt = if (st.lastMs > 0) "마지막 수신 ${fmtDateTimeKor(st.lastMs)}" else "마지막 수신 없음"
+            lc.addView(Ui.text(this, lastTxt, 12.5f, R.color.text_secondary).apply { setPadding(0, dp(3), 0, 0) })
+            row.addView(lc, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val b = Ui.text(this, if (st.online) "온라인" else "오프라인", 13f,
+                if (st.online) R.color.green_700 else R.color.text_secondary, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+                background = Ui.pillBg(this@MainActivity, if (st.online) R.color.online_bg else R.color.offline_bg, 999, 0)
+            }
+            row.addView(b)
+            c.addView(row)
+
+            val usedLine = if (st.hasToday) {
+                "오늘 사용 ${fmtHms(st.todayUsedSec)} · 남은 ${fmtHms(st.todayRemainSec)}" +
+                    if (st.todayEvent.isNotEmpty()) " · ${st.todayEvent}" else ""
+            } else {
+                "오늘 사용 기록 없음"
+            }
+            c.addView(Ui.text(this, usedLine, 13f, R.color.text_secondary).apply { setPadding(0, dp(8), 0, 0) })
+            addV(pcStatusBox, c, 8)
+        }
+
+        // 오늘 PC 구매 내역 (chip-ledger PC 기록 합계 — PC별 구분 없이 오늘 전체)
+        val today = todayKst(now)
+        val todayBuy = pcPurchases(kiosk?.records ?: emptyList(), today, K.ALL)
+        pcTodayBuyTv.text = if (todayBuy.isEmpty()) {
+            "오늘 PC 구매 내역 없음"
+        } else {
+            "오늘 PC 구매 ${todayBuy.size}건 · ${fmtNum(todayBuy.sumOf { pcChipsOf(it.minutes.firstOrNull() ?: 0) })}칩 (키오스크 결제)"
+        }
+
+        // 최근 사용 기록
+        val rows = filterPcUsage(v?.pcUsage ?: emptyList(), pcDate, pcFilter, pcKid)
+        val pcLabel = if (pcFilter == K.ALL) "전체 컴퓨터" else pcFilter
+        val kidLabel = if (pcKid == K.ALL) "" else " · $pcKid"
+        pcCountTv.text = "$pcLabel$kidLabel · ${shortDateLabel(pcDate)} · 최근 ${rows.size}건"
+        updatePcSelBtn()
+
+        pcRowsBox.removeAllViews()
+        if (rows.isEmpty()) {
+            val empty = Ui.text(this, "이 날짜에는 PC 사용 기록이 없어요.\nPC 프로그램이 보내면 여기에 자동으로 나타나요.", 13.5f, R.color.text_secondary).apply {
+                setPadding(0, dp(14), 0, dp(14))
+            }
+            pcRowsBox.addView(empty)
+        } else {
+            for (r in rows) {
+                pcRowsBox.addView(buildPcUsageRow(r))
+                addDivider(pcRowsBox, 0, 0)
+            }
+        }
+
+        // PC 구매 내역 카드
+        pcBuyBox.removeAllViews()
+        val buys = pcPurchases(kiosk?.records ?: emptyList(), pcDate, pcKid)
+        if (kiosk == null) {
+            pcBuyBox.addView(Ui.text(this, "불러오는 중…", 13f, R.color.text_secondary))
+        } else if (buys.isEmpty()) {
+            pcBuyBox.addView(Ui.text(this, "이 날짜에는 PC 구매 내역이 없어요.", 13.5f, R.color.text_secondary).apply {
+                setPadding(0, dp(6), 0, dp(6))
+            })
+        } else {
+            val c = card(18, 12)
+            for (r in buys) {
+                val row = hRow()
+                val lc = vCol()
+                lc.addView(Ui.text(this, "${r.who} · PC ${r.minutes.firstOrNull() ?: 0}분 · ${fmtNum(pcChipsOf(r.minutes.firstOrNull() ?: 0))}칩", 15f, R.color.text_primary, true))
+                lc.addView(Ui.text(this, "${Ui.dateLabel(r.date)} ${r.time} · 필요 ${fmtNum(r.needed)}칩 · 낸 칩 ${fmtNum(r.paid)}칩", 12.5f, R.color.text_secondary).apply {
+                    setPadding(0, dp(2), 0, 0)
+                })
+                row.addView(lc, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(smallActionBtn("수정") { showPcPurchaseEditDialog(r) })
+                val del = dangerActionBtn("삭제") { askDeleteChipRecord(r, "PC 구매 내역") }
+                val dlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                dlp.marginStart = dp(6)
+                row.addView(del, dlp)
+                addV(c, row, 6)
+            }
+            pcBuyBox.addView(c)
+        }
+    }
+
+    private fun buildPcUsageRow(r: PcUsageRec): LinearLayout {
+        val row = hRow()
+        row.setPadding(0, dp(9), 0, dp(9))
+
+        val cb = CheckBox(this).apply {
+            isChecked = pcSelected.contains(r.id)
+            buttonTintList = ColorStateList.valueOf(color(R.color.green_600))
+            layoutParams = LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setOnCheckedChangeListener { _, checked ->
+                if (checked) pcSelected.add(r.id) else pcSelected.remove(r.id)
+                updatePcSelBtn()
+            }
+        }
+        row.addView(cb)
+
+        val mid = vCol()
+        mid.setPadding(dp(2), 0, dp(6), 0)
+        mid.addView(Ui.text(this, pcRowTitle(r), 15.5f, R.color.text_primary, true))
+        mid.addView(Ui.text(this, pcUsedRemainLabel(r), 13f, R.color.text_secondary).apply { setPadding(0, dp(2), 0, 0) })
+        row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val right = vCol(Gravity.END)
+        val ms = parseMillis(r.updatedAt)
+        right.addView(Ui.text(this, if (ms > 0) fmtShortKor(ms) else r.date, 12.5f, R.color.text_secondary))
+        val edit = smallActionBtn("수정") { showPcEditDialog(r) }
+        val elp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        elp.topMargin = dp(6)
+        right.addView(edit, elp)
+        row.addView(right)
+
+        // 행 아무 곳이나 눌러도 체크박스 토글
+        row.setOnClickListener { cb.isChecked = !cb.isChecked }
+        return row
+    }
+
+    private fun updatePcSelBtn() {
+        val n = pcSelected.size
+        pcSelBtn.text = "선택 삭제 ($n)"
+        pcSelBtn.alpha = if (n > 0) 1f else 0.45f
+    }
+
+    private fun doPcBulkDelete() {
+        if (pcSelected.isEmpty()) {
+            toast("삭제할 기록의 체크박스를 먼저 선택해 주세요")
+            return
+        }
+        val ids = pcSelected.toList()
+        confirmDialog(
+            "선택 기록 삭제",
+            "선택한 ${ids.size}건의 PC 사용 기록을 삭제할까요?\n되돌릴 수 없어요.",
+            "삭제"
+        ) {
+            runNet({ ParentsApi.deletePCUsage(ids) }) { res ->
+                res.onSuccess {
+                    toast("${ids.size}건을 삭제했어요")
+                    pcSelected.clear()
+                    refreshAll(manual = true)
+                }.onFailure { toast("삭제 실패: ${it.message}") }
+            }
+        }
+    }
+
+    /** PCUsage 기록 수정/추가 다이얼로그 (r == null 이면 새 기록) */
+    private fun showPcEditDialog(r: PcUsageRec?) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        var selPc = r?.pc ?: (if (pcFilter != K.ALL) pcFilter else "1컴")
+        var selKid = r?.kid ?: if (pcKid != K.ALL) pcKid else ""
+
+        body.addView(fieldLabel("PC"))
+        val pcStrip = PillStrip(this, K.PCS, K.PCS, selPc) { v -> selPc = v }
+        body.addView(pcStrip.root)
+
+        body.addView(fieldLabel("아이 (전원 켜짐·재시작처럼 아이가 정해지지 않은 기록은 '없음')"))
+        val kidLabels = listOf("없음") + K.KIDS
+        val kidValues = listOf("") + K.KIDS
+        val kidStrip = PillStrip(this, kidLabels, kidValues, selKid, small = true) { v -> selKid = v }
+        body.addView(kidStrip.root)
+
+        body.addView(fieldLabel("이벤트명"))
+        val etEvent = editBox("예: 전원 켜짐 · 사용 시작 · 일시정지 · 시간 만료 · 전원 끄기 · 재시작",
+            InputType.TYPE_CLASS_TEXT, r?.event ?: "")
+        body.addView(etEvent)
+
+        body.addView(fieldLabel("상태 (선택)"))
+        val etStatus = editBox("예: 사용중 · 일시정지 · 만료 · 꺼짐", InputType.TYPE_CLASS_TEXT, r?.status ?: "")
+        body.addView(etStatus)
+
+        body.addView(fieldLabel("날짜"))
+        val etDate = editBox("YYYY-MM-DD", InputType.TYPE_CLASS_TEXT, r?.date ?: pcDate)
+        attachDatePicker(etDate)
+        body.addView(etDate)
+
+        val usedSec0 = r?.usedSec ?: 0
+        val remainSec0 = r?.remainSec ?: 0
+
+        body.addView(fieldLabel("사용 시간 — 분"))
+        val etUsedMin = editBox("분", InputType.TYPE_CLASS_NUMBER, (usedSec0 / 60).toString())
+        body.addView(etUsedMin)
+        body.addView(fieldLabel("사용 시간 — 초 (0~59)"))
+        val etUsedSec = editBox("초", InputType.TYPE_CLASS_NUMBER, (usedSec0 % 60).toString())
+        body.addView(etUsedSec)
+
+        body.addView(fieldLabel("남은 시간 — 분"))
+        val etRemainMin = editBox("분", InputType.TYPE_CLASS_NUMBER, (remainSec0 / 60).toString())
+        body.addView(etRemainMin)
+        body.addView(fieldLabel("남은 시간 — 초 (0~59)"))
+        val etRemainSec = editBox("초", InputType.TYPE_CLASS_NUMBER, (remainSec0 % 60).toString())
+        body.addView(etRemainSec)
+
+        body.addView(Ui.text(this, "저장하면 PCUsage 시트의 이 기록이 수정돼요. (새 기록은 '이제 막 받은 기록'으로 추가)", 12.5f, R.color.text_secondary).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
+
+        formDialog(if (r == null) "PC 기록 추가" else "PC 기록 수정", body) { d ->
+            val date = etDate.text.toString().trim()
+            if (!validDateStr(date)) {
+                toast("날짜는 YYYY-MM-DD 형식으로 넣어 주세요")
+                return@formDialog
+            }
+            val um = etUsedMin.text.toString().trim().toIntOrNull() ?: -1
+            val us = etUsedSec.text.toString().trim().toIntOrNull() ?: 0
+            val rm = etRemainMin.text.toString().trim().toIntOrNull() ?: -1
+            val rs = etRemainSec.text.toString().trim().toIntOrNull() ?: 0
+            if (um < 0 || rm < 0 || us < 0 || us > 59 || rs < 0 || rs > 59) {
+                toast("시간은 0 이상 숫자, 초는 0~59 로 넣어 주세요")
+                return@formDialog
+            }
+            val usedSec = um * 60 + us
+            val remainSec = rm * 60 + rs
+            val minutes = Math.round(usedSec / 60.0).toInt()
+            val remainingMinutes = Math.round(remainSec / 60.0).toInt()
+            val updatedAt = if (r != null && r.updatedAt.isNotEmpty()) r.updatedAt else Instant.now().toString()
+            val obj = JSONObject()
+                .put("date", date)
+                .put("pc", selPc)
+                .put("kid", selKid)
+                .put("event", etEvent.text.toString().trim())
+                .put("minutes", minutes)
+                .put("usedSec", usedSec)
+                .put("remainSec", remainSec)
+                .put("remainingMinutes", remainingMinutes)
+                .put("status", etStatus.text.toString().trim())
+                .put("updatedAt", updatedAt)
+            if (r != null) obj.put("id", r.id)
+            runNet({ ParentsApi.savePCUsage(obj) }) { res ->
+                res.onSuccess {
+                    d.dismiss()
+                    toast(if (r == null) "PC 기록을 추가했어요" else "수정됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("저장 실패: ${it.message}") }
+            }
+        }
+    }
+
+    /** chip-ledger PC 구매 기록의 PC 시간(분)만 수정 */
+    private fun showPcPurchaseEditDialog(r: ChipRecord) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(Ui.text(this, "${r.who} · ${Ui.dateLabel(r.date)} ${r.time}", 14f, R.color.green_700, true))
+        body.addView(Ui.text(this, itemsSummary(r), 13f, R.color.text_secondary).apply { setPadding(0, dp(4), 0, 4) })
+
+        body.addView(fieldLabel("PC 시간 (분)"))
+        val etPc = editBox("30분 단위 (예: 30, 60)", InputType.TYPE_CLASS_NUMBER, (r.minutes.firstOrNull() ?: 0).toString())
+        body.addView(etPc)
+
+        val preview = Ui.text(this, "", 13f, R.color.text_primary, true).apply { setPadding(0, dp(10), 0, 0) }
+        body.addView(preview)
+
+        fun refreshPreview() {
+            val pcMin = etPc.text.toString().trim().toIntOrNull() ?: 0
+            val newMin = listOf(Math.max(0, pcMin), r.minutes.getOrNull(1) ?: 0, r.minutes.getOrNull(2) ?: 0, r.minutes.getOrNull(3) ?: 0)
+            val need = calcNeeded(newMin, r.ptChips, r.snacks)
+            preview.text = "필요 칩 ${fmtNum(need)}칩 (PC ${Math.max(0, pcMin)}분 → ${fmtNum(pcChipsOf(pcMin))}칩) · 낸 칩 ${fmtNum(r.paid)}칩"
+        }
+        etPc.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) { refreshPreview() }
+        })
+        refreshPreview()
+
+        body.addView(Ui.text(this, "PC 시간만 고치고 필요 칩을 다시 계산해요. 낸 칩·거스름돈은 그대로 둬요.", 12.5f, R.color.text_secondary).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
+
+        formDialog("PC 구매 내역 수정", body) { d ->
+            val pcMin = etPc.text.toString().trim().toIntOrNull()
+            if (pcMin == null || pcMin < 0 || pcMin > 1440) {
+                toast("PC 시간(분)은 0~1440 숫자로 넣어 주세요")
+                return@formDialog
+            }
+            if (pcMin == (r.minutes.firstOrNull() ?: 0)) {
+                d.dismiss()
+                return@formDialog
+            }
+            val newMin = listOf(pcMin, r.minutes.getOrNull(1) ?: 0, r.minutes.getOrNull(2) ?: 0, r.minutes.getOrNull(3) ?: 0)
+            val need = calcNeeded(newMin, r.ptChips, r.snacks)
+            runNet({ ParentsApi.updateChipRecord(r.copy(minutes = newMin, needed = need), Instant.now().toString()) }) { res ->
+                res.onSuccess {
+                    d.dismiss()
+                    toast("수정됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("수정 실패: ${it.message}") }
+            }
+        }
+    }
+
+    /* ═════════════════════════ 3탭 · 키오스크 (장부 전용) ═════════════════════════ */
+
+    private fun buildKioskScreen() {
+        val col = newScreen(SCR_KIOSK)
+        addTopBar(col, "키오스크 장부")
+        addStatusLine(col)
+        addV(col, Ui.text(this, "장부·정산 화면 전용 — 주문 입력은 태블릿 키오스크에서 해요. 송이네 키오스크 시트(records · snacks · photo)와 실시간 연동.", 12.5f, R.color.text_secondary), 4)
+
+        kioskBar = DateBarView(this, kioskDate, Ui.todayStr()) { d ->
+            kioskDate = d
+            renderKiosk()
+        }
+        addV(col, kioskBar.root, 6)
+
+        val kidLabels = listOf(K.ALL) + K.KIDS
+        kioskKidStrip = PillStrip(this, kidLabels, kidLabels, kioskKid) { v ->
+            kioskKid = v
+            renderKiosk()
+        }
+        addV(col, kioskKidStrip.root, 4)
+
+        addV(col, Ui.button(this, "＋ 물품 등록 (바코드 · 간식명 · 정가 → 50% 칩 자동)", 15f, R.color.green_600, R.color.white, 0, 14, 14, 12) {
+            showSnackDialog(null)
+        }, 8)
+
+        kioskSummaryBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(col, kioskSummaryBox, 8)
+
+        addV(col, Ui.text(this, "구매내역 목록", 17.5f, R.color.text_primary, true), 14)
+        kioskListBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(col, kioskListBox, 6)
+
+        kioskMenuTitle = Ui.text(this, "우리집 간식 메뉴판", 17.5f, R.color.text_primary, true)
+        addV(col, kioskMenuTitle, 14)
+        kioskMenuBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(col, kioskMenuBox, 6)
+    }
+
+    private fun renderKiosk() {
+        val k = kiosk ?: run {
+            kioskSummaryBox.removeAllViews()
+            kioskListBox.removeAllViews()
+            kioskMenuBox.removeAllViews()
+            kioskSummaryBox.addView(Ui.text(this, "불러오는 중…", 14f, R.color.text_secondary))
+            return
+        }
+        val recs = k.records
+            .filter { it.date == kioskDate && (kioskKid == K.ALL || it.who == kioskKid) }
+            .sortedByDescending { it.ts }
+
+        /* ── 총 구매내역 합계 ── */
+        kioskSummaryBox.removeAllViews()
+        val sc = card(20, 16)
+        sc.addView(Ui.text(this, "총 구매내역 합계 · ${Ui.dateLabel(kioskDate)}" + if (kioskKid != K.ALL) " · $kioskKid" else "",
+            13f, R.color.text_secondary, true))
+        val sum = kioskSummary(recs)
+        val totalRow = hRow(Gravity.BOTTOM)
+        totalRow.addView(Ui.text(this, "${fmtNum(sum.totalNeeded)}칩", 27f, R.color.green_900, true))
+        totalRow.addView(Ui.text(this, "  ·  ${sum.count}건", 16f, R.color.text_secondary, true).apply { setPadding(0, 0, 0, dp(3)) })
+        addV(sc, totalRow, 4)
+        if (sum.totalPaid > 0) {
+            sc.addView(Ui.text(this, "낸 칩 합계 ${fmtNum(sum.totalPaid)}칩" + if (sum.totalPaid != sum.totalNeeded) " (필요 ${fmtNum(sum.totalNeeded)}칩)" else "",
+                13.5f, R.color.text_secondary).apply { setPadding(0, dp(2), 0, 0) })
+        }
+
+        // 칩 단위·색상별 개수 배지 (낸 칩)
+        addV(sc, chipBadgeRow("낸 칩", sum.chipCounts), 8)
+        if (sum.changeCounts.any { it > 0 }) {
+            addV(sc, chipBadgeRow("거스름", sum.changeCounts), 6)
+        }
+        kioskSummaryBox.addView(sc)
+
+        /* ── 구매내역 목록 ── */
+        kioskListBox.removeAllViews()
+        if (recs.isEmpty()) {
+            val c = card(18, 14)
+            c.addView(Ui.text(this, "이 날짜에는 구매내역이 없어요.", 14.5f, R.color.text_primary, true))
+            c.addView(Ui.text(this, "태블릿 키오스크에서 결제하면 여기에 바로 나타나요.", 12.5f, R.color.text_secondary).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            kioskListBox.addView(c)
+        } else {
+            for (r in recs) {
+                kioskListBox.addView(buildKioskRecordRow(r))
+            }
+        }
+
+        /* ── 우리집 간식 메뉴판 ── */
+        kioskMenuTitle.text = "우리집 간식 메뉴판 (${k.snacks.size})"
+        kioskMenuBox.removeAllViews()
+        if (k.snacks.isEmpty()) {
+            kioskMenuBox.addView(Ui.text(this, "등록된 간식이 없어요 — 위 '＋ 물품 등록'으로 첫 간식을 등록해 보세요.", 13.5f, R.color.text_secondary).apply {
+                setPadding(0, dp(6), 0, dp(6))
+            })
+        } else {
+            val mc = card(18, 12)
+            for (s in k.snacks) {
+                val row = hRow()
+                val lc = vCol()
+                lc.addView(Ui.text(this, s.name, 15.5f, R.color.text_primary, true))
+                lc.addView(Ui.text(this, "바코드/번호 ${s.code} · 정가 ${fmtNum(s.origPrice)}원 → ${fmtNum(s.chipPrice)}칩", 12.5f, R.color.text_secondary).apply {
+                    setPadding(0, dp(2), 0, 0)
+                })
+                row.addView(lc, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(smallActionBtn("수정") { showSnackDialog(s) })
+                val del = dangerActionBtn("삭제") { askDeleteSnack(s) }
+                val dlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                dlp.marginStart = dp(6)
+                row.addView(del, dlp)
+                addV(mc, row, 6)
+            }
+            kioskMenuBox.addView(mc)
+        }
+    }
+
+    /** "낸 칩  ● 초록×1 500칩  ● 빨강×2 400칩" 배지 줄 */
+    private fun chipBadgeRow(label: String, counts: List<Int>): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(Ui.text(this, label, 12.5f, R.color.text_secondary, true))
+        val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        hs.addView(row)
+        var any = false
+        for (i in 0 until 5) {
+            val n = counts.getOrNull(i) ?: 0
+            if (n <= 0) continue
+            any = true
+            val ct = K.CHIP_TYPES[i]
+            val pill = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = Ui.pillBg(this@MainActivity, R.color.gray_100, 999, R.color.card_stroke)
+                setPadding(dp(9), dp(5), dp(11), dp(5))
+            }
+            pill.addView(Ui.dotView(this, Ui.chipColor(ct.value), 11))
+            pill.addView(Ui.text(this, " ${ct.name}×$n ", 13f, R.color.text_primary, true))
+            pill.addView(Ui.text(this, "${fmtNum(ct.value)}칩", 12f, R.color.text_secondary))
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.marginEnd = dp(6)
+            lp.topMargin = dp(3)
+            row.addView(pill, lp)
+        }
+        if (!any) {
+            row.addView(Ui.text(this, "없음", 13f, R.color.text_muted).apply { setPadding(0, dp(3), 0, 0) })
+        }
+        box.addView(hs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(3)
+        })
+        return box
+    }
+
+    private fun buildKioskRecordRow(r: ChipRecord): LinearLayout {
+        val c = card(18, 12)
+        val row = hRow(Gravity.TOP)
+
+        val lc = vCol()
+        // 머리: 시각 · 아이 · 부족/거스름 배지
+        val head = hRow()
+        head.addView(Ui.text(this, r.time.ifEmpty { "--:--" }, 13.5f, R.color.green_700, true))
+        head.addView(Ui.text(this, "  ${r.who}", 16f, R.color.text_primary, true))
+        if (r.paid < r.needed) {
+            val b = Ui.badge(this, R.color.red_100, R.color.red_600)
+            b.text = "${fmtNum(r.needed - r.paid)}칩 부족"
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.marginStart = dp(6)
+            head.addView(b, lp)
+        } else if (r.paid > r.needed) {
+            val b = Ui.badge(this, R.color.amber_100, R.color.warn_text)
+            b.text = "거스름돈 ${fmtNum(r.paid - r.needed)}칩"
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.marginStart = dp(6)
+            head.addView(b, lp)
+        }
+        lc.addView(head)
+
+        val items = itemsSummary(r)
+        lc.addView(Ui.text(this, items.ifEmpty { "내역 없음" }, 14f, R.color.text_primary, true).apply { setPadding(0, dp(3), 0, 0) })
+
+        // 낸 칩 배지
+        val chipsRow = hRow()
+        chipsRow.addView(Ui.text(this, "냄 ", 12.5f, R.color.text_secondary, true))
+        var anyChip = false
+        for (i in 0 until 5) {
+            val n = r.chips.getOrNull(i) ?: 0
+            if (n <= 0) continue
+            anyChip = true
+            val ct = K.CHIP_TYPES[i]
+            val p = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = Ui.pillBg(this@MainActivity, R.color.gray_100, 999, R.color.card_stroke)
+                setPadding(dp(7), dp(3), dp(9), dp(3))
+            }
+            p.addView(Ui.dotView(this, Ui.chipColor(ct.value), 9))
+            p.addView(Ui.text(this, " ${ct.name}×$n", 12.5f, R.color.text_primary, true))
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.marginEnd = dp(5)
+            lp.topMargin = dp(3)
+            chipsRow.addView(p, lp)
+        }
+        if (!anyChip) chipsRow.addView(Ui.text(this, "낸 칩 없음", 12.5f, R.color.text_muted))
+        addV(lc, chipsRow, 4)
+
+        // 거스름돈
+        if (r.change.isNotEmpty()) {
+            val chRow = hRow()
+            chRow.addView(Ui.text(this, "거스름 ", 12.5f, R.color.text_secondary, true))
+            for (ct in K.CHIP_TYPES) {
+                val n = r.change[ct.value] ?: 0
+                if (n <= 0) continue
+                val p = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = Ui.pillBg(this@MainActivity, R.color.amber_100, 999, 0)
+                    setPadding(dp(7), dp(3), dp(9), dp(3))
+                }
+                p.addView(Ui.dotView(this, Ui.chipColor(ct.value), 9))
+                p.addView(Ui.text(this, " ${ct.name}×$n", 12.5f, R.color.warn_text, true))
+                val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                lp.marginEnd = dp(5)
+                lp.topMargin = dp(3)
+                chRow.addView(p, lp)
+            }
+            addV(lc, chRow, 4)
+        }
+
+        if (r.photoId.isNotEmpty()) {
+            val photoBtn = Ui.text(this, "📸 CCTV 인증샷 보기", 12.5f, R.color.green_700, true).apply {
+                setPadding(0, dp(5), 0, 0)
+                setOnClickListener { showPhotoDialog(r) }
+            }
+            lc.addView(photoBtn)
+        }
+
+        val btnRow = hRow()
+        btnRow.addView(smallActionBtn("수정") { showChipRecordDialog(r) })
+        val del = dangerActionBtn("삭제") { askDeleteChipRecord(r, "구매 내역") }
+        val dlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlp.marginStart = dp(6)
+        btnRow.addView(del, dlp)
+        addV(lc, btnRow, 8)
+
+        row.addView(lc, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        val rc = vCol(Gravity.END)
+        rc.addView(Ui.text(this, "${fmtNum(r.needed)}칩", 16.5f, R.color.green_900, true))
+        if (r.paid > 0) {
+            rc.addView(Ui.text(this, "냄 ${fmtNum(r.paid)}칩", 12f, R.color.text_secondary).apply { setPadding(0, dp(2), 0, 0) })
+        }
+        rc.setPadding(dp(6), 0, 0, 0)
+        row.addView(rc)
+
+        c.addView(row)
+        return c
+    }
+
+    private fun showSnackDialog(existing: SnackMenu?) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        body.addView(fieldLabel("바코드 / 간편번호 (1~3자리 번호 가능)"))
+        val etCode = editBox("예: 8801019300013 또는 101", InputType.TYPE_CLASS_TEXT, existing?.code ?: "")
+        if (existing != null) {
+            etCode.isEnabled = false
+            etCode.alpha = 0.7f
+        }
+        body.addView(etCode)
+
+        body.addView(fieldLabel("간식 이름"))
+        val etName = editBox("예: 포카칩", InputType.TYPE_CLASS_TEXT, existing?.name ?: "")
+        body.addView(etName)
+
+        body.addView(fieldLabel("편의점 정가 (원)"))
+        val etPrice = editBox("예: 1700", InputType.TYPE_CLASS_NUMBER, if ((existing?.origPrice ?: 0) > 0) existing!!.origPrice.toString() else "")
+        body.addView(etPrice)
+
+        body.addView(fieldLabel("칩 (100~3000, 100 단위) — 정가의 50% 자동 계산"))
+        val etChips = editBox("칩", InputType.TYPE_CLASS_NUMBER, if ((existing?.chipPrice ?: 0) > 0) existing!!.chipPrice.toString() else "")
+        body.addView(etChips)
+
+        val note = Ui.text(this, "", 12.5f, R.color.text_secondary).apply { setPadding(0, dp(6), 0, 0) }
+        body.addView(note)
+
+        fun onPrice() {
+            val raw = etPrice.text.toString().trim()
+            val p = raw.toIntOrNull()
+            if (raw.isNotEmpty() && p != null && p > 0) {
+                val half = p * 0.5
+                val chips = priceToChips(p)
+                etChips.setText(chips.toString())
+                note.text = "50% = ${fmtNum(half.toInt())}원 → ${fmtNum(chips)}칩" +
+                    when {
+                        half > 3000 -> " (최대 3,000칩으로 맞췄어요)"
+                        (half % 100).toInt() != 0 -> " (100칩 단위로 반올림했어요 — 필요하면 칩을 직접 고쳐도 돼요)"
+                        else -> ""
+                    }
+            } else {
+                note.text = ""
+            }
+        }
+        etPrice.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) { onPrice() }
+        })
+        if (existing != null) {
+            note.text = "바코드는 바꿀 수 없어요 — 새 물품은 새로 등록해 주세요."
+        }
+
+        formDialog(if (existing == null) "물품 등록" else "간식 수정", body) { d ->
+            val code = etCode.text.toString().replace("\\s".toRegex(), "").trim()
+            val name = etName.text.toString().replace("\\s+".toRegex(), " ").trim()
+            val price = etPrice.text.toString().trim().toIntOrNull() ?: 0
+            val chips = etChips.text.toString().trim().toIntOrNull()
+            if (code.isEmpty()) {
+                toast("바코드 또는 간편번호를 넣어 주세요")
+                return@formDialog
+            }
+            if (name.isEmpty()) {
+                toast("간식 이름을 넣어 주세요")
+                return@formDialog
+            }
+            if (chips == null || chips < 100 || chips > 3000 || chips % 100 != 0) {
+                toast("칩은 100칩부터 3,000칩까지 100칩 단위로 넣어 주세요")
+                return@formDialog
+            }
+            val obj = JSONObject()
+                .put("code", code)
+                .put("name", name)
+                .put("origPrice", Math.max(0, price))
+                .put("chipPrice", chips)
+            runNet({ ParentsApi.saveSnack(obj) }) { res ->
+                res.onSuccess {
+                    d.dismiss()
+                    toast("${name} · ${fmtNum(chips)}칩 등록 완료")
+                    refreshAll(manual = true)
+                }.onFailure { toast("등록 실패: ${it.message}") }
+            }
+        }
+    }
+
+    private fun askDeleteSnack(s: SnackMenu) {
+        confirmDialog("간식 삭제", "메뉴판에서 '${s.name}' (${fmtNum(s.chipPrice)}칩)을 삭제할까요?\n되돌릴 수 없어요.", "삭제") {
+            runNet({ ParentsApi.deleteSnack(s.code) }) { res ->
+                res.onSuccess {
+                    toast("삭제됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("삭제 실패: ${it.message}") }
+            }
+        }
+    }
+
+    private fun showPhotoDialog(r: ChipRecord) {
+        runNet({
+            val dataUrl = ParentsApi.fetchPhoto(r.photoId) ?: throw IllegalStateException("사진을 찾을 수 없어요")
+            val b64 = dataUrl.substringAfter("base64,", "")
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IllegalStateException("사진을 읽을 수 없어요")
+            PhotoHolder.bitmap = bmp
+        }) { res ->
+            res.onSuccess {
+                val bmp = PhotoHolder.bitmap ?: return@onSuccess
+                val iv = ImageView(this).apply {
+                    setImageBitmap(bmp)
+                    adjustViewBounds = true
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("${r.who} · ${r.date} ${r.time} CCTV 인증샷")
+                    .setView(iv)
+                    .setPositiveButton("닫기", null)
+                    .show()
+            }.onFailure { toast(it.message ?: "사진을 불러오지 못했어요") }
+        }
+    }
+
+    private object PhotoHolder {
+        var bitmap: Bitmap? = null
+    }
+
+    /** 구매 내역 수정 — 아이 · PC 시간 · 핸드폰&태블릿 칩 · 간식(메뉴판에서 담기/빼기) */
+    private fun showChipRecordDialog(r: ChipRecord) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        body.addView(Ui.text(this, "${r.date} ${r.time} 결제", 14f, R.color.green_700, true))
+
+        var who = r.who
+        var pcMin = r.minutes.firstOrNull() ?: 0
+        var ptChips = r.ptChips
+        val snacks = ArrayList(r.snacks)
+
+        body.addView(fieldLabel("아이"))
+        val whoStrip = PillStrip(this, K.KIDS, K.KIDS, if (who in K.KIDS) who else K.KIDS[0]) { v -> who = v }
+        body.addView(whoStrip.root)
+
+        body.addView(fieldLabel("PC 시간 (분)"))
+        val etPc = editBox("예: 30", InputType.TYPE_CLASS_NUMBER, pcMin.toString())
+        body.addView(etPc)
+
+        body.addView(fieldLabel("핸드폰&태블릿 칩 (직접 입력한 칩)"))
+        val etPt = editBox("예: 500", InputType.TYPE_CLASS_NUMBER, ptChips.toString())
+        body.addView(etPt)
+
+        body.addView(fieldLabel("간식 (메뉴판에서 담기 · 누르면 빠져요)"))
+        val snackBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(snackBox)
+
+        val preview = Ui.text(this, "", 13.5f, R.color.text_primary, true).apply { setPadding(0, dp(10), 0, 0) }
+        body.addView(preview)
+
+        fun curMinutes(): List<Int> = listOf(Math.max(0, pcMin), r.minutes.getOrNull(1) ?: 0, r.minutes.getOrNull(2) ?: 0, r.minutes.getOrNull(3) ?: 0)
+
+        fun refreshPreview() {
+            val need = calcNeeded(curMinutes(), Math.max(0, ptChips), snacks)
+            val diff = when {
+                r.paid < need -> " · ${fmtNum(need - r.paid)}칩 부족"
+                r.paid > need -> " · 거스름 ${fmtNum(r.paid - need)}칩"
+                else -> ""
+            }
+            preview.text = "필요 칩 ${fmtNum(need)}칩 (PC ${fmtNum(pcChipsOf(pcMin))} · 핸드폰&태블릿 ${fmtNum(Math.max(0, ptChips))} · 간식 ${fmtNum(sumSnackChips(snacks))})\n낸 칩 ${fmtNum(r.paid)}칩$diff"
+        }
+
+        fun renderSnacks() {
+            snackBox.removeAllViews()
+            if (snacks.isEmpty()) {
+                snackBox.addView(Ui.text(this, "담긴 간식 없음", 13f, R.color.text_muted).apply { setPadding(0, dp(2), 0, dp(2)) })
+            } else {
+                val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                hs.addView(row)
+                for ((idx, s) in snacks.withIndex()) {
+                    val label = (if (s.label.isBlank()) "간식" else s.label) + " ${fmtNum(s.chips)}칩 ✕"
+                    val p = Ui.button(this, label, 13f, R.color.green_100, R.color.green_700, 0, 999, 10, 6) {
+                        snacks.removeAt(idx)
+                        renderSnacks()
+                        refreshPreview()
+                    }
+                    val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    lp.marginEnd = dp(6)
+                    lp.topMargin = dp(3)
+                    row.addView(p, lp)
+                }
+                snackBox.addView(hs)
+            }
+            // 메뉴판에서 담기
+            val menu = kiosk?.snacks ?: emptyList()
+            if (menu.isEmpty()) {
+                snackBox.addView(Ui.text(this, "메뉴판에 등록된 간식이 없어요 — 키오스크 화면의 '＋ 물품 등록'으로 먼저 등록하세요.", 12.5f, R.color.text_secondary).apply {
+                    setPadding(0, dp(6), 0, 0)
+                })
+            } else {
+                snackBox.addView(Ui.text(this, "＋ 메뉴판에서 담기", 12.5f, R.color.text_secondary, true).apply { setPadding(0, dp(6), 0, 2) })
+                val hs2 = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+                val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                hs2.addView(row2)
+                for (m in menu) {
+                    val p = Ui.button(this, "＋ ${m.name} ${fmtNum(m.chipPrice)}칩", 13f, R.color.white, R.color.green_700, R.color.green_200, 999, 10, 6) {
+                        snacks.add(SnackItem(m.name, m.chipPrice))
+                        renderSnacks()
+                        refreshPreview()
+                    }
+                    val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    lp.marginEnd = dp(6)
+                    lp.topMargin = dp(3)
+                    row2.addView(p, lp)
+                }
+                snackBox.addView(hs2)
+            }
+        }
+
+        val watcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                pcMin = etPc.text.toString().trim().toIntOrNull() ?: 0
+                ptChips = etPt.text.toString().trim().toIntOrNull() ?: 0
+                refreshPreview()
+            }
+        }
+        etPc.addTextChangedListener(watcher)
+        etPt.addTextChangedListener(watcher)
+
+        renderSnacks()
+        refreshPreview()
+
+        body.addView(Ui.text(this, "저장하면 필요 칩을 다시 계산해 키오스크 시트에 반영해요. 낸 칩·거스름돈은 그대로 둬요.", 12.5f, R.color.text_secondary).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
+
+        formDialog("구매 내역 수정", body) { d ->
+            if (pcMin < 0 || pcMin > 1440 || ptChips < 0 || ptChips > 99999) {
+                toast("PC 시간·칩을 0 이상 숫자로 넣어 주세요")
+                return@formDialog
+            }
+            val newMin = curMinutes()
+            val need = calcNeeded(newMin, ptChips, snacks)
+            val updated = r.copy(who = who, minutes = newMin, ptChips = ptChips, snacks = snacks.toList(), needed = need)
+            runNet({ ParentsApi.updateChipRecord(updated, Instant.now().toString()) }) { res ->
+                res.onSuccess {
+                    d.dismiss()
+                    toast("수정됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("수정 실패: ${it.message}") }
+            }
+        }
+    }
+
+    private fun askDeleteChipRecord(r: ChipRecord, what: String) {
+        confirmDialog(
+            "$what 삭제",
+            "${r.who} · ${r.date} ${r.time} 기록 (${fmtNum(r.needed)}칩)\n이 $what 기록을 삭제할까요?\n되돌릴 수 없어요. (연결된 CCTV 인증샷도 함께 지워져요)",
+            "삭제"
+        ) {
+            runNet({ ParentsApi.deleteChipRecord(r.id) }) { res ->
+                res.onSuccess {
+                    toast("삭제됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("삭제 실패: ${it.message}") }
+            }
+        }
+    }
+
+    /* ═════════════════════════ 4탭 · 용돈기입장 ═════════════════════════ */
+
+    private fun buildAllowScreen() {
+        val col = newScreen(SCR_ALLOW)
+        addTopBar(col, "용돈기입장")
+        addStatusLine(col)
+
+        // 5명 원형 캐리커처 + 전체 선택
+        allowAvatarRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addV(col, allowAvatarRow, 8)
+
+        // 누적 잔액 + 월별 총 수입/총 지출
+        val balCard = card(20, 16)
+        balCard.addView(Ui.text(this, "누적 잔액", 13.5f, R.color.text_secondary, true))
+        allowBalTv = Ui.text(this, "0원", 30f, R.color.green_900, true)
+        addV(balCard, allowBalTv, 2)
+
+        val monthRow = hRow()
+        monthRow.addView(Ui.button(this, "◀", 15f, R.color.green_100, R.color.green_700, 0, 12, 14, 8) { moveAllowMonth(-1) })
+        allowMonthTv = Ui.text(this, "2026년 12월", 17f, R.color.green_900, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        monthRow.addView(allowMonthTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        monthRow.addView(Ui.button(this, "▶", 15f, R.color.green_100, R.color.green_700, 0, 12, 14, 8) { moveAllowMonth(1) })
+        addV(balCard, monthRow, 8)
+
+        val sumRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val inCell = vCol(Gravity.CENTER_HORIZONTAL)
+        inCell.setPadding(0, dp(8), 0, dp(2))
+        inCell.addView(Ui.text(this, "총 수입", 12.5f, R.color.text_secondary))
+        allowInTv = Ui.text(this, "+0원", 18f, R.color.green_700, true).apply { setPadding(0, dp(2), 0, 0) }
+        inCell.addView(allowInTv)
+        val outCell = vCol(Gravity.CENTER_HORIZONTAL)
+        outCell.setPadding(0, dp(8), 0, dp(2))
+        outCell.addView(Ui.text(this, "총 지출", 12.5f, R.color.text_secondary))
+        allowOutTv = Ui.text(this, "−0원", 18f, R.color.red_600, true).apply { setPadding(0, dp(2), 0, 0) }
+        outCell.addView(allowOutTv)
+        sumRow.addView(inCell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        sumRow.addView(outCell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addV(balCard, sumRow, 0)
+        addV(col, balCard, 8)
+
+        // 내역 필터 (전체 / 수입만 / 지출만)
+        allowTypeSeg = SegTabs(this, listOf("전체", "수입만", "지출만"), listOf("0", "1", "2"), "0") { v ->
+            allowType = v.toIntOrNull() ?: 0
+            renderAllowance()
+        }
+        addV(col, allowTypeSeg.root, 8)
+
+        // 지출 분류 비율 & 수입 대비 지출 비율
+        val statCard = card(20, 16)
+        statCard.addView(Ui.text(this, "지출 분류 비율", 16.5f, R.color.text_primary, true))
+        statCard.addView(Ui.text(this, "이번 달 수입 대비 지출", 12.5f, R.color.text_secondary).apply { setPadding(0, dp(6), 0, 0) })
+        allowRatioTv = Ui.text(this, "—", 25f, R.color.green_900, true)
+        addV(statCard, allowRatioTv, 0)
+        allowRatioBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addV(statCard, allowRatioBar, 6)
+        allowRatioSub = Ui.text(this, "", 12.5f, R.color.text_secondary)
+        addV(statCard, allowRatioSub, 4)
+
+        statCard.addView(Ui.text(this, "지출 분류 (빼고 싶은 항목은 눌러서 끄세요 — 바로 다시 계산돼요)", 12.5f, R.color.text_secondary, true).apply {
+            setPadding(0, dp(12), 0, dp(4))
+        })
+        allowCatGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(statCard, allowCatGrid, 0)
+
+        allowCatBars = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(statCard, allowCatBars, 8)
+        allowCatExcluded = Ui.text(this, "", 12f, R.color.text_muted)
+        addV(statCard, allowCatExcluded, 4)
+        addV(col, statCard, 8)
+
+        // 내역 목록
+        val listCard = card(20, 16)
+        val head = hRow()
+        head.addView(Ui.text(this, "내역", 17.5f, R.color.text_primary, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        allowCountTv = Ui.text(this, "0건", 13.5f, R.color.text_secondary, true)
+        head.addView(allowCountTv)
+        listCard.addView(head)
+        allowListBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(listCard, allowListBox, 4)
+        addV(col, listCard, 8)
+
+        addV(col, Ui.button(this, "＋ 용돈 내역 추가", 15.5f, R.color.green_600, R.color.white, 0, 14, 14, 13) {
+            showAllowanceDialog(null)
+        }, 10)
+    }
+
+    private fun moveAllowMonth(delta: Int) {
+        var y = allowYear
+        var m = allowMonth + delta
+        if (m < 1) {
+            m = 12
+            y -= 1
+        } else if (m > 12) {
+            m = 1
+            y += 1
+        }
+        allowYear = y
+        allowMonth = m
+        renderAllowance()
+    }
+
+    private fun renderAllowAvatars() {
+        allowAvatarRow.removeAllViews()
+        val items = listOf(K.ALL) + K.KIDS
+        for (v in items) {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(2), 0, dp(2))
+            }
+            val on = v == allowKid
+            val frame = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(52), dp(52))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    if (on) {
+                        setColor(color(R.color.green_100))
+                        setStroke(dp(2), color(R.color.green_600))
+                    } else {
+                        setColor(color(R.color.gray_100))
+                        setStroke(dp(1), color(R.color.card_stroke))
+                    }
+                }
+            }
+            if (v == K.ALL) {
+                val tv = Ui.text(this, "전체", 13.5f, if (on) R.color.green_700 else R.color.text_secondary, true).apply {
+                    gravity = Gravity.CENTER
+                }
+                frame.addView(tv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            } else {
+                val iv = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    val bmp = circleBitmap(v)
+                    if (bmp != null) setImageBitmap(bmp)
+                }
+                frame.addView(iv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                })
+            }
+            cell.addView(frame)
+            cell.addView(Ui.text(this, if (v == K.ALL) "전체" else v, 12.5f, if (on) R.color.green_700 else R.color.text_secondary, on).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+            cell.isClickable = true
+            cell.setOnClickListener {
+                allowKid = v
+                renderAllowance()
+            }
+            allowAvatarRow.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+    }
+
+    private fun ratioBarView(pct: Double, colorRes: Int, heightDp: Int = 10): LinearLayout {
+        val track = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val p = Math.max(0.0, Math.min(100.0, pct))
+        val fill = View(this).apply { setBackgroundColor(color(colorRes)) }
+        val rest = View(this)
+        if (p > 0.0) {
+            track.addView(fill, LinearLayout.LayoutParams(0, dp(heightDp), p.toFloat()))
+            if (p < 100.0) track.addView(rest, LinearLayout.LayoutParams(0, dp(heightDp), (100.0 - p).toFloat()))
+        } else {
+            track.addView(rest, LinearLayout.LayoutParams(0, dp(heightDp), 100f))
+        }
+        track.background = Ui.pillBg(this, R.color.cat_track, 999, 0)
+        // 라운드 클리핑이 필요 없을 만큼 얇으니 배경 트랙 위에 채운 막대를 겹치기 위해 FrameLayout 대신 단순 사용
+        return track
+    }
+
+    private fun renderAllowance() {
+        allowMonthTv.text = String.format(Locale.KOREA, "%d년 %d월", allowYear, allowMonth)
+        renderAllowAvatars()
+        val v = vac ?: return
+        val pool = if (allowKid == K.ALL) v.allowances else v.allowances.filter { it.kid == allowKid }
+        val monthList = inMonth(pool, allowYear, allowMonth)
+
+        val bal = allowanceBalance(pool)
+        allowBalTv.text = "${fmtNum(bal)}원"
+        allowBalTv.setTextColor(color(if (bal < 0) R.color.red_600 else R.color.green_900))
+
+        val ps = periodSummary(pool, allowYear, allowMonth)
+        allowInTv.text = "+${fmtNum(ps.totalIn)}원"
+        allowOutTv.text = "−${fmtNum(ps.totalOut)}원"
+
+        // ── 지출 분류 비율 & 수입 대비 지출 비율 ──
+        val ev = expenseView(monthList, allowCatsOn)
+        allowRatioTv.text = if (ev.percent != null) String.format(Locale.KOREA, "%.1f%%", ev.percent) else "— (수입 없음)"
+        allowRatioTv.setTextColor(color(if (ev.percent != null && ev.percent > 100.0) R.color.red_600 else R.color.green_900))
+        allowRatioBar.removeAllViews()
+        val pctBar = ratioBarView((ev.percent ?: 0.0).coerceAtMost(100.0), if ((ev.percent ?: 0.0) > 100.0) R.color.red_600 else R.color.green_600, 12)
+        allowRatioBar.addView(pctBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12)))
+        allowRatioSub.text = "선택한 지출 ${fmtNum(ev.expense)}원 / 수입 ${fmtNum(ev.income)}원" +
+            if (ev.percent != null && ev.percent > 100.0) " · 수입보다 ${String.format(Locale.KOREA, "%.1f", ev.percent - 100.0)}% 더 썼어요" else ""
+
+        // 분류 토글 (기본 전부 ON · 3열 × 2줄)
+        allowCatGrid.removeAllViews()
+        var idx = 0
+        while (idx < K.EXPENSE_CATS.size) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (c in 0 until 3) {
+                val cat = K.EXPENSE_CATS.getOrNull(idx + c)
+                if (cat == null) {
+                    row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                    continue
+                }
+                val on = allowCatsOn.contains(cat)
+                val tv = Ui.text(this, (if (on) "✓ " else "○ ") + cat, 13.5f, if (on) R.color.green_700 else R.color.text_muted, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                    background = Ui.pillBg(
+                        this@MainActivity,
+                        if (on) R.color.green_100 else R.color.gray_100,
+                        10,
+                        if (on) R.color.green_200 else R.color.card_stroke
+                    )
+                    setOnClickListener {
+                        if (allowCatsOn.contains(cat)) allowCatsOn.remove(cat) else allowCatsOn.add(cat)
+                        renderAllowance()
+                    }
+                }
+                val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                lp.marginEnd = if (c < 2) dp(5) else 0
+                lp.topMargin = dp(4)
+                row.addView(tv, lp)
+            }
+            allowCatGrid.addView(row)
+            idx += 3
+        }
+
+        // 분류별 비율 막대 (선택된 지출 기준)
+        allowCatBars.removeAllViews()
+        var anyCat = false
+        K.EXPENSE_CATS.forEachIndexed { i, cat ->
+            val st = ev.cats.getOrNull(i) ?: return@forEachIndexed
+            if (!st.enabled || st.amount <= 0) return@forEachIndexed
+            anyCat = true
+            val row = hRow()
+            row.addView(Ui.text(this, cat, 13.5f, R.color.text_primary, true),
+                LinearLayout.LayoutParams(dp(54), ViewGroup.LayoutParams.WRAP_CONTENT))
+            val colorRes = catColorRes(i)
+            val bar = ratioBarView(st.pct, colorRes, 10)
+            row.addView(bar, LinearLayout.LayoutParams(0, dp(10), 1f).apply { marginStart = dp(4); marginEnd = dp(6) })
+            row.addView(Ui.text(this, "${fmtNum(st.amount)}원 · ${String.format(Locale.KOREA, "%.1f%%", st.pct)}", 12.5f, R.color.text_secondary, true),
+                LinearLayout.LayoutParams(dp(118), ViewGroup.LayoutParams.WRAP_CONTENT))
+            addV(allowCatBars, row, 5)
+        }
+        if (!anyCat) {
+            allowCatBars.addView(Ui.text(this, "선택한 지출 분류에 이번 달 내역이 없어요.", 12.5f, R.color.text_muted).apply { setPadding(0, dp(4), 0, 0) })
+        }
+        val off = K.EXPENSE_CATS.filter { !allowCatsOn.contains(it) }
+        allowCatExcluded.text = if (off.isEmpty()) "" else "제외 중: ${off.joinToString(" · ")} (합계·비율에서 빠져 있어요)"
+
+        // ── 내역 목록 ──
+        val filtered = sortAllowanceDesc(filterAllowanceByType(monthList, allowType))
+        allowCountTv.text = "${filtered.size}건"
+        allowListBox.removeAllViews()
+        if (filtered.isEmpty()) {
+            allowListBox.addView(Ui.text(this, "이 달에는 내역이 없어요 — '＋ 용돈 내역 추가'로 첫 내역을 남겨 보세요.", 13.5f, R.color.text_secondary).apply {
+                setPadding(0, dp(12), 0, dp(8))
+            })
+            return
+        }
+        val balances = runningBalances(pool)
+        for (e in filtered) {
+            allowListBox.addView(buildAllowRow(e, balances[e.id] ?: 0))
+            addDivider(allowListBox, 0, 0)
+        }
+    }
+
+    private fun catColorRes(i: Int): Int = when (i % 6) {
+        0 -> R.color.cat_0
+        1 -> R.color.cat_1
+        2 -> R.color.cat_2
+        3 -> R.color.cat_3
+        4 -> R.color.cat_4
+        else -> R.color.cat_5
+    }
+
+    private fun buildAllowRow(e: AllowanceRec, runningBalance: Int): LinearLayout {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.setPadding(0, dp(10), 0, dp(10))
+
+        val line1 = hRow(Gravity.TOP)
+        val catBadge = Ui.badge(
+            this,
+            if (e.isIncome) R.color.green_100 else R.color.amber_100,
+            if (e.isIncome) R.color.green_700 else R.color.warn_text
+        )
+        catBadge.text = e.category
+        line1.addView(catBadge)
+        val memo = Ui.text(this, e.memo.ifBlank { "(내용 없음)" }, 15.5f, R.color.text_primary, true).apply {
+            setPadding(dp(8), 0, dp(6), 0)
+        }
+        line1.addView(memo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val amt = Ui.text(
+            this,
+            (if (e.isIncome) "+" else "−") + fmtNum(e.amount) + "원",
+            17f,
+            if (e.isIncome) R.color.green_700 else R.color.red_600,
+            true
+        )
+        line1.addView(amt)
+        col.addView(line1)
+
+        val meta = (if (allowKid == K.ALL) "${e.kid} · " else "") + "${e.date} · 최초 입력: ${fmtIsoDateTime(e.createdAt)}"
+        col.addView(Ui.text(this, meta, 12.5f, R.color.text_muted).apply { setPadding(0, dp(3), 0, 0) })
+
+        val line3 = hRow()
+        line3.addView(Ui.text(this, "잔액 ${fmtNum(runningBalance)}원", 13.5f, if (runningBalance < 0) R.color.red_600 else R.color.green_700, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        line3.addView(smallActionBtn("수정") { showAllowanceDialog(e) })
+        val del = dangerActionBtn("삭제") { askDeleteAllowance(e) }
+        val dlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlp.marginStart = dp(6)
+        line3.addView(del, dlp)
+        addV(col, line3, 6)
+        return col
+    }
+
+    private fun askDeleteAllowance(e: AllowanceRec) {
+        confirmDialog(
+            "용돈 내역 삭제",
+            "${e.kid} · ${e.date} · ${e.category} · ${if (e.isIncome) "+" else "−"}${fmtNum(e.amount)}원" +
+                (if (e.memo.isNotBlank()) " (${e.memo})" else "") + "\n이 내역을 삭제할까요?\n되돌릴 수 없어요.",
+            "삭제"
+        ) {
+            runNet({ ParentsApi.deleteAllowance(e.id) }) { res ->
+                res.onSuccess {
+                    toast("삭제됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("삭제 실패: ${it.message}") }
+            }
+        }
+    }
+
+    private fun showAllowanceDialog(edit: AllowanceRec?) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        var selKid = edit?.kid ?: (if (allowKid != K.ALL) allowKid else K.KIDS[0])
+        var selType = edit?.type ?: "out"
+        var selCat = edit?.category ?: "기타"
+
+        body.addView(fieldLabel("아이"))
+        val kidStrip = PillStrip(this, K.KIDS, K.KIDS, selKid, small = true) { v -> selKid = v }
+        body.addView(kidStrip.root)
+
+        body.addView(fieldLabel("종류"))
+        val typeSeg = SegTabs(this, listOf("수입", "지출"), listOf("in", "out"), selType) { v ->
+            selType = v
+            val cats = if (selType == "in") K.INCOME_CATS else K.EXPENSE_CATS
+            if (selCat !in cats) selCat = "기타"
+        }
+        body.addView(typeSeg.root)
+
+        body.addView(fieldLabel("금액 (원)"))
+        val etAmt = editBox("예: 5000", InputType.TYPE_CLASS_NUMBER, if (edit != null) edit.amount.toString() else "")
+        body.addView(etAmt)
+
+        body.addView(fieldLabel("날짜"))
+        val etDate = editBox("YYYY-MM-DD", InputType.TYPE_CLASS_TEXT, edit?.date ?: Ui.todayStr())
+        attachDatePicker(etDate)
+        body.addView(etDate)
+
+        body.addView(fieldLabel("분류"))
+        val catBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(catBox)
+
+        fun renderCats() {
+            catBox.removeAllViews()
+            val cats = if (selType == "in") K.INCOME_CATS else K.EXPENSE_CATS
+            // 4개씩 줄바꿈
+            var i = 0
+            while (i < cats.size) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                for (c in 0 until 4) {
+                    val cat = cats.getOrNull(i + c)
+                    if (cat == null) {
+                        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+                        continue
+                    }
+                    val on = cat == selCat
+                    val tv = Ui.text(this, cat, 13.5f, if (on) R.color.white else R.color.green_700, true).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(dp(4), dp(8), dp(4), dp(8))
+                        background = Ui.pillBg(this@MainActivity, if (on) R.color.green_600 else R.color.white, 999, if (on) 0 else R.color.green_200)
+                        setOnClickListener {
+                            selCat = cat
+                            renderCats()
+                        }
+                    }
+                    val lp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    lp.marginEnd = if (c < 3) dp(5) else 0
+                    lp.topMargin = dp(4)
+                    row.addView(tv, lp)
+                }
+                catBox.addView(row)
+                i += 4
+            }
+        }
+        renderCats()
+
+        body.addView(fieldLabel("내용 (선택)"))
+        val etMemo = editBox("예: 편의점 과자", InputType.TYPE_CLASS_TEXT, edit?.memo ?: "")
+        body.addView(etMemo)
+
+        body.addView(Ui.text(this, "수정해도 최초 입력 시각(createdAt)은 그대로 유지돼요.", 12.5f, R.color.text_secondary).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
+
+        formDialog(if (edit == null) "용돈 내역 추가" else "용돈 내역 수정", body) { d ->
+            val amount = etAmt.text.toString().trim().toIntOrNull()
+            val date = etDate.text.toString().trim()
+            if (amount == null || amount <= 0) {
+                toast("금액을 1원 이상 숫자로 넣어 주세요")
+                return@formDialog
+            }
+            if (!validDateStr(date)) {
+                toast("날짜는 YYYY-MM-DD 형식으로 넣어 주세요")
+                return@formDialog
+            }
+            val obj = JSONObject()
+                .put("kid", selKid)
+                .put("type", selType)
+                .put("amount", amount)
+                .put("date", date)
+                .put("category", selCat)
+                .put("memo", etMemo.text.toString().trim())
+            if (edit != null) obj.put("id", edit.id)
+            runNet({ ParentsApi.saveAllowance(obj) }) { res ->
+                res.onSuccess {
+                    d.dismiss()
+                    toast(if (edit == null) "내역을 추가했어요" else "수정됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("저장 실패: ${it.message}") }
+            }
+        }
+    }
+
+    /* ═════════════════════════ 5탭 · 영단어 공부 ═════════════════════════ */
+
+    private fun buildStudyScreen() {
+        val col = newScreen(SCR_STUDY)
+        addTopBar(col, "영단어 공부")
+        addStatusLine(col)
+
+        val kidLabels = listOf(K.ALL) + K.KIDS
+        studyKidStrip = PillStrip(this, kidLabels, kidLabels, studyKid) { v ->
+            studyKid = v
+            renderStudy()
+        }
+        addV(col, studyKidStrip.root, 8)
+
+        studyBar = DateBarView(this, studyDate, Ui.todayStr()) { d ->
+            studyDate = d
+            renderStudy()
+        }
+        addV(col, studyBar.root, 4)
+
+        addV(col, Ui.text(this, "30분당 500칩 · 매일 밤 9시 정산완료 배지", 12.5f, R.color.text_secondary), 4)
+
+        val sumRow = hRow()
+        studySummaryTv = Ui.text(this, "", 14f, R.color.green_900, true)
+        sumRow.addView(studySummaryTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        sumRow.addView(Ui.button(this, "＋ 추가", 13f, R.color.green_600, R.color.white, 0, 12, 12, 8) {
+            showStudyDialog(null)
+        })
+        addV(col, sumRow, 8)
+
+        studyBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(col, studyBox, 6)
+    }
+
+    private fun renderStudy() {
+        val v = vac ?: return
+        val logs = filterStudyLogs(v.studyLogs, studyDate, studyKid)
+        val totalSec = logs.sumOf { it.seconds }
+        val totalChips = logs.sumOf { it.chips }
+        studySummaryTv.text = if (logs.isEmpty()) "이 날 공부 기록 없음"
+        else "${logs.size}명 · 총 ${fmtStudyTime(totalSec)} · 보상 ${fmtNum(totalChips)}칩"
+
+        studyBox.removeAllViews()
+        if (logs.isEmpty()) {
+            val c = card(18, 14)
+            c.addView(Ui.text(this, "이 날짜에는 영단어 공부 기록이 없어요.", 14.5f, R.color.text_primary, true))
+            c.addView(Ui.text(this, "'＋ 추가'로 공부 시간을 직접 남기면 보상 칩(30분당 500칩)과 밤 9시 정산 상태를 관리할 수 있어요.", 12.5f, R.color.text_secondary).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            studyBox.addView(c)
+            return
+        }
+        for (log in logs) {
+            val c = card(18, 14)
+            val top = hRow()
+            top.addView(avatarView(log.kid, 42))
+            val nc = vCol()
+            nc.setPadding(dp(10), 0, dp(6), 0)
+            nc.addView(Ui.text(this, log.kid, 17.5f, R.color.text_primary, true))
+            nc.addView(Ui.text(this, Ui.dateLabel(log.date), 12.5f, R.color.text_secondary))
+            top.addView(nc, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val b = Ui.badge(
+                this,
+                if (log.settled) R.color.green_100 else R.color.amber_100,
+                if (log.settled) R.color.green_700 else R.color.warn_text
+            )
+            b.text = if (log.settled) "밤 9시 정산완료 ✓" else "매일 밤 9시 정산 예정"
+            top.addView(b)
+            c.addView(top)
+
+            c.addView(Ui.text(this, "공부 시간 ${fmtStudyTime(log.seconds)}", 20f, R.color.green_900, true).apply {
+                setPadding(0, dp(10), 0, 0)
+            })
+            c.addView(Ui.text(this, "보상 칩 ${fmtNum(log.chips)}칩 (30분당 500칩)", 15f, R.color.green_700, true).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+            c.addView(Ui.text(this, "최근 수정 ${fmtIsoDateTime(log.updatedAt)}", 12f, R.color.text_muted).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+
+            val btnRow = hRow()
+            btnRow.addView(smallActionBtn("수정") { showStudyDialog(log) })
+            val del = dangerActionBtn("삭제") { askDeleteStudy(log) }
+            val dlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            dlp.marginStart = dp(6)
+            btnRow.addView(del, dlp)
+            addV(c, btnRow, 8)
+
+            addV(studyBox, c, 8)
+        }
+    }
+
+    private fun askDeleteStudy(log: StudyLogRec) {
+        confirmDialog(
+            "공부 기록 삭제",
+            "${log.kid} · ${log.date} · ${fmtStudyTime(log.seconds)} · 보상 ${fmtNum(log.chips)}칩\n이 기록을 삭제할까요?\n되돌릴 수 없어요.",
+            "삭제"
+        ) {
+            runNet({ ParentsApi.deleteStudyLog(log.date, log.kid) }) { res ->
+                res.onSuccess {
+                    toast("삭제됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("삭제 실패: ${it.message}") }
+            }
+        }
+    }
+
+    private fun showStudyDialog(edit: StudyLogRec?) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        var selKid = edit?.kid ?: (if (studyKid != K.ALL) studyKid else K.KIDS[0])
+
+        body.addView(fieldLabel("아이"))
+        val kidStrip = PillStrip(this, K.KIDS, K.KIDS, selKid, small = true) { v -> selKid = v }
+        body.addView(kidStrip.root)
+
+        body.addView(fieldLabel("날짜"))
+        val etDate = editBox("YYYY-MM-DD", InputType.TYPE_CLASS_TEXT, edit?.date ?: studyDate)
+        attachDatePicker(etDate)
+        body.addView(etDate)
+
+        val sec0 = edit?.seconds ?: 0
+        body.addView(fieldLabel("공부 시간 — 분"))
+        val etMin = editBox("분", InputType.TYPE_CLASS_NUMBER, (sec0 / 60).toString())
+        body.addView(etMin)
+        body.addView(fieldLabel("공부 시간 — 초 (0~59)"))
+        val etSec = editBox("초", InputType.TYPE_CLASS_NUMBER, (sec0 % 60).toString())
+        body.addView(etSec)
+
+        val preview = Ui.text(this, "", 15f, R.color.green_700, true).apply { setPadding(0, dp(10), 0, 0) }
+        body.addView(preview)
+        fun calcSec(): Int {
+            val m = etMin.text.toString().trim().toIntOrNull() ?: 0
+            val s = etSec.text.toString().trim().toIntOrNull() ?: 0
+            return Math.max(0, m) * 60 + Math.max(0, s)
+        }
+        fun refreshPreview() {
+            val sec = calcSec()
+            preview.text = "보상 칩 ${fmtNum(studyChips(sec))}칩 · ${fmtStudyTime(sec)} (30분당 500칩)"
+        }
+        val w = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) { refreshPreview() }
+        }
+        etMin.addTextChangedListener(w)
+        etSec.addTextChangedListener(w)
+        refreshPreview()
+
+        body.addView(fieldLabel("정산 상태"))
+        val defaultSettled = edit?.settled ?: studyAutoSettled(edit?.date ?: studyDate, System.currentTimeMillis())
+        val cbSettled = checkBox("정산완료 표시 (매일 밤 9시 정산완료 배지)", defaultSettled)
+        body.addView(cbSettled)
+        body.addView(Ui.text(this, "밤 9시가 지난 날짜(또는 오늘 9시 이후)는 '정산완료'가 기본으로 켜져요. 지난 날 기록도 필요하면 끌 수 있어요.", 12f, R.color.text_secondary).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+
+        formDialog(if (edit == null) "영단어 공부 기록 추가" else "영단어 공부 기록 수정", body) { d ->
+            val date = etDate.text.toString().trim()
+            if (!validDateStr(date)) {
+                toast("날짜는 YYYY-MM-DD 형식으로 넣어 주세요")
+                return@formDialog
+            }
+            val m = etMin.text.toString().trim().toIntOrNull() ?: -1
+            val s = etSec.text.toString().trim().toIntOrNull() ?: 0
+            if (m < 0 || s < 0 || s > 59) {
+                toast("공부 시간은 0 이상 숫자, 초는 0~59 로 넣어 주세요")
+                return@formDialog
+            }
+            val seconds = m * 60 + s
+            if (seconds <= 0) {
+                toast("공부 시간을 1초 이상으로 넣어 주세요")
+                return@formDialog
+            }
+            if (seconds > 86400) {
+                toast("하루(24시간)를 넘을 수 없어요")
+                return@formDialog
+            }
+            val obj = JSONObject()
+                .put("date", date)
+                .put("kid", selKid)
+                .put("seconds", seconds)
+                .put("chips", studyChips(seconds))
+                .put("settled", cbSettled.isChecked)
+            runNet({ ParentsApi.saveStudyLog(obj) }) { res ->
+                res.onSuccess {
+                    d.dismiss()
+                    toast(if (edit == null) "공부 기록을 추가했어요" else "수정됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("저장 실패: ${it.message}") }
+            }
+        }
+    }
+
+    /* ═════════════════════════ 6탭 · 가족 스케줄 ═════════════════════════ */
+
+    private fun buildScheduleScreen() {
+        val col = newScreen(SCR_SCHEDULE)
+        addTopBar(col, "가족 스케줄")
+        addStatusLine(col)
+        addV(col, Ui.text(this, "FamilySchedule 시트와 실시간 공유 — 아이들 앱에도 같은 일정이 보여요.", 12.5f, R.color.text_secondary), 4)
+
+        val nav = hRow()
+        nav.addView(Ui.button(this, "◀", 15f, R.color.green_100, R.color.green_700, 0, 12, 14, 8) { moveSchedMonth(-1) })
+        schedMonthTv = Ui.text(this, "", 19f, R.color.green_900, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        nav.addView(schedMonthTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val todayBtn = Ui.button(this, "오늘", 13.5f, R.color.white, R.color.green_700, R.color.green_200, 12, 11, 8) { gotoSchedToday() }
+        val tlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        tlp.marginEnd = dp(6)
+        nav.addView(todayBtn, tlp)
+        nav.addView(Ui.button(this, "▶", 15f, R.color.green_100, R.color.green_700, 0, 12, 14, 8) { moveSchedMonth(1) })
+        addV(col, nav, 8)
+
+        // 월간 달력 카드
+        val calCard = card(20, 10)
+        schedGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(calCard, schedGrid, 2)
+        addV(col, calCard, 6)
+
+        // 사람 필터 칩: 전체 / 가족 / 이산 / 이서 / 이설 / 이수 / 이솔
+        schedWhoStrip = PillStrip(this, K.SCHEDULE_FILTERS, K.SCHEDULE_FILTERS, schedWho) { v ->
+            schedWho = v
+            renderSchedule()
+        }
+        addV(col, schedWhoStrip.root, 6)
+
+        val dayHead = hRow()
+        schedDayTv = Ui.text(this, "", 17.5f, R.color.text_primary, true)
+        dayHead.addView(schedDayTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        dayHead.addView(Ui.button(this, "＋ 일정 추가", 13.5f, R.color.green_600, R.color.white, 0, 12, 12, 8) {
+            showScheduleDialog(null)
+        })
+        addV(col, dayHead, 10)
+
+        schedListBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(col, schedListBox, 6)
+
+        addV(col, Ui.text(this, "다가오는 일정", 17.5f, R.color.text_primary, true), 14)
+        schedUpcomingBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(col, schedUpcomingBox, 6)
+    }
+
+    private fun moveSchedMonth(delta: Int) {
+        var y = schedYear
+        var m = schedMonth + delta
+        if (m < 1) {
+            m = 12
+            y -= 1
+        } else if (m > 12) {
+            m = 1
+            y += 1
+        }
+        schedYear = y
+        schedMonth = m
+        renderSchedule()
+    }
+
+    private fun gotoSchedToday() {
+        val now = LocalDate.now(K.KST)
+        schedYear = now.year
+        schedMonth = now.monthValue
+        schedSelectedDate = now.toString()
+        renderSchedule()
+    }
+
+    private fun renderSchedule() {
+        schedMonthTv.text = String.format(Locale.KOREA, "%d년 %d월", schedYear, schedMonth)
+        val v = vac
+        val schedules = v?.schedules ?: emptyList()
+        val today = Ui.todayStr()
+
+        // 날짜별 색 점 (필터 적용)
+        val dots = HashMap<String, ArrayList<Int>>()
+        for (s in schedules) {
+            if (!scheduleMatchesWho(s, schedWho)) continue
+            for (d in scheduleDatesInMonth(s, schedYear, schedMonth)) {
+                dots.getOrPut(d) { ArrayList() }.add(parseHexColor(s.color))
+            }
+        }
+
+        // ── 월간 달력 그리드 ──
+        schedGrid.removeAllViews()
+        val wdRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val wds = listOf("일", "월", "화", "수", "목", "금", "토")
+        for (i in wds.indices) {
+            val tv = Ui.text(
+                this, wds[i], 12.5f,
+                if (i == 0) R.color.red_600 else if (i == 6) R.color.blue_600 else R.color.text_secondary, true
+            ).apply { gravity = Gravity.CENTER }
+            wdRow.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        schedGrid.addView(wdRow)
+        val cells = buildMonthCells(schedYear, schedMonth)
+        var idx = 0
+        while (idx < cells.size) {
+            val week = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (c in 0 until 7) {
+                val d = cells[idx + c]
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(0, dp(4), 0, dp(2))
+                }
+                if (d == null) {
+                    week.addView(cell, LinearLayout.LayoutParams(0, dp(50), 1f))
+                    continue
+                }
+                val ds = d.toString()
+                val sel = ds == schedSelectedDate
+                val isToday = ds == today
+                val num = Ui.text(
+                    this, d.dayOfMonth.toString(), 15f,
+                    if (sel) R.color.white else if (c == 0) R.color.red_600 else if (c == 6) R.color.blue_600 else R.color.text_primary,
+                    sel || isToday
+                ).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(9), dp(3), dp(9), dp(3))
+                    background = when {
+                        sel -> Ui.pillBg(this@MainActivity, R.color.green_600, 999, 0)
+                        isToday -> Ui.pillBg(this@MainActivity, R.color.green_100, 999, R.color.green_600)
+                        else -> null
+                    }
+                }
+                cell.addView(num)
+                val dotRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                val list = dots[ds] ?: emptyList()
+                val shown = list.take(4)
+                for (ci in shown.indices) {
+                    val dv = Ui.dotView(this, shown[ci], 6)
+                    val lp = LinearLayout.LayoutParams(dp(6), dp(6))
+                    lp.marginStart = if (ci == 0) 0 else dp(2)
+                    dotRow.addView(dv, lp)
+                }
+                cell.addView(dotRow)
+                cell.isClickable = true
+                cell.setOnClickListener {
+                    schedSelectedDate = ds
+                    renderSchedule()
+                }
+                week.addView(cell, LinearLayout.LayoutParams(0, dp(50), 1f))
+            }
+            schedGrid.addView(week)
+            idx += 7
+        }
+
+        // ── 선택 날짜 일정 ──
+        val dayList = schedulesOnDate(schedules, schedSelectedDate, schedWho)
+        schedDayTv.text = "${Ui.dateLabel(schedSelectedDate)} 일정 ${dayList.size}건"
+        schedListBox.removeAllViews()
+        if (v == null) {
+            schedListBox.addView(Ui.text(this, "불러오는 중…", 13.5f, R.color.text_secondary))
+        } else if (dayList.isEmpty()) {
+            schedListBox.addView(Ui.text(this, "이 날짜에는 일정이 없어요 — '＋ 일정 추가'로 새 일정을 넣어 보세요.", 13.5f, R.color.text_secondary).apply {
+                setPadding(0, dp(8), 0, dp(8))
+            })
+        } else {
+            for (s in dayList) schedListBox.addView(buildScheduleCard(s, withDate = false, selectOnClick = false))
+        }
+
+        // ── 다가오는 일정 (오늘 이후) ──
+        schedUpcomingBox.removeAllViews()
+        val upcoming = upcomingSchedules(schedules, today, schedWho, 12)
+        val shownIds = dayList.map { it.id }.toSet()
+        val rest = upcoming.filter { it.id !in shownIds }
+        if (v == null) {
+            schedUpcomingBox.addView(Ui.text(this, "불러오는 중…", 13.5f, R.color.text_secondary))
+        } else if (rest.isEmpty()) {
+            schedUpcomingBox.addView(Ui.text(this, "다가오는 일정이 없어요.", 13.5f, R.color.text_secondary).apply { setPadding(0, dp(6), 0, dp(6)) })
+        } else {
+            for (s in rest) schedUpcomingBox.addView(buildScheduleCard(s, withDate = true, selectOnClick = true))
+        }
+    }
+
+    private fun buildScheduleCard(s: ScheduleRec, withDate: Boolean, selectOnClick: Boolean): LinearLayout {
+        val c = card(18, 12)
+        if (selectOnClick) {
+            c.isClickable = true
+            c.setOnClickListener {
+                val d = try {
+                    LocalDate.parse(s.date)
+                } catch (_: Throwable) {
+                    null
+                }
+                schedSelectedDate = s.date
+                if (d != null) {
+                    schedYear = d.year
+                    schedMonth = d.monthValue
+                }
+                renderSchedule()
+            }
+        }
+        val row1 = hRow(Gravity.TOP)
+        val dot = Ui.dotView(this, parseHexColor(s.color), 12)
+        row1.addView(dot, LinearLayout.LayoutParams(dp(12), dp(12)).apply {
+            topMargin = dp(5)
+            marginEnd = dp(8)
+        })
+        val timeBadge = Ui.badge(this, if (s.time.isNotEmpty()) R.color.green_100 else R.color.gray_100, if (s.time.isNotEmpty()) R.color.green_700 else R.color.text_secondary, 12.5f)
+        timeBadge.text = scheduleTimeLabel(s)
+        row1.addView(timeBadge)
+        val titleTv = Ui.text(this, s.title, 16.5f, R.color.text_primary, true).apply {
+            setPadding(dp(8), 0, dp(6), 0)
+            maxLines = 2
+        }
+        row1.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val whoBadge = Ui.badge(this, R.color.amber_100, R.color.warn_text)
+        whoBadge.text = s.who
+        row1.addView(whoBadge)
+        c.addView(row1)
+
+        val dateTxt = when {
+            withDate && validDateStr(s.endDate) && s.endDate != s.date -> "${Ui.dateLabel(s.date)} ~ ${Ui.dateLabel(s.endDate)}"
+            withDate -> Ui.dateLabel(s.date)
+            validDateStr(s.endDate) && s.endDate != s.date -> "${s.date} ~ ${s.endDate}"
+            else -> ""
+        }
+        val metaParts = ArrayList<String>()
+        if (dateTxt.isNotEmpty()) metaParts.add(dateTxt)
+        if (s.memo.isNotBlank()) metaParts.add(s.memo)
+        if (metaParts.isNotEmpty()) {
+            c.addView(Ui.text(this, metaParts.joinToString(" · "), 13.5f, R.color.text_secondary).apply {
+                setPadding(0, dp(6), 0, 0)
+            })
+        }
+        if (s.createdBy.isNotEmpty()) {
+            c.addView(Ui.text(this, "입력: ${s.createdBy} · ${fmtIsoDateTime(s.updatedAt)}", 12f, R.color.text_muted).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+        }
+
+        val btnRow = hRow()
+        btnRow.addView(smallActionBtn("수정") { showScheduleDialog(s) })
+        val del = dangerActionBtn("삭제") { askDeleteSchedule(s) }
+        val dlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dlp.marginStart = dp(6)
+        btnRow.addView(del, dlp)
+        addV(c, btnRow, 8)
+
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(6)
+        c.layoutParams = lp
+        return c
+    }
+
+    private fun askDeleteSchedule(s: ScheduleRec) {
+        confirmDialog(
+            "일정 삭제",
+            "${s.title}\n${s.date}${if (s.time.isNotEmpty()) " ${s.time}" else ""} · ${s.who}\n이 일정을 삭제할까요?\n되돌릴 수 없어요. (가족 모두에게서 사라져요)",
+            "삭제"
+        ) {
+            runNet({ ParentsApi.deleteSchedule(s.id) }) { res ->
+                res.onSuccess {
+                    toast("삭제됐어요")
+                    refreshAll(manual = true)
+                }.onFailure { toast("삭제 실패: ${it.message}") }
+            }
+        }
+    }
+
+    private fun showScheduleDialog(edit: ScheduleRec?) {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        var selWho = edit?.who ?: "가족전체"
+        var selColor = edit?.color ?: K.SCHEDULE_COLORS[0]
+        if (K.SCHEDULE_COLORS.indexOf(selColor) < 0) selColor = K.SCHEDULE_COLORS[0]
+
+        body.addView(fieldLabel("제목"))
+        val etTitle = editBox("예: 치과 예약 · 가족 저녁", InputType.TYPE_CLASS_TEXT, edit?.title ?: "")
+        body.addView(etTitle)
+
+        body.addView(fieldLabel("날짜"))
+        val etDate = editBox("YYYY-MM-DD", InputType.TYPE_CLASS_TEXT, edit?.date ?: schedSelectedDate)
+        attachDatePicker(etDate)
+        body.addView(etDate)
+
+        body.addView(fieldLabel("종료일 (선택 — 여러 날 일정, 길게 누르면 지워져요)"))
+        val etEnd = editBox("YYYY-MM-DD (비워 두면 하루 일정)", InputType.TYPE_CLASS_TEXT, edit?.endDate ?: "")
+        attachDatePicker(etEnd)
+        etEnd.setOnLongClickListener {
+            etEnd.setText("")
+            true
+        }
+        body.addView(etEnd)
+
+        body.addView(fieldLabel("시작 시간 (선택, HH:mm)"))
+        val etTime = editBox("예: 08:00 — 비워 두면 종일", InputType.TYPE_CLASS_TEXT, edit?.time ?: "")
+        body.addView(etTime)
+
+        body.addView(fieldLabel("대상"))
+        val whoStrip = PillStrip(this, K.SCHEDULE_WHOS, K.SCHEDULE_WHOS, selWho, small = true) { v -> selWho = v }
+        body.addView(whoStrip.root)
+
+        body.addView(fieldLabel("색깔 (달력 점 색)"))
+        val colorRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        body.addView(colorRow)
+        fun renderColors() {
+            colorRow.removeAllViews()
+            for (hex in K.SCHEDULE_COLORS) {
+                val on = hex == selColor
+                val v = View(this).apply {
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(parseHexColor(hex))
+                        if (on) setStroke(dp(3), color(R.color.text_primary))
+                    }
+                    setOnClickListener {
+                        selColor = hex
+                        renderColors()
+                    }
+                }
+                val lp = LinearLayout.LayoutParams(dp(30), dp(30))
+                lp.marginEnd = dp(8)
+                lp.topMargin = dp(4)
+                lp.bottomMargin = dp(4)
+                colorRow.addView(v, lp)
+            }
+        }
+        renderColors()
+
+        body.addView(fieldLabel("메모 (선택)"))
+        val etMemo = editBox("예: 유치원 3시 픽업", InputType.TYPE_CLASS_TEXT, edit?.memo ?: "")
+        body.addView(etMemo)
+
+        body.addView(Ui.text(this, "저장하면 FamilySchedule 시트에 바로 반영되고, 가족 모두의 앱에 실시간으로 보여요.", 12.5f, R.color.text_secondary).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
+
+        formDialog(if (edit == null) "일정 추가" else "일정 수정", body) { d ->
+            val title = etTitle.text.toString().replace("\\s+".toRegex(), " ").trim()
+            val date = etDate.text.toString().trim()
+            val end = etEnd.text.toString().trim()
+            var time = etTime.text.toString().trim()
+            if (title.isEmpty()) {
+                toast("일정 제목을 넣어 주세요")
+                return@formDialog
+            }
+            if (!validDateStr(date)) {
+                toast("날짜는 YYYY-MM-DD 형식으로 넣어 주세요")
+                return@formDialog
+            }
+            if (end.isNotEmpty() && !validDateStr(end)) {
+                toast("종료일은 YYYY-MM-DD 형식으로 넣어 주세요 (비워 두면 하루 일정)")
+                return@formDialog
+            }
+            if (time.isNotEmpty()) {
+                val m = Regex("^(\\d{1,2})[:.\\s]?(\\d{2})$").find(time)
+                if (m == null) {
+                    toast("시간은 HH:mm 형식(예: 08:00)으로 넣어 주세요")
+                    return@formDialog
+                }
+                val h = m.groupValues[1].toIntOrNull() ?: -1
+                val mi = m.groupValues[2].toIntOrNull() ?: -1
+                if (h < 0 || h > 23 || mi < 0 || mi > 59) {
+                    toast("시간은 00:00 ~ 23:59 사이로 넣어 주세요")
+                    return@formDialog
+                }
+                time = String.format(Locale.KOREA, "%02d:%02d", h, mi)
+            }
+            val obj = JSONObject()
+                .put("date", date)
+                .put("time", time)
+                .put("endDate", end)
+                .put("title", title)
+                .put("who", selWho)
+                .put("memo", etMemo.text.toString().trim())
+                .put("color", selColor)
+                .put("createdBy", "부모님앱")
+            if (edit != null) obj.put("id", edit.id)
+            runNet({ ParentsApi.saveSchedule(obj) }) { res ->
+                res.onSuccess {
+                    d.dismiss()
+                    toast(if (edit == null) "일정을 추가했어요" else "수정됐어요")
+                    val d2 = try {
+                        LocalDate.parse(date)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                    if (d2 != null) {
+                        schedSelectedDate = date
+                        schedYear = d2.year
+                        schedMonth = d2.monthValue
+                    }
+                    refreshAll(manual = true)
+                }.onFailure { toast("저장 실패: ${it.message}") }
+            }
+        }
+    }
+}
