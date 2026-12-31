@@ -54,6 +54,16 @@ var SHEET_DEVICE = 'DeviceUsage';
 var DEVICE_HEADERS = ['date', 'kid', 'device', 'minutes', 'deviceId', 'model', 'appVersion', 'updatedAt'];
 var DEVICE_TYPES = ['폰', '태블릿'];
 
+/* ── 안드로이드 앱 「우리집 부모님」(com.songi.parentapp) 전용 시트 3종 (기존 Records·Config·DeviceUsage 는 그대로!) ── */
+var SHEET_ALLOWANCE = 'Allowance';
+var ALLOWANCE_HEADERS = ['id', 'kid', 'type', 'amount', 'date', 'category', 'memo', 'createdAt'];
+var SHEET_STUDY = 'StudyLog';
+var STUDY_HEADERS = ['date', 'kid', 'seconds', 'chips', 'settled', 'updatedAt'];
+var SHEET_PCUSAGE = 'PCUsage';
+var PCUSAGE_HEADERS = ['id', 'date', 'pc', 'kid', 'event', 'minutes', 'usedSec', 'remainSec', 'remainingMinutes', 'status', 'updatedAt'];
+var STUDY_CHIP_PER_30 = 500;   // 30분(1800초)당 보상 칩
+var TZ_KST = 'Asia/Seoul';
+
 /* ───────────────────────────── GET ───────────────────────────── */
 
 /** GET ?action=list (기본): 전체 기록·설정 JSON / ?action=ping: 연결 확인 */
@@ -71,6 +81,9 @@ function doGet(e) {
       records: readRecords_(),
       config: readConfig_(),
       deviceUsage: readDeviceUsage_(),
+      allowances: readAllowances_(),
+      studyLogs: readStudyLogs_(),
+      pcUsage: readPcUsage_(),
       serverTime: new Date().toISOString()
     });
   } catch (err) {
@@ -116,6 +129,18 @@ function doPost(e) {
       writeConfig_(next);
       return jsonOut_({ ok: true, action: action, config: next, serverTime: new Date().toISOString() });
     }
+
+    /* ── 「우리집 부모님」 앱 전용 — 새 시트(Allowance · StudyLog · PCUsage) CRUD 와 기존 시트 수정·삭제 ──
+       (Records·Config·DeviceUsage 의 기존 동작은 그대로 두고, 새 action 만 여기서 먼저 처리합니다) */
+    if (action === 'saveAllowance') return jsonOut_(saveAllowance_(body));
+    if (action === 'deleteAllowance') return jsonOut_(deleteAllowance_(body));
+    if (action === 'saveStudyLog') return jsonOut_(saveStudyLog_(body));
+    if (action === 'deleteStudyLog') return jsonOut_(deleteStudyLog_(body));
+    if (action === 'savePCUsage') return jsonOut_(savePCUsage_(body));
+    if (action === 'deletePCUsage') return jsonOut_(deletePCUsage_(body));
+    if (action === 'updateDeviceUsage') return jsonOut_(updateDeviceUsage_(body));
+    if (action === 'deleteDeviceUsage') return jsonOut_(deleteDeviceUsage_(body));
+    if (action === 'updateRecord') return jsonOut_(updateRecord_(body));
 
     var sh = getSheet_(SHEET_RECORDS, REC_HEADERS);
 
@@ -512,4 +537,464 @@ function upsertDeviceUsage_(sh, rec) {
   var out = {};
   for (var k in rec) if (k !== 'rowIndex') out[k] = rec[k];
   return out;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+ * 「우리집 부모님」 앱 확장 (2026-12-31, v4)
+ *   - 새 시트: Allowance(용돈기입장) · StudyLog(영단어 공부) · PCUsage(PC 사용 기록)
+ *   - 기존 시트: DeviceUsage 수정/삭제, Records 수정(updateRecord) — 기존 action 은 그대로
+ *   - GET list 응답에 allowances · studyLogs · pcUsage 배열 추가 (읽기 전용 — 없으면 [] 이고 시트를 만들지 않음)
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── 공통 도우미 ── */
+
+function isDateCell_(v) {
+  return !!(v && typeof v.getTime === 'function' && Object.prototype.toString.call(v) === '[object Date]');
+}
+
+/** 셀 값을 ISO 문자열로 (Date 로 자동 변환된 값도 안전하게) */
+function isoCell_(v) {
+  if (isDateCell_(v)) return new Date(v.getTime()).toISOString();
+  return String(v === undefined || v === null ? '' : v).trim();
+}
+
+/** updatedAt 입력 정규화 — Date · ms 숫자 · 날짜 문자열 → ISO 문자열 (빈 값·해석 불가 → '') */
+function normIso_(v) {
+  if (isDateCell_(v)) return new Date(v.getTime()).toISOString();
+  if (typeof v === 'number' && isFinite(v) && v > 0) return new Date(v).toISOString();
+  var s = String(v === undefined || v === null ? '' : v).trim();
+  if (!s) return '';
+  if (/^\d{10,16}$/.test(s)) return new Date(Number(s)).toISOString();
+  var d = new Date(s);
+  if (!isNaN(d.getTime())) return d.toISOString();
+  return '';
+}
+
+/** 새 시트는 없으면 헤더와 함께 만들고, 있으면 헤더가 비었을 때만 채운다 */
+function getNewSheet_(name, headers) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(name);
+  if (!sh) sh = ss.insertSheet(name);
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  } else {
+    var first = String(sh.getRange(1, 1).getValue() || '').trim();
+    if (first !== headers[0]) {
+      sh.insertRowBefore(1);
+      sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+      sh.setFrozenRows(1);
+    }
+  }
+  return sh;
+}
+
+/** 1열(id/code) 값으로 행 찾기 — 없으면 -1 */
+function findRowById_(sh, id) {
+  var last = sh.getLastRow();
+  if (last < 2) return -1;
+  var vals = sh.getRange(2, 1, last - 1, 1).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    if (String(vals[i][0] === undefined || vals[i][0] === null ? '' : vals[i][0]).trim() === id) return i + 2;
+  }
+  return -1;
+}
+
+/** 새 id — prefix + 시각(base36) + 무작위 4자 */
+function newId_(prefix) {
+  return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+/* ─────────────────────────── Allowance (용돈기입장) ─────────────────────────── */
+
+function allowanceRowToRecord_(v, rowIndex) {
+  return {
+    rowIndex: rowIndex,
+    id: String(v[0] === undefined || v[0] === null ? '' : v[0]).trim(),
+    kid: String(v[1] === undefined || v[1] === null ? '' : v[1]).trim(),
+    type: String(v[2] === undefined || v[2] === null ? '' : v[2]).trim() === 'in' ? 'in' : 'out',
+    amount: Math.max(0, Math.round(Number(v[3]) || 0)),
+    date: normDate_(v[4]),
+    category: String(v[5] === undefined || v[5] === null ? '' : v[5]).trim() || '기타',
+    memo: String(v[6] === undefined || v[6] === null ? '' : v[6]).trim(),
+    createdAt: isoCell_(v[7])
+  };
+}
+
+function publicAllowance_(r) {
+  return { id: r.id, kid: r.kid, type: r.type, amount: r.amount, date: r.date, category: r.category, memo: r.memo, createdAt: r.createdAt };
+}
+
+/** list 응답용 — 읽기만 하고 시트가 없으면 [] (시트를 만들지 않음) */
+function readAllowances_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ALLOWANCE);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var vals = sh.getRange(2, 1, last - 1, ALLOWANCE_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = allowanceRowToRecord_(vals[i], i + 2);
+    if (!r.id || !r.kid || !r.date) continue;
+    out.push(publicAllowance_(r));
+  }
+  return out;
+}
+
+function saveAllowance_(body) {
+  var a = body.allowance || {};
+  var kid = String(a.kid === undefined || a.kid === null ? '' : a.kid).trim();
+  if (KIDS.indexOf(kid) < 0) return { ok: false, error: 'unknown kid: ' + kid };
+  var type = String(a.type === undefined || a.type === null ? '' : a.type).trim();
+  if (type !== 'in' && type !== 'out') return { ok: false, error: 'type 은 in(수입) 또는 out(지출) 이어야 합니다.' };
+  var amount = Math.round(Number(a.amount) || 0);
+  if (!(amount > 0)) return { ok: false, error: 'amount(금액)가 필요합니다.' };
+  if (amount > 100000000) return { ok: false, error: 'amount 가 너무 큽니다.' };
+  var date = normDate_(a.date);
+  if (!date) return { ok: false, error: 'date(YYYY-MM-DD) 가 필요합니다.' };
+  var category = String(a.category === undefined || a.category === null ? '' : a.category).trim().slice(0, 20) || '기타';
+  var memo = String(a.memo === undefined || a.memo === null ? '' : a.memo).trim().slice(0, 100);
+
+  var sh = getNewSheet_(SHEET_ALLOWANCE, ALLOWANCE_HEADERS);
+  var incomingId = String(a.id === undefined || a.id === null ? '' : a.id).trim();
+  var id = /^[A-Za-z0-9_-]{4,40}$/.test(incomingId) ? incomingId : newId_('a');
+  var row = findRowById_(sh, id);
+  var isNew = row < 0;
+  var now = new Date().toISOString();
+  var createdAt = '';
+  if (!isNew) createdAt = isoCell_(sh.getRange(row, 8).getValue()) || normIso_(a.createdAt) || now;
+  else createdAt = normIso_(a.createdAt) || now;
+
+  var target = isNew ? sh.getLastRow() + 1 : row;
+  sh.getRange(target, 1).setNumberFormat('@').setValue(id);
+  sh.getRange(target, 2, 1, 2).setValues([[kid, type]]);
+  sh.getRange(target, 4).setValue(amount);
+  sh.getRange(target, 5).setNumberFormat('@').setValue(date);
+  sh.getRange(target, 6, 1, 2).setValues([[category, memo]]);
+  sh.getRange(target, 8).setNumberFormat('@').setValue(createdAt);
+  var rec = { id: id, kid: kid, type: type, amount: amount, date: date, category: category, memo: memo, createdAt: createdAt };
+  return { ok: true, action: 'saveAllowance', id: id, new: isNew, allowance: rec, serverTime: new Date().toISOString() };
+}
+
+function deleteAllowance_(body) {
+  var id = String(body.id === undefined || body.id === null ? '' : body.id).trim();
+  if (!id) return { ok: false, error: 'id 가 필요합니다.' };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_ALLOWANCE);
+  if (!sh) return { ok: true, action: 'deleteAllowance', id: id, deleted: 0, serverTime: new Date().toISOString() };
+  var row = findRowById_(sh, id);
+  if (row < 0) return { ok: true, action: 'deleteAllowance', id: id, deleted: 0, serverTime: new Date().toISOString() };
+  sh.deleteRow(row);
+  return { ok: true, action: 'deleteAllowance', id: id, deleted: 1, serverTime: new Date().toISOString() };
+}
+
+/* ─────────────────────────── StudyLog (영단어 공부) ─────────────────────────── */
+
+function studyChips_(seconds) {
+  var s = Math.max(0, Math.round(Number(seconds) || 0));
+  return Math.round(s / 1800 * STUDY_CHIP_PER_30);
+}
+
+function studyRowToRecord_(v, rowIndex) {
+  return {
+    rowIndex: rowIndex,
+    date: normDate_(v[0]),
+    kid: String(v[1] === undefined || v[1] === null ? '' : v[1]).trim(),
+    seconds: Math.max(0, Math.round(Number(v[2]) || 0)),
+    chips: Math.max(0, Math.round(Number(v[3]) || 0)),
+    settled: parseBool_(v[4]),
+    updatedAt: isoCell_(v[5])
+  };
+}
+
+function publicStudyLog_(r) {
+  return { date: r.date, kid: r.kid, seconds: r.seconds, chips: r.chips, settled: r.settled, updatedAt: r.updatedAt };
+}
+
+function readStudyLogs_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_STUDY);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var vals = sh.getRange(2, 1, last - 1, STUDY_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = studyRowToRecord_(vals[i], i + 2);
+    if (!r.date || !r.kid) continue;
+    out.push(publicStudyLog_(r));
+  }
+  return out;
+}
+
+/** (date, kid) 행 찾기 — 없으면 -1 */
+function findStudyRow_(sh, date, kid) {
+  var last = sh.getLastRow();
+  if (last < 2) return -1;
+  var vals = sh.getRange(2, 1, last - 1, STUDY_HEADERS.length).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    var r = studyRowToRecord_(vals[i], i + 2);
+    if (r.date === date && r.kid === kid) return i + 2;
+  }
+  return -1;
+}
+
+/** (date, kid) 1행 upsert — 같은 날 같은 아이 기록은 한 줄로 갱신 */
+function saveStudyLog_(body) {
+  var s = body.studyLog || {};
+  var date = normDate_(s.date);
+  if (!date) return { ok: false, error: 'date(YYYY-MM-DD) 가 필요합니다.' };
+  var kid = String(s.kid === undefined || s.kid === null ? '' : s.kid).trim();
+  if (KIDS.indexOf(kid) < 0) return { ok: false, error: 'unknown kid: ' + kid };
+  var seconds = Math.max(0, Math.round(Number(s.seconds) || 0));
+  if (seconds > 86400) return { ok: false, error: 'seconds 는 하루(86400초)를 넘을 수 없습니다.' };
+  var chips = (s.chips === undefined || s.chips === null || s.chips === '')
+    ? studyChips_(seconds)
+    : Math.max(0, Math.round(Number(s.chips) || 0));
+  if (chips > 1000000) return { ok: false, error: 'chips 가 너무 큽니다.' };
+
+  var sh = getNewSheet_(SHEET_STUDY, STUDY_HEADERS);
+  var row = findStudyRow_(sh, date, kid);
+  var isNew = row < 0;
+  var settled;
+  if (s.settled === undefined || s.settled === null) {
+    settled = isNew ? false : parseBool_(sh.getRange(row, 5).getValue());
+  } else {
+    settled = parseBool_(s.settled);
+  }
+  var updatedAt = new Date().toISOString();
+  var target = isNew ? sh.getLastRow() + 1 : row;
+  sh.getRange(target, 1).setNumberFormat('@').setValue(date);
+  sh.getRange(target, 2, 1, 2).setValues([[kid, seconds]]);
+  sh.getRange(target, 4).setValue(chips);
+  sh.getRange(target, 5).setValue(settled);
+  sh.getRange(target, 6).setNumberFormat('@').setValue(updatedAt);
+  var rec = { date: date, kid: kid, seconds: seconds, chips: chips, settled: settled, updatedAt: updatedAt };
+  return { ok: true, action: 'saveStudyLog', new: isNew, studyLog: rec, serverTime: new Date().toISOString() };
+}
+
+function deleteStudyLog_(body) {
+  var date = normDate_(body.date);
+  var kid = String(body.kid === undefined || body.kid === null ? '' : body.kid).trim();
+  if (!date || !kid) return { ok: false, error: 'date, kid 가 필요합니다.' };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_STUDY);
+  if (!sh) return { ok: true, action: 'deleteStudyLog', deleted: 0, serverTime: new Date().toISOString() };
+  var last = sh.getLastRow();
+  var del = [];
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, STUDY_HEADERS.length).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var r = studyRowToRecord_(vals[i], i + 2);
+      if (r.date === date && r.kid === kid) del.push(i + 2);
+    }
+  }
+  deleteRows_(sh, del);
+  return { ok: true, action: 'deleteStudyLog', deleted: del.length, serverTime: new Date().toISOString() };
+}
+
+/* ─────────────────────────── PCUsage (PC 사용 기록) ─────────────────────────── */
+
+/** pc 값 정규화 — '1컴' / '1컴퓨터' / 'PC1' / '1' → '1컴' (2컴·3컴 동일), 그 외 '' */
+function normPc_(v) {
+  var s = String(v === undefined || v === null ? '' : v).trim().toUpperCase();
+  if (!s) return '';
+  var m = s.match(/([123])/);
+  if (!m) return '';
+  if (s.indexOf('컴') >= 0 || s.indexOf('PC') >= 0 || s === m[1]) return m[1] + '컴';
+  return '';
+}
+
+function pcUsageRowToRecord_(v, rowIndex) {
+  return {
+    rowIndex: rowIndex,
+    id: String(v[0] === undefined || v[0] === null ? '' : v[0]).trim(),
+    date: normDate_(v[1]),
+    pc: normPc_(v[2]) || String(v[2] === undefined || v[2] === null ? '' : v[2]).trim(),
+    kid: String(v[3] === undefined || v[3] === null ? '' : v[3]).trim(),
+    event: String(v[4] === undefined || v[4] === null ? '' : v[4]).trim(),
+    minutes: Math.max(0, Math.round(Number(v[5]) || 0)),
+    usedSec: Math.max(0, Math.round(Number(v[6]) || 0)),
+    remainSec: Math.max(0, Math.round(Number(v[7]) || 0)),
+    remainingMinutes: Math.max(0, Math.round(Number(v[8]) || 0)),
+    status: String(v[9] === undefined || v[9] === null ? '' : v[9]).trim(),
+    updatedAt: isoCell_(v[10])
+  };
+}
+
+function publicPcUsage_(r) {
+  return {
+    id: r.id, date: r.date, pc: r.pc, kid: r.kid, event: r.event,
+    minutes: r.minutes, usedSec: r.usedSec, remainSec: r.remainSec,
+    remainingMinutes: r.remainingMinutes, status: r.status, updatedAt: r.updatedAt
+  };
+}
+
+/** list 응답용 — 시트 맨 아래(최근) 600행까지. 시트가 없으면 [] 이고 만들지 않음 */
+function readPcUsage_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_PCUSAGE);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var startRow = Math.max(2, last - 599);
+  var vals = sh.getRange(startRow, 1, last - startRow + 1, PCUSAGE_HEADERS.length).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = pcUsageRowToRecord_(vals[i], startRow + i);
+    if (!r.id || !r.date) continue;
+    out.push(publicPcUsage_(r));
+  }
+  return out;
+}
+
+/** PCUsage 1행 upsert — id 가 있으면 그 행을 갱신, 없으면 새 id 로 추가 */
+function savePCUsage_(body) {
+  var p = body.pcUsage || body.pcusage || body.record || {};
+  var pc = normPc_(p.pc);
+  if (!pc) return { ok: false, error: 'pc(1컴/2컴/3컴) 가 필요합니다.' };
+  var kid = String(p.kid === undefined || p.kid === null ? '' : p.kid).trim();
+  if (kid && KIDS.indexOf(kid) < 0) return { ok: false, error: 'unknown kid: ' + kid };
+  var now = new Date().toISOString();
+  var updatedAt = normIso_(p.updatedAt) || now;
+  var date = normDate_(p.date);
+  if (!date) {
+    try { date = Utilities.formatDate(new Date(updatedAt), TZ_KST, 'yyyy-MM-dd'); } catch (e) { date = ''; }
+  }
+  if (!date) return { ok: false, error: 'date(YYYY-MM-DD) 가 필요합니다.' };
+  var usedSec = Math.max(0, Math.round(Number(p.usedSec) || 0));
+  var remainSec = Math.max(0, Math.round(Number(p.remainSec) || 0));
+  var minutes = (p.minutes === undefined || p.minutes === null || p.minutes === '')
+    ? Math.round(usedSec / 60)
+    : Math.max(0, Math.round(Number(p.minutes) || 0));
+  var remainingMinutes = (p.remainingMinutes === undefined || p.remainingMinutes === null || p.remainingMinutes === '')
+    ? Math.round(remainSec / 60)
+    : Math.max(0, Math.round(Number(p.remainingMinutes) || 0));
+  var event = String(p.event === undefined || p.event === null ? '' : p.event).trim().slice(0, 40);
+  var status = String(p.status === undefined || p.status === null ? '' : p.status).trim().slice(0, 24);
+
+  var sh = getNewSheet_(SHEET_PCUSAGE, PCUSAGE_HEADERS);
+  var incomingId = String(p.id === undefined || p.id === null ? '' : p.id).trim();
+  var id = /^[A-Za-z0-9_-]{4,40}$/.test(incomingId) ? incomingId : newId_('p');
+  var row = findRowById_(sh, id);
+  var isNew = row < 0;
+  var target = isNew ? sh.getLastRow() + 1 : row;
+  sh.getRange(target, 1).setNumberFormat('@').setValue(id);
+  sh.getRange(target, 2).setNumberFormat('@').setValue(date);
+  sh.getRange(target, 3, 1, 4).setValues([[pc, kid, event, minutes]]);
+  sh.getRange(target, 7, 1, 4).setValues([[usedSec, remainSec, remainingMinutes, status]]);
+  sh.getRange(target, 11).setNumberFormat('@').setValue(updatedAt);
+  var rec = {
+    id: id, date: date, pc: pc, kid: kid, event: event, minutes: minutes,
+    usedSec: usedSec, remainSec: remainSec, remainingMinutes: remainingMinutes, status: status, updatedAt: updatedAt
+  };
+  return { ok: true, action: 'savePCUsage', id: id, new: isNew, pcUsage: rec, serverTime: new Date().toISOString() };
+}
+
+/** id 하나 또는 ids 배열로 여러 행 삭제 */
+function deletePCUsage_(body) {
+  var ids = [];
+  if (Object.prototype.toString.call(body.ids) === '[object Array]') {
+    for (var n = 0; n < body.ids.length; n++) {
+      var s = String(body.ids[n] === undefined || body.ids[n] === null ? '' : body.ids[n]).trim();
+      if (s) ids.push(s);
+    }
+  }
+  if (body.id) ids.push(String(body.id).trim());
+  if (!ids.length) return { ok: false, error: 'id 또는 ids 가 필요합니다.' };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_PCUSAGE);
+  if (!sh) return { ok: true, action: 'deletePCUsage', deleted: 0, ids: [], serverTime: new Date().toISOString() };
+  var last = sh.getLastRow();
+  var del = [];
+  var hitIds = {};
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var cid = String(vals[i][0] === undefined || vals[i][0] === null ? '' : vals[i][0]).trim();
+      if (cid && ids.indexOf(cid) >= 0) { del.push(i + 2); hitIds[cid] = true; }
+    }
+  }
+  deleteRows_(sh, del);
+  return { ok: true, action: 'deletePCUsage', deleted: del.length, ids: Object.keys(hitIds), serverTime: new Date().toISOString() };
+}
+
+/* ─────────────────────────── DeviceUsage 수정·삭제 (기존 시트, 부모님 앱 전용) ─────────────────────────── */
+
+function updateDeviceUsage_(body) {
+  var date = normDate_(body.date);
+  var kid = String(body.kid === undefined || body.kid === null ? '' : body.kid).trim();
+  var device = String(body.device === undefined || body.device === null ? '' : body.device).trim();
+  if (device !== '태블릿') device = '폰';
+  if (!date || !kid) return { ok: false, error: 'date, kid 가 필요합니다.' };
+  var minutes = Math.max(0, Math.round(Number(body.minutes) || 0));
+  if (minutes > 1440) return { ok: false, error: 'minutes 는 1440(하루) 을 넘을 수 없습니다.' };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEVICE);
+  if (!sh) return { ok: false, error: 'device usage not found' };
+  var hit = findDeviceUsageRow_(sh, date, kid, device);
+  if (!(hit.rowIndex > 0)) return { ok: false, error: 'device usage not found' };
+  var updatedAt = new Date().toISOString();
+  sh.getRange(hit.rowIndex, 4).setValue(minutes);
+  sh.getRange(hit.rowIndex, 8).setNumberFormat('@').setValue(updatedAt);
+  var rec = {
+    date: hit.date, kid: hit.kid, device: device, minutes: minutes,
+    deviceId: hit.deviceId || '', model: hit.model || '', appVersion: hit.appVersion || '', updatedAt: updatedAt
+  };
+  return { ok: true, action: 'updateDeviceUsage', record: rec, serverTime: updatedAt };
+}
+
+function deleteDeviceUsage_(body) {
+  var date = normDate_(body.date);
+  var kid = String(body.kid === undefined || body.kid === null ? '' : body.kid).trim();
+  var device = String(body.device === undefined || body.device === null ? '' : body.device).trim();
+  if (device !== '태블릿') device = '폰';
+  if (!date || !kid) return { ok: false, error: 'date, kid 가 필요합니다.' };
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEVICE);
+  if (!sh) return { ok: true, action: 'deleteDeviceUsage', deleted: 0, serverTime: new Date().toISOString() };
+  var last = sh.getLastRow();
+  var del = [];
+  if (last >= 2) {
+    var vals = sh.getRange(2, 1, last - 1, DEVICE_HEADERS.length).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var r = deviceUsageRowToRecord_(vals[i], i + 2);
+      var dv = (r.device === '태블릿') ? '태블릿' : '폰';
+      if (r.date === date && r.kid === kid && dv === device) del.push(i + 2);
+    }
+  }
+  deleteRows_(sh, del);
+  return { ok: true, action: 'deleteDeviceUsage', deleted: del.length, serverTime: new Date().toISOString() };
+}
+
+/* ─────────────────────────── Records 수정 (정산표, 부모님 앱 전용) ─────────────────────────── */
+
+/**
+ * (date, kid) 정산 기록 수정 — minutes 가 오면 칩을 다시 계산하고, paid·confirmed 도 바꿀 수 있어요.
+ * 행이 아직 없으면 새로 만듭니다 (새 행의 confirmed 기본값은 true, paid 기본값은 false).
+ * ※ saveDay 처럼 다른 아이 행을 지우지 않고 그 행 하나만 다룹니다.
+ */
+function updateRecord_(body) {
+  var date = normDate_(body.date);
+  var kid = String(body.kid === undefined || body.kid === null ? '' : body.kid).trim();
+  if (!date || !kid) return { ok: false, error: 'date, kid 가 필요합니다.' };
+  if (KIDS.indexOf(kid) < 0) return { ok: false, error: 'unknown kid: ' + kid };
+  var sh = getSheet_(SHEET_RECORDS, REC_HEADERS);
+  var hit = findRecordRow_(sh, date, kid);
+  var isNew = !(hit.rowIndex > 0);
+  var cfg = readConfig_();
+  var curMinutes = isNew ? 0 : (Number(hit.minutes) || 0);
+  var minutes = (body.minutes === undefined || body.minutes === null || body.minutes === '')
+    ? curMinutes
+    : Math.max(0, Math.round(Number(body.minutes) || 0));
+  if (minutes > 1440) return { ok: false, error: 'minutes 는 1440(하루) 을 넘을 수 없습니다.' };
+  var curPaid = isNew ? false : (hit.paid === true);
+  var curConfirmed = isNew ? true : (hit.confirmed === true);
+  var paid = (body.paid === undefined) ? curPaid : parseBool_(body.paid);
+  var confirmed = (body.confirmed === undefined) ? curConfirmed : parseBool_(body.confirmed);
+  var c = calcChips_(minutes, cfg);
+  var nowIso = new Date().toISOString();
+  upsertRecord_(sh, {
+    date: date, kid: kid, minutes: minutes,
+    overMin: c.overMin, exactChips: c.exactChips, payoutChips: c.payoutChips,
+    paid: paid, updatedAt: nowIso, confirmed: confirmed
+  });
+  var rec = {
+    date: date, kid: kid, minutes: minutes, overMin: c.overMin, exactChips: c.exactChips,
+    payoutChips: c.payoutChips, paid: paid, confirmed: confirmed, updatedAt: nowIso
+  };
+  return { ok: true, action: 'updateRecord', new: isNew, record: rec, serverTime: nowIso };
 }
