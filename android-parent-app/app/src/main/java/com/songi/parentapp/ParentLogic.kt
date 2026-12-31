@@ -248,6 +248,163 @@ fun phoneSettleState(date: String, rec: SettleRec?, nowMs: Long): PhoneSettle {
     return PhoneSettle.WAITING
 }
 
+/* ─────────────────────────── 1탭 v1.2: 앱별 사용시간 · 타임라인 ─────────────────────────── */
+
+object DeviceFilter {
+    const val ALL = "전체"
+    const val PHONE = "핸드폰"
+    const val TABLET = "태블릿"
+}
+
+/** 시트 DeviceUse.device("폰"/"태블릿")가 화면 기기 필터에 맞는지 */
+fun deviceMatchesFilter(device: String, filter: String): Boolean = when (filter) {
+    DeviceFilter.PHONE -> device != "태블릿"
+    DeviceFilter.TABLET -> device == "태블릿"
+    else -> true
+}
+
+/** 이 아이가 태블릿을 쓰는지(전송된 DeviceUsage 행 중 '태블릿' 이 한 번이라도 있으면) */
+fun hasTablet(kid: String, usage: List<DeviceUse>): Boolean =
+    usage.any { it.kid == kid && it.device == "태블릿" }
+
+/** 앱별 사용시간 한 줄 — 핸드폰·태블릿을 합산한 총 시간과 기기별 분해 */
+data class AppTotal(
+    val app: String,
+    val totalSec: Int,
+    val phoneSec: Int,
+    val tabletSec: Int,
+    val inst: Boolean,
+    val del: Boolean
+) {
+    val bothDevices: Boolean get() = phoneSec > 0 && tabletSec > 0
+}
+
+data class AppUsageSummary(
+    val entries: List<AppTotal>,
+    val appCount: Int,
+    val totalSec: Int,
+    /** 이 아이·날짜의 기기 기록에 앱/타임라인 데이터가 하나라도 있는지 (v2.5 업데이트 여부 안내용) */
+    val hasAnyData: Boolean
+)
+
+/**
+ * 선택한 날짜·아이의 앱별 사용시간.
+ *  - deviceFilter == "전체" : 같은 앱이 핸드폰·태블릿 양쪽에 있으면 합산(초 합 · inst OR · del 은 모든 출처가 삭제됨일 때만)
+ *  - deviceFilter == "핸드폰"/"태블릿" : 그 기기의 앱별 합계만
+ *  - 합계 초 내림차순(같으면 이름순)
+ */
+fun appUsageSummary(date: String, usage: List<DeviceUse>, kid: String, deviceFilter: String): AppUsageSummary {
+    val rows = usage.filter { it.date == date && it.kid == kid }
+    val hasAnyData = rows.any { it.apps.isNotEmpty() || it.timeline.isNotEmpty() }
+
+    class Acc(var total: Int, var phone: Int, var tablet: Int, var inst: Boolean, var delAll: Boolean)
+    val map = LinkedHashMap<String, Acc>()
+    for (u in rows) {
+        if (!deviceMatchesFilter(u.device, deviceFilter)) continue
+        val isTablet = u.device == "태블릿"
+        for (a in u.apps) {
+            val name = a.app.trim()
+            if (name.isEmpty() || a.sec <= 0) continue
+            val cur = map[name]
+            if (cur == null) {
+                val ph = if (isTablet) 0 else a.sec
+                val tb = if (isTablet) a.sec else 0
+                map[name] = Acc(a.sec, ph, tb, a.inst, a.del)
+            } else {
+                cur.total += a.sec
+                if (isTablet) cur.tablet += a.sec else cur.phone += a.sec
+                cur.inst = cur.inst || a.inst
+                cur.delAll = cur.delAll && a.del
+            }
+        }
+    }
+    val entries = map.map { (name, acc) ->
+        AppTotal(
+            app = name,
+            totalSec = acc.total,
+            phoneSec = acc.phone,
+            tabletSec = acc.tablet,
+            inst = acc.inst,
+            del = acc.delAll
+        )
+    }.sortedWith(compareByDescending<AppTotal> { it.totalSec }.thenBy { it.app })
+    return AppUsageSummary(entries = entries, appCount = entries.size, totalSec = entries.sumOf { it.totalSec }, hasAnyData = hasAnyData)
+}
+
+/** 타임라인 한 줄 — 어느 기기의 구간인지 함께 */
+data class TimelineRow(
+    val device: String,
+    val deviceLabel: String,
+    val s: String,
+    val e: String,
+    val app: String,
+    val sec: Int
+)
+
+/**
+ * 선택한 날짜·아이의 타임라인 구간 (기기 필터 적용).
+ *  - 기본(newestFirst=false)은 시작 시각 오름차순(시간순), newestFirst=true 면 최신(늦은) 구간이 위
+ */
+fun timelineRows(
+    date: String,
+    usage: List<DeviceUse>,
+    kid: String,
+    deviceFilter: String,
+    newestFirst: Boolean = false
+): List<TimelineRow> {
+    val rows = ArrayList<TimelineRow>()
+    for (u in usage) {
+        if (u.date != date || u.kid != kid) continue
+        if (!deviceMatchesFilter(u.device, deviceFilter)) continue
+        val isTablet = u.device == "태블릿"
+        val label = if (isTablet) "태블릿" else "핸드폰"
+        for (t in u.timeline) {
+            val app = t.app.trim()
+            if (app.isEmpty() || t.s.isBlank() || t.e.isBlank() || t.sec <= 0) continue
+            rows.add(TimelineRow(u.device, label, t.s.trim(), t.e.trim(), app, t.sec))
+        }
+    }
+    return if (newestFirst) {
+        rows.sortedWith(
+            compareByDescending<TimelineRow> { it.e }
+                .thenByDescending { it.s }
+                .thenBy { it.deviceLabel }
+                .thenBy { it.app }
+        )
+    } else {
+        rows.sortedWith(
+            compareBy<TimelineRow> { it.s }
+                .thenBy { it.e }
+                .thenBy { it.deviceLabel }
+                .thenBy { it.app }
+        )
+    }
+}
+
+/** 초 → "1시간 12분" / "45분" / "1시간" / "1분 미만" (0 이하면 "0분") */
+fun fmtSecDur(sec: Int): String {
+    val s = Math.max(0, sec)
+    if (s <= 0) return "0분"
+    val m = Math.round(s / 60.0).toInt()
+    if (m <= 0) return "1분 미만"
+    val h = m / 60
+    val r = m % 60
+    return when {
+        h == 0 -> "${r}분"
+        r == 0 -> "${h}시간"
+        else -> "${h}시간 ${r}분"
+    }
+}
+
+/** 앱 사용 시간이 전체에서 차지하는 비율(%) — 막대 그래프 길이 */
+fun appSharePct(sec: Int, totalSec: Int): Double {
+    if (totalSec <= 0 || sec <= 0) return 0.0
+    return Math.min(100.0, sec * 100.0 / totalSec)
+}
+
+/** v1.2 안내 문구 — 아직 앱별/타임라인 기록이 없을 때 */
+const val APPS_EMPTY_GUIDE = "아직 앱별/타임라인 기록이 없어요\n(아이 기기 앱 v2.5 업데이트 후 자동 수신)"
+
 /* ─────────────────────────── 2탭: PC 사용시간 ─────────────────────────── */
 
 data class PcStatus(

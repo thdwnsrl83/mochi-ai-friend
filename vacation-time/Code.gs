@@ -24,9 +24,13 @@
  *      ※ 예전 8열(date~updatedAt)만 있던 시트는 'confirmed' 열을 9열(J)에 자동으로 덧붙입니다.
  *        기존 행은 confirmed 값이 비어 있으므로 '미확정'으로 읽힙니다(필요하면 아빠가 다시 확정).
  *  - Config  : key | value   (freeMin=180, chipPer30=500, payoutMode=round100)
- *  - DeviceUsage : date | kid | device | minutes | deviceId | model | appVersion | updatedAt
+ *  - DeviceUsage : date | kid | device | minutes | deviceId | model | appVersion | updatedAt | appsJson | timelineJson
  *      ※ 안드로이드 앱 「핸드폰 사용시간」이 기기(폰/태블릿)별 실제 사용시간을 보내는 별도 시트.
  *        정산표 Records 와 완전히 별개로 쌓입니다. (첫 saveDeviceUsage 때 자동 생성)
+ *      ※ v6: appsJson = 앱별 합계 JSON([{app, sec, inst, del}] · 상위 40개) /
+ *             timelineJson = 시간순 사용 세션 JSON([{s, e, app, sec}] · 최대 80개, 셀 50,000자 제한 안전).
+ *             예전 8열 시트에는 9·10열 헤더를 자동으로 덧붙이고, 앱 v2.5 이전처럼 apps/timeline 이
+ *             오지 않으면 기존 값을 그대로 유지합니다(100% 호환).
  *
  * [동작]
  *  - saveDay(confirmed=true)  : 그 날짜 5명 기록을 '확정'으로 저장 → 태블릿에 공개
@@ -51,8 +55,13 @@ var DEFAULT_CONFIG = { freeMin: 180, chipPer30: 500, payoutMode: 'round100' };
 
 /* ── 안드로이드 앱 「핸드폰 사용시간」이 보내는 기기별 사용시간 시트 (정산표 Records 와 별개!) ── */
 var SHEET_DEVICE = 'DeviceUsage';
-var DEVICE_HEADERS = ['date', 'kid', 'device', 'minutes', 'deviceId', 'model', 'appVersion', 'updatedAt'];
+var DEVICE_HEADERS = ['date', 'kid', 'device', 'minutes', 'deviceId', 'model', 'appVersion', 'updatedAt', 'appsJson', 'timelineJson'];
+var DEVICE_LEGACY_HEADER_COUNT = 8;  // appsJson·timelineJson(v6) 이전 버전의 열 개수
 var DEVICE_TYPES = ['폰', '태블릿'];
+var DEVICE_APPS_MAX = 40;            // 앱별 합계 상위 N개
+var DEVICE_TIMELINE_MAX = 80;        // 타임라인 최대 N개 구간
+var DEVICE_CELL_MAX_CHARS = 45000;   // 구글 시트 셀 한도 50,000자 — 안전 여유를 둔 상한
+var DEVICE_MAX_SEC = 86400;          // 하루(초)
 
 /* ── 안드로이드 앱 「우리집 부모님」(com.songi.parentapp) 전용 시트 3종 (기존 Records·Config·DeviceUsage 는 그대로!) ── */
 var SHEET_ALLOWANCE = 'Allowance';
@@ -211,15 +220,32 @@ function doPost(e) {
       if (DEVICE_TYPES.indexOf(dv) < 0) dv = '폰';
       var dmin = Math.max(0, Math.round(Number(body.minutes) || 0));
       var dsh = getSheet_(SHEET_DEVICE, DEVICE_HEADERS);
+      ensureDeviceHeaders_(dsh);
       dsh.getRange(1, 1, Math.max(dsh.getMaxRows(), 1000), 1).setNumberFormat('@');
+      var hitDev = findDeviceUsageRow_(dsh, dd, dk, dv);
+      // v6: apps/timeline 이 함께 오면 정리해서 저장, 오지 않으면(구버전 앱) 기존 값 유지
+      var hasApps = Object.prototype.toString.call(body.apps) === '[object Array]';
+      var hasTimeline = Object.prototype.toString.call(body.timeline) === '[object Array]';
+      var appsJson = hasApps
+        ? encodeDeviceApps_(body.apps)
+        : (hitDev.rowIndex > 0 ? String(hitDev.appsJson || '') : '');
+      var timelineJson = hasTimeline
+        ? encodeDeviceTimeline_(body.timeline)
+        : (hitDev.rowIndex > 0 ? String(hitDev.timelineJson || '') : '');
       var rec = upsertDeviceUsage_(dsh, {
         date: dd, kid: dk, device: dv, minutes: dmin,
         deviceId: String(body.deviceId || '').slice(0, 64),
         model: String(body.model || '').slice(0, 64),
         appVersion: String(body.appVersion || '').slice(0, 24),
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
+        appsJson: appsJson,
+        timelineJson: timelineJson
       });
-      return jsonOut_({ ok: true, action: action, record: rec, serverTime: new Date().toISOString() });
+      var outRec = publicDeviceUsage_(rec);
+      outRec.deviceId = rec.deviceId;
+      outRec.model = rec.model;
+      outRec.appVersion = rec.appVersion;
+      return jsonOut_({ ok: true, action: action, record: outRec, serverTime: new Date().toISOString() });
     }
 
     if (action === 'togglePaid') {
@@ -483,7 +509,7 @@ function writeConfig_(cfg) {
   }
 }
 
-/* ─────────────────── 안드로이드 앱 기기별 사용시간 (DeviceUsage) ─────────────────── */
+/* ─────────────────── 안드로이드 앱 기기별 사용시간 (DeviceUsage · v6: appsJson/timelineJson) ─────────────────── */
 
 function deviceUsageRowToRecord_(v, rowIndex) {
   return {
@@ -495,13 +521,183 @@ function deviceUsageRowToRecord_(v, rowIndex) {
     deviceId: String(v[4] || ''),
     model: String(v[5] || ''),
     appVersion: String(v[6] || ''),
-    updatedAt: v[7] instanceof Date ? v[7].toISOString() : String(v[7] || '')
+    updatedAt: v[7] instanceof Date ? v[7].toISOString() : String(v[7] || ''),
+    appsJson: String(v[8] === undefined || v[8] === null ? '' : v[8]),
+    timelineJson: String(v[9] === undefined || v[9] === null ? '' : v[9])
+  };
+}
+
+/** DeviceUsage 시트에서 읽을 수 있는 열 개수 (예전 8열 시트·10열 시트 모두 안전) */
+function deviceReadCols_(sh) {
+  return Math.min(DEVICE_HEADERS.length, Math.max(DEVICE_LEGACY_HEADER_COUNT, sh.getMaxColumns()));
+}
+
+/**
+ * v6 — 예전 8열(date~updatedAt) DeviceUsage 시트에 appsJson(9열)·timelineJson(10열) 헤더를
+ * 자동으로 덧붙이고, 두 열을 문자열(@) 서식으로 고정합니다. 기존 행·값은 그대로 둡니다.
+ */
+function ensureDeviceHeaders_(sh) {
+  if (sh.getMaxColumns() < DEVICE_HEADERS.length) {
+    sh.insertColumnsAfter(sh.getMaxColumns(), DEVICE_HEADERS.length - sh.getMaxColumns());
+  }
+  var have = sh.getRange(1, 1, 1, DEVICE_HEADERS.length).getValues()[0];
+  for (var i = 0; i < DEVICE_LEGACY_HEADER_COUNT; i++) {
+    if (String(have[i] === undefined || have[i] === null ? '' : have[i]).trim() !== DEVICE_HEADERS[i]) return;
+  }
+  for (var k = DEVICE_LEGACY_HEADER_COUNT; k < DEVICE_HEADERS.length; k++) {
+    if (String(have[k] === undefined || have[k] === null ? '' : have[k]).trim() !== DEVICE_HEADERS[k]) {
+      sh.getRange(1, k + 1).setValue(DEVICE_HEADERS[k]).setFontWeight('bold');
+    }
+  }
+  var maxRows = Math.max(sh.getMaxRows(), 1000);
+  sh.getRange(1, DEVICE_LEGACY_HEADER_COUNT + 1, maxRows, DEVICE_HEADERS.length - DEVICE_LEGACY_HEADER_COUNT)
+    .setNumberFormat('@');
+}
+
+/** 셀 값(JSON 문자열)을 배열로 안전하게 — 비어 있거나 배열이 아니면 [] */
+function parseJsonArray_(v) {
+  if (v === undefined || v === null) return [];
+  var s = String(v).trim();
+  if (!s || s.charAt(0) !== '[') return [];
+  try {
+    var x = JSON.parse(s);
+    return Object.prototype.toString.call(x) === '[object Array]' ? x : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+/** true/'true'/1/'y' → true */
+function boolish_(v) {
+  if (v === true) return true;
+  if (v === false || v === undefined || v === null) return false;
+  var s = String(v).trim().toLowerCase();
+  return s === 'true' || s === '1' || s === 'y' || s === 'yes';
+}
+
+/** 앱 이름 정리 — 제어문자·줄바꿈 제거, 공백 정리, 최대 60자 */
+function cleanAppName_(v, maxLen) {
+  var s = String(v === undefined || v === null ? '' : v)
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s.slice(0, maxLen || 60);
+}
+
+/**
+ * v6 — 앱별 합계 배열 정리.
+ *  입력: [{ app, sec, inst, del }] (문자열 불리언도 허용)
+ *  - 이름이 같으면 합산(초 합, inst/del 은 OR)
+ *  - 합계 시간(sec) 내림차순, 같으면 이름순 · 최대 DEVICE_APPS_MAX(40)개
+ */
+function sanitizeDeviceApps_(arr) {
+  var list = (Object.prototype.toString.call(arr) === '[object Array]') ? arr : [];
+  var merged = {};
+  var order = [];
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i];
+    if (!it || typeof it !== 'object') continue;
+    var name = cleanAppName_(it.app, 60);
+    if (!name) continue;
+    var sec = Math.round(Number(it.sec) || 0);
+    if (!(sec > 0)) continue;
+    var slot = merged[name];
+    if (!slot) {
+      slot = { app: name, sec: 0, inst: false, del: false };
+      merged[name] = slot;
+      order.push(name);
+    }
+    slot.sec = Math.min(DEVICE_MAX_SEC, slot.sec + sec);
+    if (boolish_(it.inst)) slot.inst = true;
+    if (boolish_(it.del)) slot.del = true;
+  }
+  var out = [];
+  for (var k = 0; k < order.length; k++) out.push(merged[order[k]]);
+  out.sort(function (a, b) {
+    if (b.sec !== a.sec) return b.sec - a.sec;
+    return a.app < b.app ? -1 : (a.app > b.app ? 1 : 0);
+  });
+  return out.slice(0, DEVICE_APPS_MAX);
+}
+
+/** "9:05" · "09:05" → "09:05", 해석 불가 → '' */
+function normHhmm_(v) {
+  var s = String(v === undefined || v === null ? '' : v).trim();
+  var m = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return '';
+  var h = Number(m[1]);
+  var mi = Number(m[2]);
+  if (h < 0 || h > 23 || mi < 0 || mi > 59) return '';
+  return ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2);
+}
+
+/**
+ * v6 — 타임라인 세션 배열 정리.
+ *  입력: [{ s:"HH:mm", e:"HH:mm", app, sec }]
+ *  - 시각(HH:mm)·앱 이름·초가 올바른 항목만 남기고 시작 시각 오름차순 정렬
+ *  - 최대 DEVICE_TIMELINE_MAX(80)개가 넘으면 최근(늦은) 80개를 남김
+ */
+function sanitizeDeviceTimeline_(arr) {
+  var list = (Object.prototype.toString.call(arr) === '[object Array]') ? arr : [];
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i];
+    if (!it || typeof it !== 'object') continue;
+    var app = cleanAppName_(it.app, 60);
+    if (!app) continue;
+    var s = normHhmm_(it.s);
+    var e = normHhmm_(it.e);
+    if (!s || !e) continue;
+    var sec = Math.round(Number(it.sec) || 0);
+    if (!(sec > 0)) continue;
+    out.push({ s: s, e: e, app: app, sec: Math.min(DEVICE_MAX_SEC, sec) });
+  }
+  out.sort(function (a, b) {
+    if (a.s !== b.s) return a.s < b.s ? -1 : 1;
+    if (a.e !== b.e) return a.e < b.e ? -1 : 1;
+    return a.app < b.app ? -1 : (a.app > b.app ? 1 : 0);
+  });
+  if (out.length > DEVICE_TIMELINE_MAX) out = out.slice(out.length - DEVICE_TIMELINE_MAX);
+  return out;
+}
+
+/** JSON 문자열이 maxChars 를 넘지 않도록 끝(또는 앞)에서 항목을 덜어 내며 직렬화 */
+function encodeLimitedJson_(list, dropFromFront, maxChars) {
+  var arr = list.slice();
+  while (arr.length > 0) {
+    var json = JSON.stringify(arr);
+    if (json.length <= maxChars) return json;
+    if (dropFromFront) arr.shift(); else arr.pop();
+  }
+  return '[]';
+}
+
+/** v6 — apps 입력 → 정리 후 셀에 넣을 JSON 문자열(최대 40개·45,000자) */
+function encodeDeviceApps_(arr) {
+  return encodeLimitedJson_(sanitizeDeviceApps_(arr), false, DEVICE_CELL_MAX_CHARS);
+}
+
+/** v6 — timeline 입력 → 정리 후 셀에 넣을 JSON 문자열(최대 80개·45,000자) */
+function encodeDeviceTimeline_(arr) {
+  return encodeLimitedJson_(sanitizeDeviceTimeline_(arr), true, DEVICE_CELL_MAX_CHARS);
+}
+
+/** list 응답용 DeviceUsage 항목 — apps·timeline 배열 포함 */
+function publicDeviceUsage_(r) {
+  return {
+    date: r.date,
+    kid: r.kid,
+    device: (r.device === '태블릿') ? '태블릿' : '폰',
+    minutes: r.minutes,
+    updatedAt: r.updatedAt,
+    apps: parseJsonArray_(r.appsJson),
+    timeline: parseJsonArray_(r.timelineJson)
   };
 }
 
 /**
  * list 응답용 — 기기별 자동 수신(DeviceUsage) 기록을 시트 맨 아래(최근) 400행까지 돌려줍니다.
- *  [{ date, kid, device, minutes, updatedAt }]
+ *  [{ date, kid, device, minutes, updatedAt, apps:[{app,sec,inst,del}], timeline:[{s,e,app,sec}] }]
  *  ※ 읽기만 하고 DeviceUsage 시트가 아직 없으면 빈 배열(시트를 만들지 않음).
  */
 function readDeviceUsage_() {
@@ -510,13 +706,12 @@ function readDeviceUsage_() {
   var last = sh.getLastRow();
   if (last < 2) return [];
   var startRow = Math.max(2, last - 399);
-  var vals = sh.getRange(startRow, 1, last - startRow + 1, DEVICE_HEADERS.length).getValues();
+  var vals = sh.getRange(startRow, 1, last - startRow + 1, deviceReadCols_(sh)).getValues();
   var out = [];
   for (var i = 0; i < vals.length; i++) {
     var r = deviceUsageRowToRecord_(vals[i], startRow + i);
     if (!r.date || !r.kid) continue;
-    var dev = (r.device === '태블릿') ? '태블릿' : '폰';
-    out.push({ date: r.date, kid: r.kid, device: dev, minutes: r.minutes, updatedAt: r.updatedAt });
+    out.push(publicDeviceUsage_(r));
   }
   return out;
 }
@@ -525,7 +720,7 @@ function readDeviceUsage_() {
 function findDeviceUsageRow_(sh, date, kid, device) {
   var last = sh.getLastRow();
   if (last < 2) return { rowIndex: -1 };
-  var vals = sh.getRange(2, 1, last - 1, DEVICE_HEADERS.length).getValues();
+  var vals = sh.getRange(2, 1, last - 1, deviceReadCols_(sh)).getValues();
   for (var i = 0; i < vals.length; i++) {
     var r = deviceUsageRowToRecord_(vals[i], i + 2);
     if (r.date === date && r.kid === kid && r.device === device) return r;
@@ -538,8 +733,12 @@ function upsertDeviceUsage_(sh, rec) {
   var hit = findDeviceUsageRow_(sh, rec.date, rec.kid, rec.device);
   var row = hit.rowIndex > 0 ? hit.rowIndex : sh.getLastRow() + 1;
   sh.getRange(row, 1).setNumberFormat('@').setValue(String(rec.date));
-  sh.getRange(row, 2, 1, DEVICE_HEADERS.length - 1)
+  // 2~8열: kid | device | minutes | deviceId | model | appVersion | updatedAt
+  sh.getRange(row, 2, 1, DEVICE_LEGACY_HEADER_COUNT - 1)
     .setValues([[rec.kid, rec.device, rec.minutes, rec.deviceId, rec.model, rec.appVersion, rec.updatedAt]]);
+  // 9~10열: appsJson | timelineJson (문자열 서식 고정)
+  sh.getRange(row, 9).setNumberFormat('@').setValue(String(rec.appsJson || ''));
+  sh.getRange(row, 10).setNumberFormat('@').setValue(String(rec.timelineJson || ''));
   var out = {};
   for (var k in rec) if (k !== 'rowIndex') out[k] = rec[k];
   return out;
@@ -939,7 +1138,8 @@ function updateDeviceUsage_(body) {
   sh.getRange(hit.rowIndex, 8).setNumberFormat('@').setValue(updatedAt);
   var rec = {
     date: hit.date, kid: hit.kid, device: device, minutes: minutes,
-    deviceId: hit.deviceId || '', model: hit.model || '', appVersion: hit.appVersion || '', updatedAt: updatedAt
+    deviceId: hit.deviceId || '', model: hit.model || '', appVersion: hit.appVersion || '', updatedAt: updatedAt,
+    apps: parseJsonArray_(hit.appsJson), timeline: parseJsonArray_(hit.timelineJson)
   };
   return { ok: true, action: 'updateDeviceUsage', record: rec, serverTime: updatedAt };
 }
@@ -955,7 +1155,7 @@ function deleteDeviceUsage_(body) {
   var last = sh.getLastRow();
   var del = [];
   if (last >= 2) {
-    var vals = sh.getRange(2, 1, last - 1, DEVICE_HEADERS.length).getValues();
+    var vals = sh.getRange(2, 1, last - 1, deviceReadCols_(sh)).getValues();
     for (var i = 0; i < vals.length; i++) {
       var r = deviceUsageRowToRecord_(vals[i], i + 2);
       var dv = (r.device === '태블릿') ? '태블릿' : '폰';

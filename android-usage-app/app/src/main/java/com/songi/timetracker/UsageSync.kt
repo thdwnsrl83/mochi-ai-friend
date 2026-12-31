@@ -102,21 +102,39 @@ object UsageSync {
         val after21 = hourOfDayKst(now) >= SEND_HOUR
         if ((after21 || forceToday) && !prefs.isSent(today)) {
             val minutes = todayMinutes()
-            val r = SheetClient.sendDeviceUsage(context, prefs, minutes, today, now)
+            val r = SheetClient.sendDeviceUsage(
+                context, prefs, minutes, today, now,
+                reportApps = res?.reportApps ?: emptyList(),
+                timeline = res?.timeline ?: emptyList()
+            )
             if (!r.ok) allOk = false else sentTodayNow = true
         }
 
         // 3) 놓친 지난 날 미전송 기록 재전송 (어제 등, 최근 30일 스냅샷 기준)
         for (d in unsentPastDates(context, prefs, today)) {
-            val minutes = minutesForPastDate(context, d) ?: continue
-            val r = SheetClient.sendDeviceUsage(context, prefs, minutes, d, now)
+            val resDay = try {
+                UsageCollector.collectDay(context, d)
+            } catch (_: Throwable) {
+                null
+            }
+            if (!UsageCache.hasSnapshot(context, d)) continue
+            val minutes = Math.round(UsageCache.totalMs(context, d) / 60000.0).toInt()
+            val r = SheetClient.sendDeviceUsage(
+                context, prefs, minutes, d, now,
+                reportApps = resDay?.reportApps ?: emptyList(),
+                timeline = resDay?.timeline ?: emptyList()
+            )
             if (!r.ok) allOk = false
         }
 
         // 4) v2.3 실시간 공유 — 오늘 누적 시간을 조용히 DeviceUsage 로 upsert (방금 최종 전송했으면 생략)
         if (!sentTodayNow && prefs.autoSend) {
             try {
-                SheetClient.shareDeviceUsage(context, prefs, todayMinutes(), today)
+                SheetClient.shareDeviceUsage(
+                    context, prefs, todayMinutes(), today,
+                    reportApps = res?.reportApps ?: emptyList(),
+                    timeline = res?.timeline ?: emptyList()
+                )
             } catch (_: Throwable) {
             }
             prefs.lastShareAt = now
@@ -147,7 +165,11 @@ object UsageSync {
         val minutes = if (res != null) Math.round(res.totalMs / 60000.0).toInt()
         else Math.round(UsageCache.totalMs(context, today) / 60000.0).toInt()
         val ok = try {
-            SheetClient.shareDeviceUsage(context, prefs, minutes, today)
+            SheetClient.shareDeviceUsage(
+                context, prefs, minutes, today,
+                reportApps = res?.reportApps ?: emptyList(),
+                timeline = res?.timeline ?: emptyList()
+            )
         } catch (_: Throwable) {
             false
         }
@@ -178,6 +200,7 @@ object UsageSync {
      * 지난 날짜의 사용시간(분). 최근 7일 이내면 UsageEvents 로 그 날 하루를 다시 계산해 캐시를
      * 최신(그날 마지막까지)으로 맞춘 뒤 합계를 쓴다. 캐시가 없으면(7일보다 오래된 날) null (전송하지 않음).
      */
+    @Suppress("unused")
     private fun minutesForPastDate(context: Context, date: String): Int? {
         try {
             UsageCollector.collectDay(context, date)

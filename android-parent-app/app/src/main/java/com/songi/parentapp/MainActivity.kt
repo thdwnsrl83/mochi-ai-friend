@@ -82,6 +82,10 @@ class MainActivity : AppCompatActivity() {
     /* ── 1탭 핸드폰 사용시간 ── */
     private var phoneDate = Ui.todayStr()
     private var phoneKid = K.ALL
+    /** v1.2 — 아이를 선택했을 때만 보이는 세부 카드 상태 */
+    private var phoneDetailTab = "apps"        // "apps"(📊 앱별 사용시간) | "timeline"(🕒 타임라인)
+    private var phoneNewest = false            // 타임라인: false=시간순, true=최신순
+    private var phoneDevice = DeviceFilter.ALL // 전체 | 핸드폰 | 태블릿
     private lateinit var phoneBar: DateBarView
     private lateinit var phonePill: PillStrip
     private lateinit var phoneRule: TextView
@@ -669,6 +673,8 @@ class MainActivity : AppCompatActivity() {
         val labels = listOf(K.ALL) + K.KIDS
         phonePill = PillStrip(this, labels, labels, phoneKid) { v ->
             phoneKid = v
+            // 아이를 바꾸면 기기 필터는 전체로 (그 아이에게 태블릿이 없을 수 있으니)
+            phoneDevice = DeviceFilter.ALL
             renderPhone()
         }
         addV(col, phonePill.root, 8)
@@ -764,6 +770,191 @@ class MainActivity : AppCompatActivity() {
             val clp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             clp.topMargin = dp(10)
             phoneBox.addView(c, clp)
+
+            // v1.2 — 특정 아이를 선택했을 때만: 그 아이 카드 바로 아래에 📊 앱별 사용시간 | 🕒 타임라인
+            if (phoneKid != K.ALL) {
+                val dlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                dlp.topMargin = dp(10)
+                phoneBox.addView(buildPhoneDetailCard(day, v), dlp)
+            }
+        }
+    }
+
+    /* ── 1탭 v1.2 — 아이별 📊 앱별 사용시간 · 🕒 타임라인 카드 ── */
+
+    private fun badgeTv(label: String, fillRes: Int, textRes: Int): TextView {
+        val b = Ui.badge(this, fillRes, textRes, 11.5f)
+        b.text = label
+        return b
+    }
+
+    private fun addRowBadge(row: LinearLayout, label: String, fillRes: Int, textRes: Int) {
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.marginEnd = dp(5)
+        row.addView(badgeTv(label, fillRes, textRes), lp)
+    }
+
+    private fun buildPhoneDetailCard(day: PhoneDay, v: VacationData): LinearLayout {
+        val c = card(18, 14)
+
+        // 세그먼트: 📊 앱별 사용시간 | 🕒 타임라인
+        val seg = SegTabs(
+            this,
+            listOf("📊 앱별 사용시간", "🕒 타임라인"),
+            listOf("apps", "timeline"),
+            phoneDetailTab
+        ) { sel ->
+            phoneDetailTab = sel
+            renderPhone()
+        }
+        c.addView(seg.root)
+
+        // 기기 필터 — 태블릿이 있는 아이만 전체 / 핸드폰 / 태블릿
+        val tabletExists = hasTablet(day.kid, v.deviceUsage)
+        if (tabletExists) {
+            val filters = listOf(DeviceFilter.ALL, DeviceFilter.PHONE, DeviceFilter.TABLET)
+            val strip = PillStrip(this, filters, filters, phoneDevice, true) { sel ->
+                phoneDevice = sel
+                renderPhone()
+            }
+            addV(c, strip.root, 8)
+        } else if (phoneDevice != DeviceFilter.ALL) {
+            phoneDevice = DeviceFilter.ALL
+        }
+
+        if (phoneDetailTab == "timeline") renderPhoneTimeline(c, day, v)
+        else renderPhoneApps(c, day, v)
+        return c
+    }
+
+    private fun renderPhoneApps(c: LinearLayout, day: PhoneDay, v: VacationData) {
+        val filter = if (hasTablet(day.kid, v.deviceUsage)) phoneDevice else DeviceFilter.ALL
+        val sum = appUsageSummary(day.date, v.deviceUsage, day.kid, filter)
+
+        // 맨 위 요약: 오늘 앱별 총합 (N개 앱 · 총 X시간 Y분)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.pillBg(this@MainActivity, R.color.green_50, 14, 0)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val title = if (filter == DeviceFilter.ALL) "오늘 앱별 총합" else "오늘 앱별 총합 · $filter"
+        box.addView(Ui.text(this, title, 12.5f, R.color.green_700, true))
+        val totalTxt = if (sum.appCount > 0) "${sum.appCount}개 앱 · 총 ${fmtSecDur(sum.totalSec)}" else "0개 앱 · 총 0분"
+        box.addView(Ui.text(this, totalTxt, 17f, R.color.green_900, true).apply { setPadding(0, dp(2), 0, 0) })
+        addV(c, box, 10)
+
+        if (!sum.hasAnyData) {
+            addV(c, Ui.text(this, APPS_EMPTY_GUIDE, 13.5f, R.color.text_secondary).apply { setPadding(0, dp(10), 0, 0) }, 6)
+            return
+        }
+        if (sum.entries.isEmpty()) {
+            addV(c, Ui.text(this, "선택한 기기의 앱별 기록이 없어요", 13.5f, R.color.text_secondary).apply { setPadding(0, dp(10), 0, 0) }, 6)
+            return
+        }
+        sum.entries.forEachIndexed { i, e ->
+            addV(c, buildAppUsageRow(e, i, sum.totalSec, filter), if (i == 0) 4 else 0)
+        }
+    }
+
+    private fun buildAppUsageRow(e: AppTotal, index: Int, totalSec: Int, filter: String): LinearLayout {
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, 0) }
+
+        val line1 = hRow()
+        line1.addView(
+            Ui.text(this, e.app, 15.5f, R.color.text_primary, true),
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        // 기기 필터 전체에서 양쪽 다 쓴 앱은 합산한 '총 시간'을 굵게
+        val durTxt = if (filter == DeviceFilter.ALL && e.bothDevices) "총 ${fmtSecDur(e.totalSec)}" else fmtSecDur(e.totalSec)
+        line1.addView(Ui.text(this, durTxt, 15.5f, R.color.green_900, true))
+        col.addView(line1)
+
+        // 기기 배지 + 새로 설치 / 삭제됨
+        val line2 = hRow()
+        if (filter == DeviceFilter.ALL) {
+            if (e.phoneSec > 0) addRowBadge(line2, "핸드폰", R.color.green_100, R.color.green_700)
+            if (e.tabletSec > 0) addRowBadge(line2, "태블릿", R.color.amber_100, R.color.warn_text)
+        } else {
+            addRowBadge(
+                line2,
+                if (filter == DeviceFilter.TABLET) "태블릿" else "핸드폰",
+                if (filter == DeviceFilter.TABLET) R.color.amber_100 else R.color.green_100,
+                if (filter == DeviceFilter.TABLET) R.color.warn_text else R.color.green_700
+            )
+        }
+        if (e.inst) addRowBadge(line2, "새로 설치", R.color.blue_100, R.color.blue_700)
+        if (e.del) addRowBadge(line2, "삭제됨", R.color.gray_100, R.color.text_secondary)
+        if (line2.childCount > 0) addV(col, line2, 5)
+
+        // 색깔 비율 막대
+        addV(col, ratioBarView(appSharePct(e.totalSec, totalSec), catColorRes(index), 8), 8)
+
+        // 전체 필터에서 양쪽 다 쓴 앱은 기기별 분해
+        if (filter == DeviceFilter.ALL && e.bothDevices) {
+            col.addView(
+                Ui.text(
+                    this,
+                    "핸드폰 ${fmtSecDur(e.phoneSec)} · 태블릿 ${fmtSecDur(e.tabletSec)}",
+                    12.5f, R.color.text_secondary
+                ).apply { setPadding(0, dp(5), 0, 0) }
+            )
+        }
+        return col
+    }
+
+    private fun renderPhoneTimeline(c: LinearLayout, day: PhoneDay, v: VacationData) {
+        val filter = if (hasTablet(day.kid, v.deviceUsage)) phoneDevice else DeviceFilter.ALL
+        val rows = timelineRows(day.date, v.deviceUsage, day.kid, filter, phoneNewest)
+        val hasAny = v.deviceUsage.any {
+            it.date == day.date && it.kid == day.kid && (it.apps.isNotEmpty() || it.timeline.isNotEmpty())
+        }
+
+        val top = hRow()
+        val sortSeg = SegTabs(
+            this,
+            listOf("시간순", "최신순"),
+            listOf("asc", "desc"),
+            if (phoneNewest) "desc" else "asc"
+        ) { sel ->
+            phoneNewest = sel == "desc"
+            renderPhone()
+        }
+        top.addView(sortSeg.root, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(
+            Ui.text(this, "${rows.size}개 구간", 12.5f, R.color.text_secondary).apply { setPadding(dp(10), 0, dp(2), 0) }
+        )
+        addV(c, top, 10)
+
+        if (!hasAny) {
+            addV(c, Ui.text(this, APPS_EMPTY_GUIDE, 13.5f, R.color.text_secondary).apply { setPadding(0, dp(10), 0, 0) }, 6)
+            return
+        }
+        if (rows.isEmpty()) {
+            addV(c, Ui.text(this, "선택한 기기의 타임라인 기록이 없어요", 13.5f, R.color.text_secondary).apply { setPadding(0, dp(10), 0, 0) }, 6)
+            return
+        }
+        addDivider(c, 10, 2)
+        for (r in rows) {
+            val row = hRow()
+            row.setPadding(0, dp(8), 0, 0)
+            val tv = Ui.text(
+                this,
+                "${r.s} ~ ${r.e} · ${r.app} · ${fmtSecDur(r.sec)}",
+                14.5f, R.color.text_primary, true
+            )
+            row.addView(tv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val isTablet = r.device == "태블릿"
+            val blp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            blp.marginStart = dp(8)
+            row.addView(
+                badgeTv(
+                    if (isTablet) "태블릿" else "핸드폰",
+                    if (isTablet) R.color.amber_100 else R.color.green_100,
+                    if (isTablet) R.color.warn_text else R.color.green_700
+                ),
+                blp
+            )
+            addV(c, row, 0)
         }
     }
 

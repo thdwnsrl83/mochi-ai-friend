@@ -22,7 +22,7 @@ object ParentsApi {
     const val KIOSK_WEB_URL =
         "https://thdwnsrl83.github.io/mochi-ai-friend/chip-ledger/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbxWe_IBdDIw94ZghFTvZvk6YpR87PZhNLDjjA6CsXTWKUZgQnX9bwbTQewSvwl1LaXq%2Fexec"
 
-    private const val UA = "SongiParentApp/1.0"
+    private const val UA = "SongiParentApp/1.2"
 
     private data class HttpResult(val code: Int, val body: String)
 
@@ -127,7 +127,9 @@ object ParentsApi {
                         date = date, kid = kid,
                         device = if (dev == "태블릿") "태블릿" else "폰",
                         minutes = o.optInt("minutes", 0),
-                        updatedAt = o.optString("updatedAt", "")
+                        updatedAt = o.optString("updatedAt", ""),
+                        apps = parseDeviceApps(o.opt("apps")),
+                        timeline = parseDeviceTimeline(o.opt("timeline"))
                     )
                 )
             }
@@ -207,6 +209,51 @@ object ParentsApi {
         }
 
         return VacationData(records, usage, config, allowances, studyLogs, pcUsage, parseSchedules(j.optJSONArray("schedules")), j.optString("serverTime", ""))
+    }
+
+    /** deviceUsage[].apps — 배열 또는 JSON 문자열(문자열이면 파싱). 없으면 빈 목록. */
+    private fun parseDeviceApps(v: Any?): List<AppUsageRec> {
+        val arr = asJsonArray(v) ?: return emptyList()
+        val out = ArrayList<AppUsageRec>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val app = o.optString("app", "").trim()
+            val sec = o.optInt("sec", 0)
+            if (app.isEmpty() || sec <= 0) continue
+            out.add(AppUsageRec(app = app, sec = sec, inst = optBool(o, "inst"), del = optBool(o, "del")))
+        }
+        return out
+    }
+
+    /** deviceUsage[].timeline — 배열 또는 JSON 문자열(문자열이면 파싱). 없으면 빈 목록. */
+    private fun parseDeviceTimeline(v: Any?): List<TimelineRec> {
+        val arr = asJsonArray(v) ?: return emptyList()
+        val out = ArrayList<TimelineRec>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val app = o.optString("app", "").trim()
+            val s = o.optString("s", "").trim()
+            val e = o.optString("e", "").trim()
+            val sec = o.optInt("sec", 0)
+            if (app.isEmpty() || s.isEmpty() || e.isEmpty() || sec <= 0) continue
+            out.add(TimelineRec(s = s, e = e, app = app, sec = sec))
+        }
+        return out
+    }
+
+    private fun asJsonArray(v: Any?): JSONArray? {
+        if (v == null) return null
+        if (v is JSONArray) return v
+        if (v is String) {
+            val t = v.trim()
+            if (t.startsWith("[")) {
+                try {
+                    return JSONArray(t)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        return null
     }
 
     private fun parseSchedules(arr: JSONArray?): List<ScheduleRec> {

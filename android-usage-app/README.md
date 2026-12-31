@@ -6,7 +6,16 @@
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
-- 버전: **v2.4** (`versionCode 8`, `versionName 2.4`) — v1.0~v2.3과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+- 버전: **v2.5** (`versionCode 9`, `versionName 2.5`) — v1.0~v2.4와 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+
+## v2.5 변경 (2027-01-01)
+
+- **`saveDeviceUsage` 페이로드에 `apps`(앱별 합계) · `timeline`(오늘 시간순 사용 세션) 자동 추가** — 부모님 앱 v1.2의 「📊 앱별 사용시간 · 🕒 타임라인」이 이 데이터를 읽는다. v2.4 기능(홈·스케줄·용돈·퀴즈·영단어·공부시간)은 100% 그대로.
+  - **`apps`** `[{app, sec, inst, del}]` — `UsageStatsManager.queryEvents()` 집계에서 이미 계산하는 앱별 사용시간(전화·문자 제외, `새로 설치`/`삭제됨` 포함, 최근 기록 최대값 보존)을 **이름이 같으면 합산**, 합계 시간 내림차순 **상위 40개**.
+  - **`timeline`** `[{s:"HH:mm", e:"HH:mm", app, sec}]` — 오늘 이벤트에서 뽑은 사용 구간(화면 켜짐 + 앱이 앞에 있던 구간, 전화·문자·시스템UI·런처·설정·이 앱 자신 제외)을 시작 시각순으로 정리, **같은 앱의 연속/짧은 간격(≤60초) 구간은 하나로 병합**해 **최대 80개**(넘치면 최근 구간 보존).
+  - **셀 50,000자 제한 보호**: `UsageReportLogic.MAX_CELL_CHARS = 45,000` — 정리 후 JSON 이 한도를 넘으면 apps 는 적게 쓴 앱부터, timeline 은 이른 구간부터 덜어 낸다. 앱/구간이 비면 그 필드를 빼고 보내 서버(Code.gs v6)가 기존 값을 유지한다(v2.4 이하 앱과 100% 호환).
+  - 전송 시점은 v2.3/v2.4와 동일 — 21:00 최종 전송(`sendDeviceUsage`) · 화면 꺼짐/15분 주기/앱 열기 실시간 공유(`shareDeviceUsage`) · 놓친 지난 날 재전송(`collectDay`).
+  - 순수 로직 파일(Android 의존 없음 — JVM 단위 테스트 대상): **`UsageReportLogic.kt`** (`normalizeApps` · `buildTimeline` · `appsJson` · `timelineJson` · `hhmm` KST · `jsonString`).
 
 ## v2.4 변경 (2027-01-01)
 

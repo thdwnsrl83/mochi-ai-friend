@@ -1,13 +1,26 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.1
+# 우리집 부모님 (SongiParentApp.apk) v1.2
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.1** (`versionCode 2`, `versionName 1.1`) — v1.0(6탭 그대로) + 「영단어 공부」 탭의 **📄 시험지 PDF 만들기**
+- 버전: **v1.2** (`versionCode 3`, `versionName 1.2`) — v1.1(6탭 + 📄 시험지 PDF) 그대로 + 「📱 핸드폰 사용시간」 탭의 아이별 **📊 앱별 사용시간 · 🕒 타임라인**
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라 없음)
-- 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 5**) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+- 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 6**) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.2 변경 (2027-01-01)
+
+- **`📱 핸드폰 사용시간` 탭 — 아이를 탭해서 들어갔을 때만 세부 카드**:
+  - **`전체` 선택 시**: 기존처럼 실시간 합계 카드만 보인다(앱별/타임라인 숨김).
+  - **특정 아이(이산/이서/이설/이수/이솔) 선택 시**: 맨 위 그 아이의 **실시간 합계 카드**(날짜 이동·핸드폰+태블릿 합산·정산 상태·수정/삭제)는 그대로, 그 바로 아래에 **`📊 앱별 사용시간 | 🕒 타임라인`** 세그먼트 카드.
+    - **기기 필터 칩** `전체 / 핸드폰 / 태블릿` — 태블릿 기록이 있는 아이에게만 표시(아이를 바꾸면 `전체`로 초기화).
+    - **`📊 앱별 사용시간`**: 맨 위 **`오늘 앱별 총합`** 요약(`N개 앱 · 총 X시간 Y분`) → 앱 이름 · 사용 시간(굵게) · **색깔 비율 막대** · 기기 배지(`핸드폰`/`태블릿`) · `새로 설치`/`삭제됨` 배지.
+      - 기기 필터 `전체`에서 핸드폰·태블릿 양쪽 모두 쓴 앱은 **합산한 `총 1시간 23분`** 으로 굵게 표시하고, 아래 작은 글씨로 **`핸드폰 50분 · 태블릿 33분`** 기기별 분해.
+      - 기기 필터 `핸드폰`/`태블릿`이면 그 기기의 앱별 총 시간과 비율 막대.
+    - **`🕒 타임라인`**: **`시간순 | 최신순`** 토글 · 구간 수(`N개 구간`) · 각 줄 **`HH:mm ~ HH:mm · 앱 이름 · N분`** + 기기 배지(`핸드폰`/`태블릿`).
+    - v2.5 기기 앱이 아직 보내지 않은 날(구버전 데이터만 있음)에는 **`아직 앱별/타임라인 기록이 없어요 (아이 기기 앱 v2.5 업데이트 후 자동 수신)`** 안내.
+  - 데이터: `GET ?action=list` 의 `deviceUsage[]` 각 항목에 v6가 붙여 준 `apps:[{app,sec,inst,del}]` · `timeline:[{s,e,app,sec}]` 를 `DeviceUse` 에 파싱(`ParentsApi.parseDeviceApps/parseDeviceTimeline`). 순수 로직은 `ParentLogic.kt` 의 `appUsageSummary` · `timelineRows` · `fmtSecDur` · `appSharePct` · `hasTablet` · `APPS_EMPTY_GUIDE`.
 
 ## 화면 구성
 

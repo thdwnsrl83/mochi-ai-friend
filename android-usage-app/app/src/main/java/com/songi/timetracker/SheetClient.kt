@@ -19,8 +19,11 @@ import java.net.URL
  *
  * 쓰기(write) action 은 코드와 정확히 같은 모양으로만 보낸다:
  *  - saveDeviceUsage : 앱 전용 기기별 사용시간 → DeviceUsage 시트 (정산표 Records 와 별개)
- *                      POST { action:'saveDeviceUsage', date, kid, device, minutes, deviceId, model, appVersion }
+ *                      POST { action:'saveDeviceUsage', date, kid, device, minutes, deviceId, model, appVersion,
+ *                             apps:[{app,sec,inst,del}], timeline:[{s,e,app,sec}] }
  *                      → (날짜·아이·기기) 1행 upsert. Records(정산표)는 절대 건드리지 않는다.
+ *                      v2.5: apps(앱별 합계 상위 40개) · timeline(시간순 구간 최대 80개)도 함께 보낸다.
+ *                            보낼 앱/구간이 없으면 그 필드는 빼고 보내서 서버가 기존 값을 유지하게 한다.
  *                      v2.3: 최종 전송(sendDeviceUsage, markSent O)과 별개로, 하루 중 누적 시간을 조용히 upsert 하는
  *                            shareDeviceUsage(전송 완료 표시 X)도 같은 action 을 쓴다 — 다른 기기가 최신 시간을 읽는다.
  *  - markPaid        : (v1.2 호환) POST { action:'markPaid', date, kid } — 확정(confirmed=true) 기록만 paid=true
@@ -67,7 +70,7 @@ object SheetClient {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.4 (Android ${Build.VERSION.RELEASE})")
+                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.5 (Android ${Build.VERSION.RELEASE})")
                 if (method == "POST" && payload != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "text/plain;charset=utf-8")
@@ -411,15 +414,18 @@ object SheetClient {
     /**
      * 이 기기의 실제 앱 사용시간(분)을 시트 DeviceUsage 로 전송.
      * 성공하면 prefs.markSent(date) 로 그 날짜 전송 완료를 기록한다.
+     * v2.5: reportApps(앱별 합계) · timeline(타임라인)도 함께 보낸다 (비어 있으면 그 필드는 생략).
      */
     fun sendDeviceUsage(
         context: Context,
         prefs: Prefs,
         minutes: Int,
         date: String = UsageCollector.todayString(),
-        now: Long = System.currentTimeMillis()
+        now: Long = System.currentTimeMillis(),
+        reportApps: List<AppAgg> = emptyList(),
+        timeline: List<TimelineEntry> = emptyList()
     ): SendResult {
-        val result = postDeviceUsage(context, prefs, minutes, date)
+        val result = postDeviceUsage(context, prefs, minutes, date, reportApps, timeline)
         if (result.ok) prefs.markSent(date, now)
 
         prefs.lastSendAt = now
@@ -438,10 +444,18 @@ object SheetClient {
      *  - 서버의 saveDeviceUsage 는 (날짜·아이·기기) 1행 upsert 라 다른 기기의 GET list 에 바로 최신 분이 읽힌다.
      *  - 최종 전송(sendDeviceUsage)과 달리 prefs.markSent / lastSend* / ACTION_SENT 를 건드리지 않는다
      *    → 21:00 정각 최종 전송·전송 완료 표시·정산내역에 영향이 없다. Records(정산표)도 건드리지 않는다.
+     *  - v2.5: 앱별 합계·타임라인도 함께 보낸다.
      */
-    fun shareDeviceUsage(context: Context, prefs: Prefs, minutes: Int, date: String): Boolean {
+    fun shareDeviceUsage(
+        context: Context,
+        prefs: Prefs,
+        minutes: Int,
+        date: String,
+        reportApps: List<AppAgg> = emptyList(),
+        timeline: List<TimelineEntry> = emptyList()
+    ): Boolean {
         if (prefs.kid.isNullOrEmpty()) return false
-        return postDeviceUsage(context, prefs, minutes, date).ok
+        return postDeviceUsage(context, prefs, minutes, date, reportApps, timeline).ok
     }
 
     /** saveDeviceUsage POST 한 번 (전송 완료 표시·상태 갱신 없음) */
@@ -449,7 +463,9 @@ object SheetClient {
         context: Context,
         prefs: Prefs,
         minutes: Int,
-        date: String
+        date: String,
+        reportApps: List<AppAgg> = emptyList(),
+        timeline: List<TimelineEntry> = emptyList()
     ): SendResult {
         return try {
             val body = JSONObject()
@@ -461,6 +477,39 @@ object SheetClient {
                 .put("deviceId", androidDeviceId(context))
                 .put("model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
                 .put("appVersion", appVersion(context))
+            // v2.5 — 앱별 합계(상위 40개) · 타임라인(최대 80개). 비어 있으면 필드를 빼서 서버가 기존 값을 유지.
+            val appsOut = UsageReportLogic.normalizeApps(reportApps)
+            if (appsOut.isNotEmpty()) {
+                val arr = JSONArray()
+                for (a in appsOut) {
+                    arr.put(
+                        JSONObject()
+                            .put("app", a.app)
+                            .put("sec", a.sec)
+                            .put("inst", a.inst)
+                            .put("del", a.del)
+                    )
+                }
+                body.put("apps", arr)
+            }
+            if (timeline.isNotEmpty()) {
+                val kept = if (timeline.size > UsageReportLogic.MAX_TIMELINE) {
+                    timeline.subList(timeline.size - UsageReportLogic.MAX_TIMELINE, timeline.size)
+                } else {
+                    timeline
+                }
+                val arr = JSONArray()
+                for (t in kept) {
+                    arr.put(
+                        JSONObject()
+                            .put("s", t.s)
+                            .put("e", t.e)
+                            .put("app", t.app)
+                            .put("sec", t.sec)
+                    )
+                }
+                body.put("timeline", arr)
+            }
             val r = request(prefs.apiUrl, "POST", body.toString())
             if (r.code !in 200..299) throw IOException("HTTP ${r.code}")
             val j = JSONObject(r.body)
