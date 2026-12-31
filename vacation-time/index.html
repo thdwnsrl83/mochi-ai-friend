@@ -237,6 +237,14 @@ body.kid-mode .title{font-size:18px;}
 body.kid-mode .topbar{gap:6px;}
 body.kid-mode .top-actions{gap:5px;}
 body.kid-mode .sync-badge{height:28px;font-size:12px;}
+/* 제목이 길어져 좁은 휴대폰에서도 한 줄에 잘림·넘침 없이 들어오도록 글자만 살짝 줄임 (태블릿·데스크톱은 그대로) */
+@media (max-width:430px){
+  .title{font-size:clamp(15px,4.7vw,19px);}
+  body.kid-mode .title{font-size:clamp(13px,3.8vw,18px);}
+  body.kid-mode .top-actions{gap:4px;}
+  body.kid-mode .refresh-pill{padding:0 8px;font-size:11.5px;}
+  body.kid-mode .sync-badge{padding:0 7px;font-size:11px;}
+}
 .kid-view{gap:14px;flex:1;}
 #kidHome{flex:1;display:flex;flex-direction:column;justify-content:center;}
 .kid-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;}
