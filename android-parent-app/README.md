@@ -122,7 +122,12 @@
 - 새 action: `saveAllowance` · `deleteAllowance` · `saveStudyLog` · `deleteStudyLog` · `savePCUsage` · `deletePCUsage`(id/ids 일괄) · `updateDeviceUsage` · `deleteDeviceUsage` · `updateRecord` · `saveSchedule` · `deleteSchedule`
 - 기존 `saveDay · togglePaid · markPaid · deleteRecord · saveConfig · saveDeviceUsage` 와 `Records · Config · DeviceUsage` 헤더·동작은 그대로
 - 배포: 기존 프로젝트(`1nFZeRi…`)에 붙여넣고 **배포 관리 → 수정(연필) → 새 버전 → 배포** — **배포 ID/URL 변경 없음**
-  (`AKfycbw_p1zPCKOoIur41IWCtdn_pHqg8jIwzX6GdRLKE2XQZkvxO3okWrXbck1w-YwNGBKfcQ`, 2026-12-31 오후 10:17 **버전 5**)
+  (`AKfycbw_p1zPCKOoIur41IWCtdn_pHqg8jIwzX6GdRLKE2XQZkvxO3okWrXbck1w-YwNGBKfcQ`, 2027-01-01 오전 2:08 **버전 6**)
+
+### Code.gs v6 (2027-01-01) — DeviceUsage `appsJson` · `timelineJson` (Additive ONLY)
+- `DeviceUsage` 헤더 9·10열에 **`appsJson`**(앱별 합계 `[{app,sec,inst,del}]` · 합산·시간 내림차순 상위 40개) · **`timelineJson`**(시간순 세션 `[{s,e,app,sec}]` · HH:mm 정규화·최대 80개 — 넘치면 최근 것 보존) 추가. 예전 8열 시트에는 헤더를 자동으로 덧붙이고 기존 행은 그대로 둔다.
+- `saveDeviceUsage` 에 `apps`/`timeline` 이 오면 정리해 저장하고, 오지 않으면(앱 v2.4 이하) 기존 값을 유지. JSON 셀은 **45,000자**(시트 셀 50,000자 한도 안전 여유) 이하로 항목을 덜어 내며 직렬화.
+- `GET ?action=list` 의 `deviceUsage` 각 항목에 `apps:[]` · `timeline:[]` 포함. `updateDeviceUsage`(분 수정) · `deleteDeviceUsage` 는 두 JSON 을 건드리지 않고 그대로 호환.
 
 ## 빌드
 
