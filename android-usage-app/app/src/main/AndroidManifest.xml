@@ -23,6 +23,12 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Android 13+ 알림 표시용 (허용하지 않아도 서비스는 동작하고 알림만 숨겨짐) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- v1.2 키오스크 탭 WebView: 바코드 스캔(CCTV 인증샷) 카메라 — 키오스크 탭에서 카메라를 쓸 때만 요청.
+         필수 권한 게이트(사용 정보 접근 + 시스템 설정 수정)에는 넣지 않는다! -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
 
     <application
         android:name=".SongiApp"
@@ -35,8 +41,10 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="true"
-            android:label="@string/app_name">
+            android:label="@string/app_name"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

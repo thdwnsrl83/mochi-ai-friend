@@ -3,9 +3,10 @@
 다섯 아이(이산·이서·이설·이수·이솔)의 안드로이드 폰·태블릿에 직접 설치하는 전용 앱.
 **실제 앱 사용시간만** 집계하고, 화면 꺼짐 시간을 **30초로 자동 유지**하며, 오늘 사용시간을
 `사용시간 정산 시트`(Google Apps Script `vacation-time`)로 보낸다.
+v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `핸드폰 사용시간` · minSdk 26 / targetSdk 34
-- 버전: v1.1 (`versionCode 2`, `versionName 1.1`) — v1.0(`versionCode 1`)과 같은 패키지명·같은 debug 키스토어라서 위로 덮어쓰기 설치됨
+- 버전: **v1.2** (`versionCode 3`, `versionName 1.2`) — v1.1(`versionCode 2`)·v1.0(`versionCode 1`)과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…`)라서 위로 덮어쓰기 설치됨
 - Kotlin + XML ViewBinding (Compose 없음) · Gradle 8.7 / AGP 8.5.0 / Kotlin 1.9.24 / Java 17
 
 ## 빌드 (GitHub Actions)
@@ -19,7 +20,54 @@ gh run list -R thdwnsrl83/mochi-ai-friend -w build-usage-apk.yml -L 3
 gh run download <run-id> -R thdwnsrl83/mochi-ai-friend -n SongiTimeTracker-apk -D downloads/apk
 ```
 
-## v1.1 화면에서 하는 일
+## v1.2 하단 탭 3개
+
+| 탭 | 내용 |
+|---|---|
+| 1. `오늘 사용시간` | v1.1 메인 화면 그대로 (실제 앱 사용시간·앱별 목록·전화/문자 제외·화면 꺼짐 시간·시트 전송) |
+| 2. `정산 확인` | 이 기기 주인(`Prefs.kid`)의 **확정(`confirmed == true`)** 정산 내역만 최신순 + `칩 내고 정산완료` |
+| 3. `키오스크` | `chip-ledger`(키오스크 웹앱)을 WebView 로 (처음 열 때 lazy load) |
+
+### 탭 2 · 정산 확인
+
+`vacation-time/index.html` 의 `&mode=kid` 화면과 같은 규칙을 네이티브로 옮겼다.
+
+- 데이터: `GET ?action=list` (읽기 전용) → `records[]` 중 `kid == Prefs.kid && confirmed == true` 만, 날짜 내림차순
+- 상단: **`○○님 정산 확인`** + `↻ 새로고침`
+- **미정산 요약 카드**: `낼 칩 합계 N칩 · M건` (M = `payoutChips > 0 && !paid` 인 확정 건수)
+  - 미정산 0건: 확정 내역이 있으면 `모두 정산 완료했어요! 🎉`, 없으면 `아직 확정된 내역이 없어요`
+- **확정 항목 카드** (`item_settle.xml`): `사용일 MM-DD(요일) → 지급일 MM-DD(요일)` (지급일 = 사용일 + 1일, 웹과 동일) ·
+  `사용 N시간 N분 · 초과 N분` · `낼 칩 XXX칩`(서버가 지급 모드 `exact`/`round100` 까지 반영한 `payoutChips`) ·
+  상태 배지 **`정산 대기`**(주황) / **`정산 완료`**(초록) / `낼 칩 없음`(회색, `payoutChips <= 0`)
+- `정산 대기` 카드에 큰 초록 버튼 **`칩 내고 정산완료`** → 확인 다이얼로그
+  제목 `12-30(수) 정산`, 본문 `1,300칩을 통에 넣었나요?` — `[취소]` `[네, 넣었어요]`
+  → `[네, 넣었어요]` 일 때만 **`POST { action:'markPaid', date:'YYYY-MM-DD', kid:'이산' }`**
+  - 성공(`{ ok:true, action:'markPaid', record:{…, paid:true, confirmed:true, updatedAt}, serverTime }`):
+    서버가 돌려준 기록으로 그 카드만 즉시 교체 → **`정산 완료`** 초록 배지 + `정산 완료 ✓` 토스트
+  - 실패(`{ ok:false, error:'not confirmed' | 'record not found' | … }`): 사유 토스트(`SettleLogic.payErrorText`) +
+    버튼 원상복구(paid 는 그대로 false)
+- **탭 배지**: `정산 확인` 탭 위에 미정산 확정 건수(N), 0건이면 숨김 (`BottomNavigationView.getOrCreateBadge`)
+- **자동 조회**: 메인 진입 시 + `정산 확인` 탭을 열 때 + `onResume` 시 `list` 1회 (2.5초 안의 연속 호출은 합침).
+  **권한 게이트 2개를 통과하지 못하면 호출하지 않는다.**
+
+### 탭 3 · 키오스크 (WebView)
+
+- 주소(상수 `MainActivity.KIOSK_URL`):
+  `https://thdwnsrl83.github.io/mochi-ai-friend/chip-ledger/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbxWe_IBdDIw94ZghFTvZvk6YpR87PZhNLDjjA6CsXTWKUZgQnX9bwbTQewSvwl1LaXq%2Fexec`
+- **WebView 는 탭 3을 처음 열 때만 만든다(lazy load)** — 다른 탭에 가면 `onPause()`, 돌아오면 `onResume()` 으로 상태만 보존하고 다시 로딩하지 않는다.
+  상단에 작은 `↻ 새로고침` 버튼 하나.
+- WebSettings: `javaScriptEnabled = true`, `domStorageEnabled = true`(localStorage), `databaseEnabled = true`,
+  `mediaPlaybackRequiresUserGesture = false`, `mixedContentMode = MIXED_CONTENT_NEVER_ALLOW`
+- **카메라(바코드 스캔)** — `WebChromeClient.onPermissionRequest()`:
+  `RESOURCE_VIDEO_CAPTURE` 요청 시 Android `CAMERA` 런타임 권한이 있으면 `request.grant(request.resources)`,
+  없으면 `CAMERA` 런타임 권한을 먼저 요청(`ActivityResultContracts.RequestPermission`)하고
+  허용되면 `grant`, 거부되면 `deny` + 안내 토스트. (`chip-ledger` 는 BarcodeDetector 가 없으면 번호 직접 입력으로 자동 폴백)
+- `CAMERA` 는 **매니페스트에만 넣고 필수 권한 게이트(사용 정보 접근 + 시스템 설정 수정 2개)에는 넣지 않는다** — 게이트 통과 조건은 v1.1 그대로 2개.
+- 뒤로가기(`OnBackPressedCallback`, 키오스크 탭일 때만 활성): `webView.canGoBack()` 이면 `goBack()`, 아니면 `오늘 사용시간` 탭으로.
+- 바깥 링크(`target="_blank"`·다른 도메인)는 기본 브라우저로 열고, `chip-ledger` 주소 안에서만 WebView 로 이동.
+- `chip-ledger` 웹 소스는 이 앱에서 **수정하지 않는다** (WebView 로 불러오기만 함).
+
+## v1.1 화면에서 하는 일 (탭 1 · 그대로)
 
 1. **필수 권한 게이트 (전체화면)** — `사용 정보 접근`·`시스템 설정 수정` 둘 중 하나라도 꺼져 있으면
    메인 화면을 열지 않고 전용 게이트 화면(`view_gate.xml` + `MainActivity` 의 게이트 모드)을 먼저 보여 준다.
@@ -66,11 +114,17 @@ POST { action:'saveDeviceUsage', date:'YYYY-MM-DD', kid:'이서', device:'폰'|'
   → (날짜, 아이, 기기) 1행 upsert  → { ok:true, record:{...} }
 ```
 
-- 이 action 이 아직 없는 서버(현재 배포본)는 `{ ok:false, error:'unknown action: saveDeviceUsage' }` 를 돌려주고
-  아무것도 바꾸지 않는다. 앱은 상태 줄에 "Apps Script 패치 후 새 버전으로 배포하면 켜져요" 라고 표시한다.
-- 켜는 법: Apps Script 편집기에 `android-usage-app/apps-script/Code.gs` 전체를 붙여넣고 저장 →
-  `[배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포]` (URL·배포 ID 그대로 유지).
-- `Records`(정산표)와 `Config` 는 그대로다. `saveDay`·`markPaid` 등 기존 동작도 그대로다.
+v1.2 의 `칩 내고 정산완료` 는 기존 `markPaid` 를 그대로 쓴다 (웹 `&mode=kid` 와 같은 요청):
+
+```
+POST { action:'markPaid', date:'YYYY-MM-DD', kid:'이산' }
+  → confirmed=true 인 기록만 paid=true 로 저장 (아빠 확정분만 정산완료 가능)
+  → { ok:true, action:'markPaid', record:{ date, kid, minutes, overMin, exactChips, payoutChips, paid, confirmed, updatedAt }, serverTime }
+  → 실패 { ok:false, error:'not confirmed' | 'record not found' | 'date, kid 가 필요합니다.' | ... }
+```
+
+- `Records`(정산표) · `Config` · `DeviceUsage` 구조와 `saveDay`·`togglePaid`·`deleteRecord`·`saveConfig` 동작은 그대로다.
+  `android-usage-app/apps-script/Code.gs` 는 `vacation-time/Code.gs` 의 사본(배포 전 참고용)이며, v1.2 는 백엔드를 바꾸지 않는다.
 
 ## GitHub Actions 워크플로 파일 위치
 
@@ -80,5 +134,5 @@ POST { action:'saveDeviceUsage', date:'YYYY-MM-DD', kid:'이서', device:'폰'|'
   대신 같은 파일을 `android-usage-app/github-workflow/build-usage-apk.yml` 에 복사해 두었다.
 - GitHub 웹에서 `.github/workflows/build-usage-apk.yml` 을 새로 만들고 이 내용을 붙여넣으면, 다음부터
   `android-usage-app/**` 변경 시(또는 Actions 탭 → Run workflow) 자동으로 APK 가 빌드된다.
-- 2026-12-31 APK 는 같은 툴체인(JDK 17 · Gradle 8.7 · AGP 8.5.0 · Kotlin 1.9.24 · Android SDK 34)으로 로컬 빌드해
-  `downloads/PhoneUsageTracker.apk` (v1.1) 로 전달했다. (`downloads/SongiTimeTracker.apk` 도 같은 v1.1 파일로 갱신)
+- 2026-12-31 APK(v1.2) 는 같은 툴체인(JDK 17 · Gradle 8.7 · AGP 8.5.0 · Kotlin 1.9.24 · Android SDK 34)으로 로컬 빌드해
+  `downloads/PhoneUsageTracker.apk` (v1.2) 로 전달했다. (`downloads/SongiTimeTracker.apk` 도 같은 v1.2 파일로 갱신)

@@ -15,5 +15,9 @@
     <color name="text_secondary">#6B7280</color>
     <color name="text_muted">#9CA3AF</color>
     <color name="warn_text">#B45309</color>
+    <!-- v1.2 정산 확인 배지·탭 배지 -->
+    <color name="amber_100">#FFEDD5</color>
+    <color name="gray_100">#F3F4F6</color>
+    <color name="orange_600">#EA580C</color>
     <color name="ic_launcher_background">#16A34A</color>
 </resources>

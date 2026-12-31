@@ -5,6 +5,9 @@
         <item name="colorOnPrimary">@color/white</item>
         <item name="colorPrimaryContainer">@color/green_50</item>
         <item name="colorOnPrimaryContainer">@color/green_900</item>
+        <!-- 하단 탭 선택 표시(active indicator) 기본 보라색 대신 초록 계열 -->
+        <item name="colorSecondaryContainer">@color/green_100</item>
+        <item name="colorOnSecondaryContainer">@color/green_900</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:windowBackground">@color/bg</item>
