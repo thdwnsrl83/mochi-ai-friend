@@ -8,6 +8,13 @@ v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역�
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
 - 버전: **v2.7** (`versionCode 11`, `versionName 2.7`) — v1.0~v2.6과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
 
+## v2.7 v2.7 배포·검증 메모 (2027-01-01)
+
+- APK: `/workspace/downloads/PhoneUsageTracker.apk` (== `PhoneUsageTracker-v2.7.apk` == `SongiTimeTracker.apk`) — `versionCode 11` / `versionName 2.7` / 서명 SHA-256 `48953edf…2dcb06`(v2.6 과 동일 → 덮어쓰기 설치).
+- 코드(Code.gs v8 · Words · extraEx)는 커밋 `7f33c44` 로 푸시, Apps Script 는 같은 배포 ID 로 버전 8 배포 완료(2027-01-01 03:28).
+- 검증: `work/apk-v27-verify/V27LogicTest.kt` 61/61 · `verify_apk_v27.py` 전부 OK · 회귀(v2.6 52 · v2.5 65 · v2.4 177) OK · 실운영 `live_v8_check.py` ALL OK.
+- 주의: 실기기 UI 렌더링(Optimistic 0초 반영 체감 · 재시도 대기열 실패 시나리오 실기기)은 서버·순수 로직 검증까지이고, 실기기 확인은 남아 있음.
+
 ## v2.7 변경 (2027-01-01)
 
 - **⚡ 속도 튜닝 — `체감 0.01초 즉시 반응` (Optimistic UI + 재시도 대기열 + 캐시 우선 표시 + 중복 조회 제거)**:

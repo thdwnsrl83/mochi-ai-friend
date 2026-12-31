@@ -168,7 +168,8 @@
 - `GET ?action=locations&date=YYYY-MM-DD&kid=이름`: `{ ok, date, kid, current[], log[], serverTime }` — `list` 와 별도 경량 엔드포인트, `log` 는 시각(HH:mm:ss) 오름차순·기본 날짜는 오늘(KST).
 - `POST deleteLocationDate` (날짜·선택 kid 정리) · `POST deleteLocationCurrent` (kid·device 정리) — 정리용.
 - 기존 `Records` · `Config` · `DeviceUsage` · `Allowance` · `StudyLog` · `PCUsage` · `FamilySchedule` 및 `list` 응답은 무변경(additive).
-- 배포: 같은 프로젝트(`1nFZeRi…`)에서 **배포 관리 → 수정 → 새 버전 → 배포** 완료 — **버전 7(2027-01-01 오전 2:40)**, 설명 `방학 사용시간 동기화 v7 (위치·동선 LocationCurrent/LocationLog)` · 배포 ID/URL 변경 없음.
+- 배포: 같은 프로젝트(`1nFZeRi…`)에서 **배포 관리 → 수정 → 새 버전 → 배포** 완료 — **버전 8(2027-01-01 오전 3:28)**, 설명 `방학 사용시간 동기화 v8 (속도 튜닝 캐시 · 단어장 Words)` · 배포 ID/URL 변경 없음 (`AKfycbw_p1zPCKO…`).
+- 커밋: `7f33c44` (Code.gs v8 · 통합어플 v2.7 · 부모님 v1.4 · README). 실운영 왕복 검증 `work/vacation-time-verify/live_v8_check.py` **ALL OK** (list 캐시 히트/무효화 · saveSchedule 클라 id 중복 0 · Words 60초 캐시/saveWord upsert/deleteWord · 더미 0건 · 기존 records 1행·실제 schedules 2건 불변).
 - 실운영 왕복 검증: `work/vacation-time-verify/live_v7_check.py` **전부 OK** — 더미 current/log 0건 원복, 기존 `records`·`config`·`deviceUsage`·`allowances`·`studyLogs`·`pcUsage`·`schedules` 기준과 동일.
 
 ## 빌드
