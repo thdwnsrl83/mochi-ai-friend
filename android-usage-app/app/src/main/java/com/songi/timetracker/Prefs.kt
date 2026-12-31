@@ -6,9 +6,9 @@ import android.content.SharedPreferences
 /**
  * 이 기기의 설정값 (SharedPreferences).
  * - kid / deviceType : 누구 기기인지 (이산~이솔 · 폰/태블릿)
- * - apiUrl : 방학 사용시간 정산기 Apps Script 웹 앱 주소
+ * - apiUrl : 사용시간 정산 시트 Apps Script 웹 앱 주소
  * - auto30 : 30초로 자동 유지 여부
- * - autoSend : 30분마다 자동 전송 여부
+ * - autoSend : 15분마다 + 화면 꺼질 때 자동 전송 여부
  * - freeMin / chipPer30 / payoutRound100 : 시트 Config 값 (기본 180분 · 500칩/30분 · 100칩 반올림)
  */
 class Prefs(context: Context) {
@@ -110,7 +110,7 @@ class Prefs(context: Context) {
     }
 
     companion object {
-        /** 방학 사용시간 정산기 (vacation-time) Apps Script 웹 앱 주소 */
+        /** 사용시간 정산 시트 (vacation-time) Apps Script 웹 앱 주소 */
         const val DEFAULT_API =
             "https://script.google.com/macros/s/AKfycbw_p1zPCKOoIur41IWCtdn_pHqg8jIwzX6GdRLKE2XQZkvxO3okWrXbck1w-YwNGBKfcQ/exec"
     }

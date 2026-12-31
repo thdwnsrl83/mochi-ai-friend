@@ -35,6 +35,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var prefs: Prefs
     private val handler = Handler(Looper.getMainLooper())
     private var busy = false
+    private var receiverRegistered = false
+    private var profileDialogShowing = false
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -55,15 +57,19 @@ class MainActivity : AppCompatActivity() {
         setContentView(b.root)
         prefs = Prefs(this)
 
+        // 필수 권한 게이트 버튼
+        b.gate.btnGateUsage.setOnClickListener { openUsageAccessSettings() }
+        b.gate.btnGateWrite.setOnClickListener { openWriteSettings() }
+
+        // 메인 화면
         b.swAuto30.isChecked = prefs.auto30
         b.swAutoSend.isChecked = prefs.autoSend
 
         b.btnSettings.setOnClickListener { showProfileDialog(false) }
-        b.btnPermUsage.setOnClickListener { openUsageAccessSettings() }
-        b.btnPermWrite.setOnClickListener { openWriteSettings() }
         b.btn15.setOnClickListener { setScreenTimeout(15_000) }
         b.btn30.setOnClickListener { setScreenTimeout(30_000) }
         b.btn60.setOnClickListener { setScreenTimeout(60_000) }
+        b.tvSendHint.setOnClickListener { openBatterySettings() }
 
         b.swAuto30.setOnCheckedChangeListener { _, checked ->
             prefs.auto30 = checked
@@ -78,49 +84,95 @@ class MainActivity : AppCompatActivity() {
             refreshSheetCard()
         }
         b.btnSend.setOnClickListener { sendNow() }
+
+        // 처음 프레임부터 게이트/메인 중 맞는 화면만 보이게
+        if (bothPermissionsGranted()) enterMain() else leaveMain()
     }
 
     override fun onResume() {
         super.onResume()
-        ContextCompat.registerReceiver(
-            this, sentReceiver, IntentFilter(SongiApp.ACTION_SENT), ContextCompat.RECEIVER_NOT_EXPORTED
-        )
-        refreshPermissions()
-        ScreenTimeout.enforceIfNeeded(this, prefs.auto30)
-        refreshTimeout()
-        refreshSheetCard()
-        if (!prefs.hasProfile) showProfileDialog(true)
-        refreshUsage()
-        handler.removeCallbacks(ticker)
-        handler.postDelayed(ticker, 30_000L)
+        if (!receiverRegistered) {
+            try {
+                ContextCompat.registerReceiver(
+                    this, sentReceiver, IntentFilter(SongiApp.ACTION_SENT), ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                receiverRegistered = true
+            } catch (_: Throwable) {
+            }
+        }
+        // 게이트 화면: 권한 2개 상태를 새로 읽고, 둘 다 허용되면 자동으로 메인 진입
+        val ready = refreshGate()
+        if (ready) enterMain() else leaveMain()
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
-        try {
-            unregisterReceiver(sentReceiver)
-        } catch (_: Exception) {
+        if (receiverRegistered) {
+            try {
+                unregisterReceiver(sentReceiver)
+            } catch (_: Exception) {
+            }
+            receiverRegistered = false
         }
     }
 
-    /* ─────────────────────────── 권한 2개 ─────────────────────────── */
+    /* ─────────────────────────── 필수 권한 게이트 ─────────────────────────── */
 
-    private fun refreshPermissions() {
-        if (UsageCollector.hasPermission(this)) {
-            b.btnPermUsage.text = "① 사용 정보 접근  ✅ 완료"
-            paintGranted(b.btnPermUsage)
+    private fun bothPermissionsGranted(): Boolean =
+        UsageCollector.hasPermission(this) && ScreenTimeout.canWrite(this)
+
+    /** 게이트 버튼 2개의 상태를 갱신하고, 두 권한이 모두 허용됐는지 돌려준다 */
+    private fun refreshGate(): Boolean {
+        val usage = UsageCollector.hasPermission(this)
+        val write = ScreenTimeout.canWrite(this)
+
+        if (usage) {
+            b.gate.btnGateUsage.text = "① 사용 정보 접근  ✅ 허용됨"
+            paintGranted(b.gate.btnGateUsage)
         } else {
-            b.btnPermUsage.text = "① 사용 정보 접근 허용하기"
-            paintNeeded(b.btnPermUsage)
+            b.gate.btnGateUsage.text = "① 사용 정보 접근 허용하기"
+            paintNeeded(b.gate.btnGateUsage)
         }
-        if (ScreenTimeout.canWrite(this)) {
-            b.btnPermWrite.text = "② 시스템 설정 수정  ✅ 완료"
-            paintGranted(b.btnPermWrite)
+        if (write) {
+            b.gate.btnGateWrite.text = "② 시스템 설정 수정  ✅ 허용됨"
+            paintGranted(b.gate.btnGateWrite)
         } else {
-            b.btnPermWrite.text = "② 시스템 설정 수정 허용하기"
-            paintNeeded(b.btnPermWrite)
+            b.gate.btnGateWrite.text = "② 시스템 설정 수정 허용하기"
+            paintNeeded(b.gate.btnGateWrite)
         }
+
+        b.gate.tvGateHint.text = when {
+            usage && write -> "권한 2개 모두 허용됐어요 · 시작하는 중…"
+            usage -> "①은 허용됐어요 · ② 시스템 설정 수정도 허용해 주세요"
+            write -> "②는 허용됐어요 · ① 사용 정보 접근도 허용해 주세요"
+            else -> "두 권한을 모두 허용하면 자동으로 시작돼요"
+        }
+        return usage && write
+    }
+
+    private fun enterMain() {
+        b.gate.root.visibility = View.GONE
+        b.mainScroll.visibility = View.VISIBLE
+
+        ScreenTimeout.enforceIfNeeded(this, prefs.auto30)
+        refreshTimeout()
+        refreshSheetCard()
+
+        // 화면이 꺼질 때 즉시 전송(ACTION_SCREEN_OFF)을 받기 위한 조용한 포그라운드 서비스
+        UsageMonitorService.start(this)
+
+        if (!prefs.hasProfile && !profileDialogShowing) showProfileDialog(true)
+
+        refreshUsage()
+        handler.removeCallbacks(ticker)
+        handler.postDelayed(ticker, 30_000L)
+    }
+
+    private fun leaveMain() {
+        b.mainScroll.visibility = View.GONE
+        b.gate.root.visibility = View.VISIBLE
+        handler.removeCallbacks(ticker)
     }
 
     private fun paintGranted(btn: MaterialButton) {
@@ -161,6 +213,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openBatterySettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     /* ─────────────────────────── 화면 꺼짐 시간 ─────────────────────────── */
 
     private fun setScreenTimeout(ms: Int) {
@@ -196,7 +259,7 @@ class MainActivity : AppCompatActivity() {
         paintTimeoutButton(b.btn60, can && cur == 60_000)
         b.tvTimeoutHint.text = when {
             !can -> "② 시스템 설정 수정을 허용하면 아래 버튼으로 바로 바꿀 수 있어요"
-            prefs.auto30 -> "30초보다 길어지면 앱을 열 때 · 30분마다 자동으로 30초로 맞춰요"
+            prefs.auto30 -> "30초보다 길어지면 앱을 열 때 · 15분마다 자동으로 30초로 맞춰요"
             else -> "'30초로 자동 유지'가 꺼져 있어요"
         }
     }
@@ -284,7 +347,7 @@ class MainActivity : AppCompatActivity() {
             val name = TextView(this)
             name.text = a.label
             name.textSize = 16f
-            name.setTextColor(color(R.color.text_primary))
+            name.setTextColor(color(if (a.deleted) R.color.text_secondary else R.color.text_primary))
             name.maxLines = 1
             name.ellipsize = TextUtils.TruncateAt.END
             row.addView(name, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -293,7 +356,7 @@ class MainActivity : AppCompatActivity() {
             time.text = formatAppMs(a.ms)
             time.textSize = 16f
             time.setTypeface(null, Typeface.BOLD)
-            time.setTextColor(color(R.color.green_700))
+            time.setTextColor(color(if (a.deleted) R.color.text_secondary else R.color.green_700))
             row.addView(time, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
             b.listApps.addView(row)
@@ -394,6 +457,8 @@ class MainActivity : AppCompatActivity() {
     /* ─────────────────────────── 누구 기기인가요? ─────────────────────────── */
 
     private fun showProfileDialog(force: Boolean) {
+        if (profileDialogShowing) return
+        profileDialogShowing = true
         val d = DialogProfileBinding.inflate(layoutInflater)
         fillChips(d.chipKids, listOf("이산", "이서", "이설", "이수", "이솔"), prefs.kid)
         fillChips(d.chipDevice, listOf("폰", "태블릿"), prefs.deviceType)
@@ -406,6 +471,7 @@ class MainActivity : AppCompatActivity() {
         if (!force) builder.setNegativeButton("취소", null)
         val dialog = builder.create()
         dialog.setCanceledOnTouchOutside(!force)
+        dialog.setOnDismissListener { profileDialogShowing = false }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val kidChip = d.chipKids.findViewById<Chip>(d.chipKids.checkedChipId)
@@ -425,7 +491,6 @@ class MainActivity : AppCompatActivity() {
                 if (url.isNotEmpty()) prefs.apiUrl = url
                 dialog.dismiss()
                 refreshSheetCard()
-                refreshPermissions()
                 refreshTimeout()
                 refreshUsage()
                 Toast.makeText(this, "${prefs.kid} · $dev 기기로 저장했어요", Toast.LENGTH_SHORT).show()

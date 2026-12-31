@@ -1,6 +1,6 @@
 name: Build SongiTimeTracker APK
 
-# 안드로이드 앱 「송이네 사용시간」(android-usage-app/) 전용 빌드.
+# 안드로이드 앱 「핸드폰 사용시간」(android-usage-app/) 전용 빌드.
 # 수동 실행(workflow_dispatch) 또는 android-usage-app/ 폴더가 바뀌면 자동 실행됩니다.
 on:
   workflow_dispatch:

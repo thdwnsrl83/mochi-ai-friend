@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 사용 정보 접근 (Settings > 특별한 접근 > 사용 정보 접근에서 사용자가 허용) -->
+    <!-- 사용 정보 접근 (설정 > 특별한 접근 > 사용 정보 접근에서 사용자가 허용) -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -16,6 +16,13 @@
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
+    <!-- 화면 꺼짐(ACTION_SCREEN_OFF)을 받는 얇은 포그라운드 서비스 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- 재부팅 후에도 화면 꺼짐 감시 서비스를 다시 띄우기 위해 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Android 13+ 알림 표시용 (허용하지 않아도 서비스는 동작하고 알림만 숨겨짐) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".SongiApp"
@@ -35,6 +42,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- 화면이 꺼질 때(ACTION_SCREEN_OFF) 바로 시트로 보내기 위한 최소 알림 포그라운드 서비스 -->
+        <service
+            android:name=".UsageMonitorService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Sends today's app usage time to the family usage sheet right when the screen turns off" />
+        </service>
+
+        <!-- 재부팅되면 화면 꺼짐 감시 서비스를 다시 시작 -->
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

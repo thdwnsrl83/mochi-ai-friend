@@ -10,7 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * 방학 사용시간 정산기(vacation-time) Apps Script 와 통신.
+ * 사용시간 정산 시트(vacation-time) Apps Script 와 통신.
  *
  * 요청/응답 형식 (vacation-time/Code.gs 와 동일한 규칙):
  *  - GET  ?action=list   → { ok, records[], config{freeMin,chipPer30,payoutMode}, serverTime }
@@ -40,7 +40,7 @@ object SheetClient {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", "SongiTimeTracker/1.0 (Android ${Build.VERSION.RELEASE})")
+                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/1.1 (Android ${Build.VERSION.RELEASE})")
                 if (method == "POST" && payload != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "text/plain;charset=utf-8")
@@ -144,9 +144,9 @@ object SheetClient {
 
     private fun appVersion(context: Context): String {
         return try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.1"
         } catch (_: Throwable) {
-            "1.0"
+            "1.1"
         }
     }
 }

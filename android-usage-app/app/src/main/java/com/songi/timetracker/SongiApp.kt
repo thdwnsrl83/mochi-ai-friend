@@ -11,8 +11,13 @@ class SongiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         try {
-            val req = PeriodicWorkRequestBuilder<PeriodicWorker>(30, TimeUnit.MINUTES)
-                .setInitialDelay(3, TimeUnit.MINUTES)
+            UsageMonitorService.ensureChannel(this)
+        } catch (_: Throwable) {
+        }
+        try {
+            // WorkManager 주기 최소값인 15분마다 실행 (v1.1: 30분 → 15분)
+            val req = PeriodicWorkRequestBuilder<PeriodicWorker>(15, TimeUnit.MINUTES)
+                .setInitialDelay(1, TimeUnit.MINUTES)
                 .build()
             WorkManager.getInstance(this)
                 .enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req)
