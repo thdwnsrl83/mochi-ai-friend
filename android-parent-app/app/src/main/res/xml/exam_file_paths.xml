@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 영단어 시험지 PDF 공유·인쇄용 FileProvider 경로 (cacheDir/exam/) -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path
+        name="exam"
+        path="exam/" />
+</paths>

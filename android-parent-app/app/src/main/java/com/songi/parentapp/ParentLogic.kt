@@ -670,3 +670,427 @@ fun buildMonthCells(year: Int, month: Int): List<LocalDate?> {
 
 /** 일정 시각 표시 — "18:30" 또는 "종일" */
 fun scheduleTimeLabel(s: ScheduleRec): String = if (s.time.isNotEmpty()) s.time else "종일"
+
+/* ─────────────────────────── 5탭+: 📄 영단어 시험지 PDF ─────────────────────────── */
+
+/** 시험지 기본 기간 — words28.json 전체 28단어 (2026-12-07 ~ 2027-01-03) */
+const val EXAM_FULL_START = "2026-12-07"
+const val EXAM_FULL_END = "2027-01-03"
+/** 시험지 문제 수 · 문제당 점수 (10문제 × 10점 = 100점 만점) */
+const val EXAM_MAX_QUESTIONS = 10
+const val EXAM_POINTS_PER_Q = 10
+
+/**
+ * 28단어 영영풀이 (중1 '영영풀이' 문제) — 답 단어(원형)가 정의문에 들어가지 않게 쓴다.
+ * 단위 테스트: 28단어 모두 정의가 있고, 정의문에 답 단어가 없어야 한다.
+ */
+object WordDefs {
+    val DEFS: Map<String, String> = mapOf(
+        "judge" to "a person who decides cases in a court; to decide something after thinking",
+        "peak" to "the highest point of a mountain or hill",
+        "hook" to "a curved tool for catching fish or hanging things",
+        "dig" to "to make a hole in the ground with a tool or your hands",
+        "tomb" to "a place where a dead person is buried",
+        "soil" to "the brown earth that plants grow in",
+        "separate" to "to divide two or more things so they are not together",
+        "grammar" to "the rules for putting words together correctly in a language",
+        "bud" to "a small new part of a plant that will become a leaf or a flower",
+        "fairy" to "a small magic person in stories who can fly",
+        "chase" to "to run after someone or something to catch them",
+        "bruise" to "a dark mark on your skin that appears after you hit it",
+        "jail" to "a building where people who break the law are kept",
+        "loosen" to "to make something less tight or free to move",
+        "direction" to "the way in which someone or something moves or points",
+        "ax" to "a tool with a sharp metal blade for cutting wood",
+        "string" to "a thin rope used for tying things",
+        "slip" to "to slide suddenly and fall or almost fall",
+        "lunar" to "relating to the moon or the moon's cycle",
+        "beverage" to "a drink, such as water, juice, or tea",
+        "calm" to "peaceful and quiet; not moving or excited",
+        "earn" to "to get money by working",
+        "chimney" to "a tall pipe that takes smoke from a fire up out of a building",
+        "palm" to "the flat inside part of your hand",
+        "eager" to "wanting to do something very much",
+        "equal" to "the same in size, number, or amount",
+        "wrinkle" to "a small line or fold on skin or clothes",
+        "tickle" to "to touch someone lightly so that they laugh"
+    )
+
+    fun defOf(word: String): String = DEFS[word.trim().lowercase(Locale.ROOT)] ?: ""
+    fun has(word: String): Boolean = defOf(word).isNotEmpty()
+}
+
+/** 대상 아이 → 학년 난이도 (이산 중3 · 이서 중1 · 이설·이수·이솔 초6) */
+enum class ExamLevel(val grade: String, val desc: String) {
+    MID3("중3", "문맥/예문 빈칸 + 4지선다 혼합"),
+    MID1("중1", "쉬운 문장/대화 빈칸 + 영영풀이/2지선다 혼합"),
+    ELE6("초6", "기초 빈칸 + 2지선다 + 뜻 맞추기 혼합")
+}
+
+fun examLevelFor(kid: String): ExamLevel = when (kid.trim()) {
+    "이산" -> ExamLevel.MID3
+    "이서" -> ExamLevel.MID1
+    else -> ExamLevel.ELE6
+}
+
+fun examGradeFor(kid: String): String = examLevelFor(kid).grade
+
+/** 선택 기간(시작일 ~ 종료일, 양끝 포함)에 날짜가 든 단어만 — 날짜·단어 순. 잘못된 기간이면 빈 목록 */
+fun wordsInRange(words: List<WordEntry>, start: String, end: String): List<WordEntry> {
+    val s = start.trim()
+    val e = end.trim()
+    if (!validDateStr(s) || !validDateStr(e) || s > e) return emptyList()
+    return words
+        .filter { it.date.trim() >= s && it.date.trim() <= e }
+        .sortedWith(compareBy<WordEntry> { it.date }.thenBy { it.word })
+}
+
+/** 빠른 선택 — "전체 28개"(단어 데이터 전체 기간) · "최근 7일" · "최근 14일"(오늘 기준, 양끝 포함) */
+fun examQuickRange(quick: String, today: String, words: List<WordEntry>): Pair<String, String> {
+    return when (quick) {
+        "최근 7일" -> plusDays(today, -6) to today
+        "최근 14일" -> plusDays(today, -13) to today
+        else -> {
+            val dates = words.map { it.date.trim() }.filter { validDateStr(it) }
+            val s = dates.minOrNull() ?: EXAM_FULL_START
+            val e = dates.maxOrNull() ?: EXAM_FULL_END
+            s to e
+        }
+    }
+}
+
+/** 문제 유형 */
+enum class QType(val label: String) {
+    SENTENCE_BLANK_WRITE("예문 빈칸"),
+    SENTENCE_BLANK_CHOICE("예문 빈칸 선택형"),
+    DIALOG_BLANK_WRITE("대화 빈칸"),
+    DEF_CHOICE("영영풀이"),
+    MEANING_CHOICE("뜻 → 단어"),
+    WORD_MEANING_MATCH("뜻 맞추기"),
+    BASIC_BLANK_WRITE("기초 빈칸")
+}
+
+/**
+ * 시험지 한 문제.
+ *  - options 가 비어 있으면 주관식(빈칸 쓰기) — hint 에 "(첫 글자 X, N글자)" 가 들어간다.
+ *  - options 가 있으면 선택형(4지선다/2지선다) — answer 는 보기 중 정답 문자열.
+ *  - ko 는 항상 비어 있지 않다 — PDF 에 `[한글 해석] ko` 로 찍힌다.
+ *  - answerWord 는 언제나 words28.json 의 원형 단어(어형 변형 없음).
+ */
+data class ExamQuestion(
+    val no: Int,
+    val kind: QType,
+    val typeLabel: String,
+    val instruction: String,
+    val mainText: String,
+    val ko: String,
+    val hint: String,
+    val options: List<String>,
+    val answer: String,
+    val answerWord: String,
+    val answerMean: String,
+    val answerPos: String
+) {
+    val subjective: Boolean get() = options.isEmpty()
+    /** 선택형 정답 보기 번호(0부터) — 주관식이면 -1 */
+    val answerIndex: Int get() = options.indexOf(answer)
+    val score: Int get() = EXAM_POINTS_PER_Q
+}
+
+/** 시험지 한 장 — 문제 순서와 같은 순서의 단어(정답·변형 해설표용) */
+data class ExamPaper(
+    val kid: String,
+    val grade: String,
+    val level: ExamLevel,
+    val start: String,
+    val end: String,
+    val poolCount: Int,
+    val questions: List<ExamQuestion>,
+    val words: List<WordEntry>
+) {
+    val count: Int get() = questions.size
+    /** 만점 = 문제 수 × 10점 (10문제면 100점) */
+    val totalPoints: Int get() = count * EXAM_POINTS_PER_Q
+}
+
+/** 보기 기호 ①②③④⑤ */
+fun choiceMark(index: Int): String = listOf("①", "②", "③", "④", "⑤")[index.coerceIn(0, 4)]
+
+/** 정답 표시 — 주관식 "judge" · 선택형 "② judge" */
+fun examAnswerDisplay(q: ExamQuestion): String =
+    if (q.answerIndex >= 0) "${choiceMark(q.answerIndex)} ${q.answer}" else q.answer
+
+/** 주관식 힌트 — "(첫 글자 j, 5글자)" */
+fun blankHint(word: String): String {
+    val w = word.trim()
+    if (w.isEmpty()) return ""
+    return "(첫 글자 ${w.first().lowercaseChar()}, ${w.length}글자)"
+}
+
+/** 기초 빈칸 글자 틀 — "judge" → "j _ _ _ _" */
+fun letterPattern(word: String): String {
+    val w = word.trim()
+    if (w.isEmpty()) return ""
+    return w.mapIndexed { i, c -> if (i == 0) c.toString() else "_" }.joinToString(" ")
+}
+
+/** 예문에서 원형 단어(대소문자 무시, 낱말 경계) 한 곳만 "______" 로 바꾼다. 원형이 없으면 null */
+fun sentenceWithBlank(exEn: String, word: String): String? {
+    val w = word.trim()
+    if (w.isEmpty()) return null
+    val m = Regex("(?i)(?<![A-Za-z])" + Regex.escape(w) + "(?![A-Za-z])").find(exEn) ?: return null
+    return exEn.substring(0, m.range.first) + "______" + exEn.substring(m.range.last + 1)
+}
+
+private fun hasForm(s: String): Boolean {
+    val t = s.trim()
+    return t.isNotEmpty() && t != "—" && t != "-"
+}
+
+/** 어형 변형 해설 — 복수 · 과거 · 진행/3인칭 · 파생어 (words28.json 의 pl/past/ing/deriv 그대로) */
+fun inflectionNote(w: WordEntry): String {
+    val parts = ArrayList<String>()
+    if (hasForm(w.pl)) parts.add("복수 ${w.pl.trim()}")
+    if (hasForm(w.past)) parts.add("과거 ${w.past.trim()}")
+    if (hasForm(w.ing)) parts.add("진행·3인칭 ${w.ing.trim()}")
+    if (hasForm(w.deriv)) parts.add("파생·참고 ${w.deriv.trim()}")
+    return if (parts.isEmpty()) "변형 없음 (원형 그대로)" else parts.joinToString(" · ")
+}
+
+/** 저장 파일 이름 — 영단어_시험지_{이름}_{학년}_{YYYYMMDD}.pdf */
+fun examFileName(kid: String, grade: String, dateIso: String): String {
+    val d = dateIso.trim().replace("-", "").replace(".", "")
+    return "영단어_시험지_${kid.trim()}_${grade.trim()}_$d.pdf"
+}
+
+/** 학년별 문제 유형 순서 (10문제 기준 — 기간 단어가 10개 미만이면 앞에서부터 count 개) */
+fun examKindPlan(level: ExamLevel, count: Int): List<QType> {
+    val base: List<QType> = when (level) {
+        ExamLevel.MID3 -> listOf(
+            QType.SENTENCE_BLANK_WRITE, QType.SENTENCE_BLANK_CHOICE,
+            QType.SENTENCE_BLANK_WRITE, QType.SENTENCE_BLANK_CHOICE,
+            QType.SENTENCE_BLANK_WRITE, QType.SENTENCE_BLANK_CHOICE,
+            QType.SENTENCE_BLANK_WRITE, QType.SENTENCE_BLANK_CHOICE,
+            QType.SENTENCE_BLANK_WRITE, QType.SENTENCE_BLANK_CHOICE
+        )
+        ExamLevel.MID1 -> listOf(
+            QType.DIALOG_BLANK_WRITE, QType.DEF_CHOICE, QType.SENTENCE_BLANK_WRITE, QType.MEANING_CHOICE, QType.DEF_CHOICE,
+            QType.DIALOG_BLANK_WRITE, QType.SENTENCE_BLANK_WRITE, QType.MEANING_CHOICE, QType.DEF_CHOICE, QType.SENTENCE_BLANK_WRITE
+        )
+        ExamLevel.ELE6 -> listOf(
+            QType.BASIC_BLANK_WRITE, QType.WORD_MEANING_MATCH, QType.MEANING_CHOICE,
+            QType.BASIC_BLANK_WRITE, QType.WORD_MEANING_MATCH, QType.MEANING_CHOICE,
+            QType.BASIC_BLANK_WRITE, QType.WORD_MEANING_MATCH, QType.MEANING_CHOICE,
+            QType.BASIC_BLANK_WRITE
+        )
+    }
+    if (count <= 0) return emptyList()
+    return (0 until count).map { base[it % base.size] }
+}
+
+/** 보기 수 — 중3 4지선다 · 중1/초6 2지선다 */
+fun examOptionCount(level: ExamLevel): Int = if (level == ExamLevel.MID3) 4 else 2
+
+/** 오답 보기 단어 고르기 — 같은 단어·같은 뜻 제외, 기간 단어 먼저 → 전체 28단어에서 채움 */
+private fun pickDistractors(w: WordEntry, n: Int, pool: List<WordEntry>, all: List<WordEntry>, rnd: java.util.Random): List<WordEntry> {
+    val out = ArrayList<WordEntry>()
+    val seenWords = HashSet<String>()
+    seenWords.add(w.word.trim().lowercase(Locale.ROOT))
+    fun takeFrom(src: List<WordEntry>) {
+        for (c in src.shuffled(rnd)) {
+            if (out.size >= n) return
+            val lw = c.word.trim().lowercase(Locale.ROOT)
+            if (lw in seenWords || c.mean.trim() == w.mean.trim()) continue
+            seenWords.add(lw)
+            out.add(c)
+        }
+    }
+    takeFrom(pool)
+    takeFrom(all)
+    return out
+}
+
+private fun qTypeLabel(kind: QType, optionCount: Int): String = when (kind) {
+    QType.SENTENCE_BLANK_WRITE, QType.DIALOG_BLANK_WRITE, QType.BASIC_BLANK_WRITE -> "${kind.label} (주관식)"
+    else -> "${kind.label} (${optionCount}지선다)"
+}
+
+private fun makeBasicBlank(no: Int, w: WordEntry): ExamQuestion = ExamQuestion(
+    no = no,
+    kind = QType.BASIC_BLANK_WRITE,
+    typeLabel = qTypeLabel(QType.BASIC_BLANK_WRITE, 0),
+    instruction = "다음 뜻에 알맞은 영어 단어를 빈칸에 써넣으시오.",
+    mainText = "${w.mean.trim()}\n${letterPattern(w.word)}",
+    ko = w.exKo.trim(),
+    hint = blankHint(w.word),
+    options = emptyList(),
+    answer = w.word,
+    answerWord = w.word,
+    answerMean = w.mean,
+    answerPos = w.pos
+)
+
+private fun buildQuestion(
+    no: Int,
+    kind: QType,
+    w: WordEntry,
+    level: ExamLevel,
+    pool: List<WordEntry>,
+    all: List<WordEntry>,
+    rnd: java.util.Random
+): ExamQuestion {
+    val nOpt = examOptionCount(level)
+    fun enOptions(n: Int): List<String> =
+        (listOf(w.word) + pickDistractors(w, n - 1, pool, all, rnd).map { it.word }).shuffled(rnd)
+
+    fun koOptions(n: Int): List<String> =
+        (listOf(w.mean) + pickDistractors(w, n - 1, pool, all, rnd).map { it.mean }).shuffled(rnd)
+
+    return when (kind) {
+        QType.SENTENCE_BLANK_WRITE -> {
+            val blanked = sentenceWithBlank(w.exEn, w.word)
+            if (blanked == null) makeBasicBlank(no, w)
+            else ExamQuestion(
+                no = no,
+                kind = QType.SENTENCE_BLANK_WRITE,
+                typeLabel = qTypeLabel(QType.SENTENCE_BLANK_WRITE, 0),
+                instruction = "다음 문장의 빈칸에 알맞은 영어 단어를 쓰시오.",
+                mainText = blanked,
+                ko = w.exKo.trim(),
+                hint = blankHint(w.word),
+                options = emptyList(),
+                answer = w.word,
+                answerWord = w.word,
+                answerMean = w.mean,
+                answerPos = w.pos
+            )
+        }
+        QType.SENTENCE_BLANK_CHOICE -> {
+            val blanked = sentenceWithBlank(w.exEn, w.word)
+            if (blanked == null) {
+                buildQuestion(no, QType.DEF_CHOICE, w, level, pool, all, rnd)
+            } else {
+                ExamQuestion(
+                    no = no,
+                    kind = QType.SENTENCE_BLANK_CHOICE,
+                    typeLabel = qTypeLabel(QType.SENTENCE_BLANK_CHOICE, nOpt),
+                    instruction = "다음 문장의 빈칸에 알맞은 단어를 고르시오.",
+                    mainText = blanked,
+                    ko = w.exKo.trim(),
+                    hint = "",
+                    options = enOptions(nOpt),
+                    answer = w.word,
+                    answerWord = w.word,
+                    answerMean = w.mean,
+                    answerPos = w.pos
+                )
+            }
+        }
+        QType.DIALOG_BLANK_WRITE -> ExamQuestion(
+            no = no,
+            kind = QType.DIALOG_BLANK_WRITE,
+            typeLabel = qTypeLabel(QType.DIALOG_BLANK_WRITE, 0),
+            instruction = "대화의 빈칸에 알맞은 영어 단어를 쓰시오.",
+            mainText = "A: What is \"${w.mean.trim()}\" in English?\nB: ______",
+            ko = w.exKo.trim(),
+            hint = blankHint(w.word),
+            options = emptyList(),
+            answer = w.word,
+            answerWord = w.word,
+            answerMean = w.mean,
+            answerPos = w.pos
+        )
+        QType.DEF_CHOICE -> {
+            val def = WordDefs.defOf(w.word)
+            if (def.isEmpty()) {
+                ExamQuestion(
+                    no = no,
+                    kind = QType.MEANING_CHOICE,
+                    typeLabel = qTypeLabel(QType.MEANING_CHOICE, nOpt),
+                    instruction = "다음 우리말 뜻에 알맞은 영어 단어를 고르시오.",
+                    mainText = "뜻: ${w.mean.trim()}",
+                    ko = w.exKo.trim(),
+                    hint = "",
+                    options = enOptions(nOpt),
+                    answer = w.word,
+                    answerWord = w.word,
+                    answerMean = w.mean,
+                    answerPos = w.pos
+                )
+            } else {
+                ExamQuestion(
+                    no = no,
+                    kind = QType.DEF_CHOICE,
+                    typeLabel = qTypeLabel(QType.DEF_CHOICE, nOpt),
+                    instruction = "다음 영영풀이에 알맞은 단어를 고르시오.",
+                    mainText = def,
+                    ko = w.mean.trim(),
+                    hint = "",
+                    options = enOptions(nOpt),
+                    answer = w.word,
+                    answerWord = w.word,
+                    answerMean = w.mean,
+                    answerPos = w.pos
+                )
+            }
+        }
+        QType.MEANING_CHOICE -> ExamQuestion(
+            no = no,
+            kind = QType.MEANING_CHOICE,
+            typeLabel = qTypeLabel(QType.MEANING_CHOICE, nOpt),
+            instruction = "다음 우리말 뜻에 알맞은 영어 단어를 고르시오.",
+            mainText = "뜻: ${w.mean.trim()}",
+            ko = w.exKo.trim(),
+            hint = "",
+            options = enOptions(nOpt),
+            answer = w.word,
+            answerWord = w.word,
+            answerMean = w.mean,
+            answerPos = w.pos
+        )
+        QType.WORD_MEANING_MATCH -> ExamQuestion(
+            no = no,
+            kind = QType.WORD_MEANING_MATCH,
+            typeLabel = qTypeLabel(QType.WORD_MEANING_MATCH, nOpt),
+            instruction = "다음 영어 단어의 뜻으로 알맞은 것을 고르시오.",
+            mainText = w.word,
+            ko = w.exKo.trim(),
+            hint = "",
+            options = koOptions(nOpt),
+            answer = w.mean,
+            answerWord = w.word,
+            answerMean = w.mean,
+            answerPos = w.pos
+        )
+        QType.BASIC_BLANK_WRITE -> makeBasicBlank(no, w)
+    }
+}
+
+/**
+ * 시험지 만들기 — 선택 기간 단어 중 랜덤 10문제(기간 단어가 10개 미만이면 있는 만큼) × 10점.
+ *  - 워드뱅크 없음 · 모든 문항 ko([한글 해석]) 있음 · 주관식은 (첫 글자, 글자 수) 힌트
+ *  - 정답은 언제나 원형 단어(어형 변형 없음) · 같은 단어 중복 출제 없음
+ */
+fun generateExam(words: List<WordEntry>, kid: String, start: String, end: String, seed: Long): ExamPaper {
+    val level = examLevelFor(kid)
+    val pool = wordsInRange(words, start, end)
+    val rnd = java.util.Random(seed)
+    val picked = pool.shuffled(rnd).take(EXAM_MAX_QUESTIONS)
+    val plan = examKindPlan(level, picked.size)
+    val questions = ArrayList<ExamQuestion>()
+    val used = ArrayList<WordEntry>()
+    for ((i, w) in picked.withIndex()) {
+        questions.add(buildQuestion(i + 1, plan[i], w, level, pool, words, rnd))
+        used.add(w)
+    }
+    return ExamPaper(
+        kid = kid.trim(),
+        grade = level.grade,
+        level = level,
+        start = start.trim(),
+        end = end.trim(),
+        poolCount = pool.size,
+        questions = questions,
+        words = used
+    )
+}

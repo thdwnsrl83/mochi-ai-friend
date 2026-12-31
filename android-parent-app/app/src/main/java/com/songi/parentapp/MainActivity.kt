@@ -19,6 +19,7 @@ import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -140,6 +141,22 @@ class MainActivity : AppCompatActivity() {
     private lateinit var studySummaryTv: TextView
     private lateinit var studyBox: LinearLayout
 
+    /* ── 5탭 영단어 공부 · 📄 시험지 PDF 만들기 (v1.1) ── */
+    private var examWords: List<WordEntry> = emptyList()
+    private var examStart = EXAM_FULL_START
+    private var examEnd = EXAM_FULL_END
+    private var examKid = "이산"
+    private lateinit var examStartEt: EditText
+    private lateinit var examEndEt: EditText
+    private lateinit var examCountTv: TextView
+    private lateinit var examGradeTv: TextView
+    private lateinit var examPill: PillStrip
+    private lateinit var examMakeBtn: TextView
+    private lateinit var examResultBox: LinearLayout
+    private var examLastPaper: ExamPaper? = null
+    private var examLastBytes: ByteArray? = null
+    private var examLastSaved: ExamPdf.SavedPdf? = null
+
     /* ── 6탭 가족 스케줄 ── */
     private var schedYear = 2026
     private var schedMonth = 12
@@ -182,6 +199,15 @@ class MainActivity : AppCompatActivity() {
         kioskDate = phoneDate
         studyDate = phoneDate
         schedSelectedDate = phoneDate
+
+        // 📄 시험지 PDF — assets/words28.json (28단어) 읽기 · 기본 기간 = 전체 28단어
+        examWords = runCatching {
+            assets.open("words28.json").bufferedReader(Charsets.UTF_8).use { ParentsApi.parseWordsJson(it.readText()) }
+        }.getOrElse { emptyList() }
+        val (fs, fe) = examQuickRange("전체 28개", phoneDate, examWords)
+        examStart = fs
+        examEnd = fe
+        examKid = K.KIDS[0]
 
         root = FrameLayout(this).apply { setBackgroundColor(color(R.color.bg)) }
         setContentView(root)
@@ -2175,9 +2201,259 @@ class MainActivity : AppCompatActivity() {
 
         studyBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         addV(col, studyBox, 6)
+
+        buildExamCard(col)
+    }
+
+    /* ══════════ 5탭+ 📄 시험지 PDF 만들기 — 기간 · 아이(학년 난이도) · 저장/공유/인쇄 ══════════ */
+
+    private fun examSpanLabel(): String = if (examWords.isEmpty()) {
+        "$EXAM_FULL_START ~ $EXAM_FULL_END"
+    } else {
+        val ds = examWords.map { it.date }.filter { validDateStr(it) }
+        "${ds.minOrNull() ?: EXAM_FULL_START} ~ ${ds.maxOrNull() ?: EXAM_FULL_END}"
+    }
+
+    private fun buildExamCard(col: LinearLayout) {
+        val examCard = card(18, 14)
+        examCard.addView(Ui.text(this, "📄 시험지 PDF 만들기", 19.5f, R.color.green_900, true))
+        examCard.addView(Ui.text(this, "기간에 속한 단어로 랜덤 10문제 × 10점 (100점 만점) · 워드뱅크 없음 · 모든 문항 [한글 해석] · 주관식 (첫 글자, 글자 수) 힌트 · 원형 단어만 출제", 12f, R.color.text_secondary).apply {
+            setPadding(0, dp(3), 0, 0)
+        })
+        examCard.addView(Ui.text(this, "A4 2쪽 — 1쪽 시험지 · 2쪽 정답 및 변형 해설표 · 단어 날짜 ${examSpanLabel()}", 12f, R.color.text_muted).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+
+        // 빠른 선택 — 전체 28개 · 최근 7일 · 최근 14일 · 직접 선택
+        val quickRow = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val quickBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for (q in listOf("전체 28개", "최근 7일", "최근 14일", "직접 선택")) {
+            val b = Ui.button(this, q, 12.5f, R.color.green_100, R.color.green_700, 0, 10, 11, 7) { applyExamQuick(q) }
+            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.marginEnd = dp(6)
+            quickBox.addView(b, lp)
+        }
+        quickRow.addView(quickBox)
+        addV(examCard, quickRow, 8)
+
+        examCard.addView(fieldLabel("기간 — 시작일 ~ 종료일 (눌러서 달력 선택)"))
+        examStartEt = editBox("YYYY-MM-DD", InputType.TYPE_CLASS_TEXT, examStart)
+        attachDatePicker(examStartEt)
+        examEndEt = editBox("YYYY-MM-DD", InputType.TYPE_CLASS_TEXT, examEnd)
+        attachDatePicker(examEndEt)
+        val dateWatcher = object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateExamCount()
+            }
+        }
+        examStartEt.addTextChangedListener(dateWatcher)
+        examEndEt.addTextChangedListener(dateWatcher)
+        val dateRow = hRow()
+        dateRow.addView(examStartEt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        dateRow.addView(Ui.text(this, " ~ ", 15f, R.color.text_secondary, true).apply { setPadding(dp(4), 0, dp(4), 0) })
+        dateRow.addView(examEndEt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addV(examCard, dateRow, 0)
+
+        examCountTv = Ui.text(this, "", 14.5f, R.color.green_700, true).apply { setPadding(0, dp(8), 0, 0) }
+        examCard.addView(examCountTv)
+
+        examCard.addView(fieldLabel("대상 아이 (학년별 난이도 자동)"))
+        examPill = PillStrip(this, K.KIDS, K.KIDS, examKid, small = true) { v ->
+            examKid = v
+            updateExamCount()
+        }
+        examCard.addView(examPill.root)
+        examGradeTv = Ui.text(this, "", 13.5f, R.color.text_primary, true).apply { setPadding(0, dp(6), 0, 0) }
+        examCard.addView(examGradeTv)
+
+        examMakeBtn = Ui.button(this, "📄 시험지 PDF 만들기", 15f, R.color.green_600, R.color.white, 0, 12, 14, 12) {
+            makeExamPdf()
+        }
+        addV(examCard, examMakeBtn, 10)
+        examCard.addView(Ui.text(this, "저장: 다운로드 폴더 (영단어_시험지_이름_학년_날짜.pdf) · 공유 / 인쇄로 카카오톡·프린터로 보내요", 11.5f, R.color.text_muted).apply {
+            setPadding(0, dp(6), 0, 0)
+        })
+
+        examResultBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addV(examCard, examResultBox, 0)
+
+        addV(col, examCard, 22)
+        updateExamCount()
+    }
+
+    /** 기간 · 대상 아이가 바뀔 때마다 대상 단어 수와 학년 난이도를 실시간 표시 */
+    private fun updateExamCount() {
+        if (!::examCountTv.isInitialized || !::examGradeTv.isInitialized) return
+        val kid = examKid
+        val level = examLevelFor(kid)
+        examGradeTv.text = "$kid → ${level.grade} 난이도 · ${level.desc}"
+        if (examWords.isEmpty()) {
+            examCountTv.text = "단어 데이터(words28.json)를 읽지 못했어요"
+            examCountTv.setTextColor(color(R.color.red_600))
+            return
+        }
+        val s = examStartEt.text.toString().trim()
+        val e = examEndEt.text.toString().trim()
+        if (!validDateStr(s) || !validDateStr(e)) {
+            examCountTv.text = "날짜를 YYYY-MM-DD 형식으로 넣어 주세요"
+            examCountTv.setTextColor(color(R.color.red_600))
+            return
+        }
+        if (s > e) {
+            examCountTv.text = "시작일이 종료일보다 늦어요"
+            examCountTv.setTextColor(color(R.color.red_600))
+            return
+        }
+        val n = wordsInRange(examWords, s, e).size
+        if (n == 0) {
+            examCountTv.text = "이 기간에는 단어가 없어요 (단어 날짜 ${examSpanLabel()})"
+            examCountTv.setTextColor(color(R.color.red_600))
+            return
+        }
+        val qn = Math.min(EXAM_MAX_QUESTIONS, n)
+        examCountTv.setTextColor(color(R.color.green_700))
+        examCountTv.text = "대상 단어 ${n}개 → ${qn}문제 × ${EXAM_POINTS_PER_Q}점 = ${qn * EXAM_POINTS_PER_Q}점 만점"
+    }
+
+    private fun applyExamQuick(q: String) {
+        if (q == "직접 선택") {
+            val start0 = examStartEt.text.toString().trim().let { if (validDateStr(it)) it else EXAM_FULL_START }
+            pickExamDate(start0) { picked ->
+                examStartEt.setText(picked)
+                val curEnd = examEndEt.text.toString().trim()
+                if (!validDateStr(curEnd) || curEnd < picked) {
+                    examEndEt.setText(picked)
+                } else {
+                    updateExamCount()
+                }
+                val end0 = examEndEt.text.toString().trim().let { if (validDateStr(it)) it else picked }
+                pickExamDate(end0) { e2 -> examEndEt.setText(e2) }
+            }
+            return
+        }
+        val (s, e) = examQuickRange(q, Ui.todayStr(), examWords)
+        examStartEt.setText(s)
+        examEndEt.setText(e)
+        updateExamCount()
+    }
+
+    private fun pickExamDate(initial: String, onPick: (String) -> Unit) {
+        val d = try {
+            LocalDate.parse(initial.trim())
+        } catch (_: Throwable) {
+            LocalDate.now(K.KST)
+        }
+        DatePickerDialog(this, { _, y, m, dd ->
+            onPick(String.format(Locale.KOREA, "%04d-%02d-%02d", y, m + 1, dd))
+        }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+    }
+
+    /** 시험지 만들기 — 랜덤 10문제(기간 단어가 10개 미만이면 그만큼) → A4 PDF 2쪽 → 다운로드 저장 */
+    private fun makeExamPdf() {
+        if (examWords.isEmpty()) {
+            toast("단어 데이터를 읽지 못했어요")
+            return
+        }
+        val s = examStartEt.text.toString().trim()
+        val e = examEndEt.text.toString().trim()
+        if (!validDateStr(s) || !validDateStr(e)) {
+            toast("날짜는 YYYY-MM-DD 형식으로 넣어 주세요")
+            return
+        }
+        if (s > e) {
+            toast("시작일이 종료일보다 늦어요")
+            return
+        }
+        if (wordsInRange(examWords, s, e).isEmpty()) {
+            toast("이 기간에는 단어가 없어요")
+            return
+        }
+        val kid = examKid
+        examMakeBtn.isEnabled = false
+        examMakeBtn.alpha = 0.6f
+        val seed = System.nanoTime() xor java.util.Random().nextLong()
+        toast("시험지 PDF 만드는 중…")
+        io.execute {
+            val r = runCatching {
+                val paper = generateExam(examWords, kid, s, e, seed)
+                val bytes = ExamPdf.build(paper)
+                val name = examFileName(paper.kid, paper.grade, Ui.todayStr())
+                val saved = ExamPdf.save(this, name, bytes)
+                Triple(paper, bytes, saved)
+            }
+            handler.post {
+                if (isFinishing || isDestroyed) return@post
+                examMakeBtn.isEnabled = true
+                examMakeBtn.alpha = 1f
+                r.onSuccess { (paper, bytes, saved) ->
+                    examLastPaper = paper
+                    examLastBytes = bytes
+                    examLastSaved = saved
+                    renderExamResult(paper, saved)
+                    toast("시험지 PDF 저장 완료 · ${saved.location}")
+                }.onFailure { ex ->
+                    toast("시험지 PDF 만들기 실패: ${ex.message ?: ex.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
+    private fun renderExamResult(paper: ExamPaper, saved: ExamPdf.SavedPdf) {
+        examResultBox.removeAllViews()
+        addDivider(examResultBox, 12, 10)
+        examResultBox.addView(Ui.text(this, "✅ 시험지 저장 완료", 16.5f, R.color.green_900, true))
+        examResultBox.addView(Ui.text(this, "${paper.kid} · ${paper.grade} · ${paper.count}문제 × ${EXAM_POINTS_PER_Q}점 (만점 ${paper.totalPoints}점) · ${paper.start} ~ ${paper.end} (${paper.poolCount}단어 중 랜덤)", 12.5f, R.color.text_secondary).apply {
+            setPadding(0, dp(3), 0, 0)
+        })
+        examResultBox.addView(Ui.text(this, "📁 ${saved.location}", 13f, R.color.green_700, true).apply {
+            setPadding(0, dp(6), 0, 0)
+        })
+        examResultBox.addView(Ui.text(this, saved.fileName, 11.5f, R.color.text_muted).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+        val ansLine = paper.questions.joinToString(" · ") { "${it.no} ${examAnswerDisplay(it)}" }
+        examResultBox.addView(Ui.text(this, "정답: $ansLine", 12.5f, R.color.text_primary).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
+
+        val btnRow = hRow()
+        btnRow.addView(Ui.button(this, "📤 공유 / 인쇄", 13.5f, R.color.green_600, R.color.white, 0, 11, 12, 9) { shareExam() })
+        val pBtn = Ui.button(this, "🖨️ 인쇄", 13.5f, R.color.green_100, R.color.green_700, 0, 11, 12, 9) { printExam() }
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.marginStart = dp(6)
+        btnRow.addView(pBtn, lp)
+        addV(examResultBox, btnRow, 10)
+
+        val again = Ui.button(this, "🔄 다른 문제로 다시 만들기", 13f, R.color.green_100, R.color.green_700, 0, 11, 12, 8) { makeExamPdf() }
+        addV(examResultBox, again, 6)
+        examResultBox.addView(Ui.text(this, "공유 / 인쇄 → 카카오톡·드라이브·프린터 앱으로 2쪽 PDF 를 보내요. 다시 만들면 같은 기간에서 새로운 랜덤 문제가 나와요.", 11.5f, R.color.text_muted).apply {
+            setPadding(0, dp(5), 0, 0)
+        })
+    }
+
+    private fun shareExam() {
+        val saved = examLastSaved ?: return
+        try {
+            startActivity(ExamPdf.shareIntent(this, saved))
+        } catch (e: Throwable) {
+            toast("공유할 앱을 찾지 못했어요: ${e.message ?: ""}")
+        }
+    }
+
+    private fun printExam() {
+        val saved = examLastSaved ?: return
+        val bytes = examLastBytes ?: return
+        try {
+            ExamPdf.print(this, saved, bytes)
+        } catch (e: Throwable) {
+            toast("인쇄를 열지 못했어요: ${e.message ?: ""}")
+        }
     }
 
     private fun renderStudy() {
+        updateExamCount()
         val v = vac ?: return
         val logs = filterStudyLogs(v.studyLogs, studyDate, studyKid)
         val totalSec = logs.sumOf { it.seconds }

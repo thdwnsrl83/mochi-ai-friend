@@ -120,3 +120,19 @@ data class SnackMenu(
 )
 
 data class KioskData(val records: List<ChipRecord>, val snacks: List<SnackMenu>)
+
+/** 영단어 28단어 (assets/words28.json) 한 줄 — 단어·날짜·품사·뜻·발음·어형 변형·예문 */
+data class WordEntry(
+    val word: String,
+    val date: String,
+    val pos: String,
+    val mean: String,
+    val pron: String,
+    val past: String,
+    val ing: String,
+    val pl: String,
+    val deriv: String,
+    val tip: String,
+    val exEn: String,
+    val exKo: String
+)

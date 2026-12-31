@@ -412,6 +412,40 @@ object ParentsApi {
 
     fun deleteSnack(code: String): JSONObject = postJson(CHIP_API, JSONObject().put("action", "deleteSnack").put("code", code))
 
+    /* ─────────────────────────── 영단어 28단어 (assets/words28.json) ─────────────────────────── */
+
+    /** assets/words28.json (애들용 앱과 같은 파일) → 28단어 목록. 형식이 어긋나면 빈 목록. */
+    fun parseWordsJson(text: String): List<WordEntry> {
+        val out = ArrayList<WordEntry>()
+        try {
+            val arr = JSONArray(text)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val word = o.optString("word", "").trim()
+                if (word.isEmpty()) continue
+                out.add(
+                    WordEntry(
+                        word = word,
+                        date = o.optString("date", "").trim(),
+                        pos = o.optString("pos", "").trim(),
+                        mean = o.optString("mean", "").trim(),
+                        pron = o.optString("pron", "").trim(),
+                        past = o.optString("past", "—").trim(),
+                        ing = o.optString("ing", "—").trim(),
+                        pl = o.optString("pl", "—").trim(),
+                        deriv = o.optString("deriv", "—").trim(),
+                        tip = o.optString("tip", "").trim(),
+                        exEn = o.optString("exEn", "").trim(),
+                        exKo = o.optString("exKo", "").trim()
+                    )
+                )
+            }
+        } catch (_: Throwable) {
+            return emptyList()
+        }
+        return out
+    }
+
     /* ─────────────────────────── 작은 파싱 도우미 ─────────────────────────── */
 
     private fun optBool(o: JSONObject, key: String): Boolean {

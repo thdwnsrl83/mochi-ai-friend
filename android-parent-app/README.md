@@ -1,11 +1,11 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.0
+# 우리집 부모님 (SongiParentApp.apk) v1.1
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.0** (`versionCode 1`, `versionName 1.0`)
+- 버전: **v1.1** (`versionCode 2`, `versionName 1.1`) — v1.0(6탭 그대로) + 「영단어 공부」 탭의 **📄 시험지 PDF 만들기**
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라 없음)
 - 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 5**) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
 
@@ -62,6 +62,34 @@
 - 부모님 **추가 · 수정 · 삭제**(분/초 입력 → 보상 칩 미리보기, 정산완료 체크박스)
 - 데이터: `StudyLog` 시트 (`saveStudyLog` / `deleteStudyLog` / `list.studyLogs`)
 
+### 5탭+ 📄 시험지 PDF 만들기 (v1.1 추가 — 영단어 공부 탭 맨 아래 카드)
+- **기간 선택:** 시작일 ~ 종료일 (`YYYY-MM-DD`, 눌러서 달력 선택) — 기본값 **`2026-12-07 ~ 2027-01-03` (전체 28단어)**
+  - 빠른 선택 버튼: **`전체 28개` · `최근 7일` · `최근 14일` · `직접 선택`** (`최근 7/14일` 은 오늘 기준 양끝 포함 · `직접 선택` 은 시작일→종료일 달력)
+  - 해당 기간 단어 수 실시간 표시: `대상 단어 28개 → 10문제 × 10점 = 100점 만점` (단어가 없으면 빨간 안내)
+- **대상 아이 선택 — 학년별 난이도 자동:**
+  | 아이 | 학년 | 유형 (10문제) |
+  |---|---|---|
+  | 이산 | **중3** | 문맥/예문 빈칸 (주관식) 5 + 예문 빈칸 **4지선다** 5 |
+  | 이서 | **중1** | 쉬운 문장/대화 빈칸 (주관식) + **영영풀이 2지선다** + 뜻 → 단어 2지선다 |
+  | 이설 · 이수 · 이솔 | **초6** | 기초 빈칸 (첫 글자 + `j _ _ _ _` 틀) + 뜻 → 단어 2지선다 + **뜻 맞추기 2지선다** |
+- **출제 규칙:**
+  - 기간 단어 중 **랜덤 10문제 × 10점 = 100점 만점** (`EXAM_MAX_QUESTIONS = 10`, `EXAM_POINTS_PER_Q = 10`) — 기간 단어가 10개 미만이면 있는 만큼 (만점 = 문제 수 × 10점)
+  - 같은 단어 중복 출제 0 · **워드뱅크 없음** (주관식은 보기 없음, 선택형은 2/4개만)
+  - **모든 문항에 `[한글 해석]`** (예문이면 `exKo`, 영영풀이면 뜻, 뜻 → 단어면 예문 해석)
+  - **주관식 빈칸에는 `(첫 글자 j, 5글자)` 힌트** (`blankHint`) · 초6 기초 빈칸은 `j _ _ _ _` 글자 틀 (`letterPattern`)
+  - **어형 변형 문제 금지 — 원형 단어만 출제:** 빈칸은 예문에 원형이 낱말로 들어 있을 때만(문장 첫 대문자는 대소문자 무시, `sentenceWithBlank`), 정답·영어 보기 모두 `words28.json` 의 원형 `word`
+  - 중1 영영풀이 28개는 `WordDefs` 에 직접 작성 (정의문에 답 단어가 들어가지 않게 — 단위 테스트로 검사)
+- **A4 PDF 2쪽 (`android.graphics.pdf.PdfDocument`, 595×842pt):**
+  - **1쪽 (시험지):** 제목 `영단어 시험지 · 이산 (중3)` · 기간/문항 줄 · **날짜 / 이름 / 점수 `____ / 100점` 칸** · 1~10번 (지시문 → 본문 → `[한글 해석]` → `답: ______ (첫 글자 …)` 또는 `① ② ③ ④` 보기)
+  - **2쪽 (정답 및 변형 해설표):** 번호 · 정답 · 뜻 · 품사 · **어형 변형 해설**(`복수 · 과거 · 진행·3인칭 · 파생·참고`, `inflectionNote`) · **예문**(영어 + 한글 해석)
+  - 내용이 A4 한 쪽에 들어오도록 글자 배율을 자동으로 고름 (`SCALES` 1.0 → 0.66) · 글꼴은 시스템 sans-serif(한글 지원)
+- **저장 & 공유:**
+  - 파일 이름 **`영단어_시험지_{이름}_{학년}_{YYYYMMDD}.pdf`** (예: `영단어_시험지_이산_중3_20270101.pdf`)
+  - Android 10+ → **`MediaStore` Downloads** (`RELATIVE_PATH = Downloads`, `IS_PENDING`) · Android 8~9 → 앱 전용 Downloads 폴더(권한 없음)
+  - 저장 완료 토스트 + 결과 카드(저장 위치 · 파일 이름 · 정답 한 줄 · 버튼)
+  - **`📤 공유 / 인쇄`** → `FileProvider` URI + `ACTION_SEND`(`application/pdf`) chooser · **`🖨️ 인쇄`** → `PrintManager`(2쪽 PDF 바이트 그대로) · **`🔄 다른 문제로 다시 만들기`** (같은 기간에서 새 랜덤)
+  - 새 권한 없음 — 매니페스트는 `INTERNET` 만 (FileProvider 는 `androidx.core.content.FileProvider`, `res/xml/exam_file_paths.xml` → `cacheDir/exam/`)
+
 ### 6탭 📅 가족 스케줄 (추가 요청)
 - **월간 달력 그리드** `◀ 2026년 12월 ▶` (+ `오늘` 버튼) — 일요일 시작, 일정 있는 날짜에 **색깔 점**(최대 4개), 오늘=연초록 링, 선택 날짜=초록 채움
 - **사람 필터 칩**: `전체 / 가족 / 이산 / 이서 / 이설 / 이수 / 이솔` (`가족` = `가족전체` 일정)
@@ -94,22 +122,26 @@ sh /workspace/work/android-parent-build/rebuild.sh
 
 소스: `app/src/main/java/com/songi/parentapp/`
 - `Models.kt` — 데이터 모델 (Android·org.json 의존 없음)
-- `ParentLogic.kt` — 순수 로직(합산·칩 계산·PC 상태·용돈 통계·스케줄 달력) → 단위 테스트 대상
-- `ParentsApi.kt` — HTTP(리디렉션 처리) + JSON 파싱/전송 + `vacation-time`/`chip-ledger` API
+- `ParentLogic.kt` — 순수 로직(합산·칩 계산·PC 상태·용돈 통계·스케줄 달력·**시험지 출제·힌트·어형 해설·영영풀이**) → 단위 테스트 대상
+- `ParentsApi.kt` — HTTP(리디렉션 처리) + JSON 파싱/전송 + `vacation-time`/`chip-ledger` API + `parseWordsJson`(assets/words28.json)
 - `Ui.kt` — 공통 뷰 도우미 · `DateBarView` · `PillStrip` · `SegTabs`
-- `MainActivity.kt` — 홈 + 6개 화면 + 다이얼로그 + 20초 자동 갱신
+- `ExamPdf.kt` — **v1.1** A4 시험지 PDF 2쪽 그리기(PdfDocument) · MediaStore 저장 · FileProvider 공유 · PrintManager 인쇄
+- `MainActivity.kt` — 홈 + 6개 화면 + 다이얼로그 + 20초 자동 갱신 + 📄 시험지 PDF 카드
+- `assets/words28.json` — 애들용 앱(`android-usage-app`)과 같은 28단어 데이터(단어·뜻·날짜·품사·발음·변형·예문) 그대로 복사
 
-## 검증 (2026-12-31)
+## 검증 (2027-01-01 · v1.1)
 
-- `work/apk-parent-verify/run_tests.sh` — `ParentLogic` 단위 테스트 **121개 전부 OK**
-  (용돈 분류 체크/해제 재계산, PC·핸드폰 합산·필터, 칩별 집계, 밤 9시 정산 표시, PC 온라인/오프라인·행 제목, 50% 칩, 스케줄 달력·필터)
-- `work/apk-parent-verify/verify_apk_parent.py` — 정적 검증 **116개 전부 OK**
-  (badging `com.songi.parentapp` / `versionCode 1` / `versionName 1.0` / `application-label:'우리집 부모님'`, 서명 인증서 일치, 빌드 소스 == 저장소 소스, dex 문자열, 백엔드 헤더·action)
+- `work/apk-parent-verify/run_tests.sh` — `ParentLogic` 단위 테스트 **171개 전부 OK**
+  (v1.0 121개 + 시험지 50개: 기간 필터·28단어 날짜 범위·빠른 선택·학년 매핑·10문제 중복 0·워드뱅크 0건·힌트 정확성·어형 변형 0건·`[한글 해석]` 100%·영영풀이 28개(정의문에 답 단어 0)·파일 이름·10개 미만 기간·랜덤성)
+- `work/apk-parent-verify/verify_apk_parent.py` — 정적 검증 **158개 전부 OK**
+  (badging `com.songi.parentapp` / `versionCode 2` / `versionName 1.1` / `application-label:'우리집 부모님'`, 서명 인증서 `48953edf…2dcb06` 일치, 빌드 소스 == 저장소 소스,
+  APK dex 문자열(시험지 문구·`[한글 해석]` 등) · `assets/words28.json` 내장 == 애들용 앱 파일 · FileProvider · `PdfDocument` 2쪽 · MediaStore · `ACTION_SEND` · PrintManager · 기존 6탭·백엔드 무변경)
 - `work/vacation-time-verify/sim_parent.py` — Apps Script 모의(QuickJS) 테스트 **전부 OK** · 기존 `sim_gs.py`·`check.py` 회귀 없음
 - `work/vacation-time-verify/live_parent_check.py` · `live_schedule_check.py` — 실운영 `/exec` 왕복 검증 후 **테스트 더미 전부 삭제**
   (운영 시트: `Records` 1행·`DeviceUsage` 1행 그대로, `Allowance`·`StudyLog`·`PCUsage`·`FamilySchedule` 헤더만 남음)
 
 ### 실기기에서만 확인되는 한계
 - 실제 안드로이드 화면 렌더링(글꼴 크기·360dp 폭에서의 줄바꿈·달력 셀 터치·체크박스 크기)은 에뮬레이터/실기기가 없어 검증하지 못함 — 레이아웃은 전부 코드(프로그램matic)로 만든다.
+- **시험지 PDF 의 실제 픽셀 렌더링(PdfDocument 한글 글꼴·줄바꿈·쪽 넘침)**, MediaStore 저장, 공유 chooser·인쇄 미리보기 창은 실기기에서만 확인할 수 있다. 글자 배율 자동 맞춤(1.0→0.66)과 줄바꿈 함수는 코드로 검증했으나 실제 그려 보는 확인은 필요하다.
 - 알림창(AlertDialog) 안 ScrollView 의 스크롤·키보드 가림, 20초 자동 갱신의 배터리/네트워크 동작은 실기기 확인 필요.
 - 이 APK 는 `assembleDebug` 산출물(debug 서명)이다.
