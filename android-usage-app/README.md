@@ -6,7 +6,15 @@
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
-- 버전: **v2.7** (`versionCode 11`, `versionName 2.7`) — v1.0~v2.6과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+- 버전: **v2.8** (`versionCode 12`, `versionName 2.8`) — v1.0~v2.7과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+
+## v2.8 변경 (2027-01-01)
+
+- **📅 가족 스케줄 시작 시간 — 수기 입력 → `TimePickerDialog` 선택기**: 일정 추가/수정 다이얼로그의 `시작 시간` 칸을 탭하면 `android.app.TimePickerDialog` 가 열리고(24시간/오전·오후 표시는 시스템 설정 `DateFormat.is24HourFormat` 을 따름) 고르는 즉시 `HH:mm` 이 칸에 자동으로 들어간다. 초기 시각은 기존 시간이 있으면 그 값, 없으면 지금 시각(5분 단위). 칸은 `isFocusable = false · isFocusableInTouchMode = false · isClickable = true` 라서 탭해도 키보드가 뜨지 않는다(열기 전에 소프트 키보드 숨김).
+- **옆에 「하루 종일」 작은 버튼**: 누르면 시간이 비워지고(종일 일정), 시간이 비어 있을 때 버튼이 진한 초록(`green_600`/흰 글자)으로 표시된다. 시간을 고르면 다시 연한 초록으로 돌아온다.
+- 저장 검증(`ScheduleLogic.isTimeInputValid → normalizeTime`)·Optimistic UI·재시도 대기열·캐시·Words·퀴즈 등 v2.7 기능은 그대로.
+- APK: `/workspace/downloads/PhoneUsageTracker.apk` (== `PhoneUsageTracker-v2.8.apk` == `SongiTimeTracker.apk`) — `versionCode 12` / `versionName 2.8` / 서명 SHA-256 `48953edf…2dcb06`(v2.7 과 동일 → 덮어쓰기 설치). UA `PhoneUsageTracker/2.8`.
+- 검증: `work/apk-v28-verify/verify_apk_v28.py` 89/89 OK(aapt2 · apksigner · dexdump `TimePickerDialog.<init>/show` · `DateFormat.is24HourFormat` · dex 문자열) · 순수 로직 회귀 `work/apk-v27-verify` 61/61 OK. 실기기 터치 확인은 남아 있음.
 
 ## v2.7 v2.7 배포·검증 메모 (2027-01-01)
 

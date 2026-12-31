@@ -1,6 +1,7 @@
 package com.songi.timetracker
 
 import android.Manifest
+import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -27,6 +28,7 @@ import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -4765,9 +4767,57 @@ class MainActivity : AppCompatActivity() {
         col.addView(lab("날짜"))
         col.addView(dateEt, topLp(6))
 
-        val timeEt = input("예: 18:30 — 비우면 종일", edit?.time ?: "")
-        col.addView(lab("시간 (선택)"))
-        col.addView(timeEt, topLp(6))
+        // v2.8: 시작 시간 — 수기 입력 대신 탭하면 TimePickerDialog(선택 시 HH:mm 자동 입력) + 옆에 「하루 종일」(비우기) 버튼
+        val timeEt = input("시간 선택 (비면 종일)", ScheduleLogic.normalizeTime(edit?.time ?: ""))
+        timeEt.isFocusable = false
+        timeEt.isFocusableInTouchMode = false
+        timeEt.isClickable = true
+        timeEt.setSingleLine(true)
+        val allDayBtn = pillButton(this, "하루 종일", R.color.green_100, R.color.green_700) {}
+        fun paintAllDay() {
+            val allDay = timeEt.text.toString().trim().isEmpty()
+            allDayBtn.background = Ui.pillBg(this@MainActivity, if (allDay) R.color.green_600 else R.color.green_100, 12, 0)
+            allDayBtn.setTextColor(color(if (allDay) R.color.white else R.color.green_700))
+        }
+        fun pickTime() {
+            try {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.hideSoftInputFromWindow(timeEt.windowToken, 0)
+            } catch (_: Throwable) {
+            }
+            val cur = ScheduleLogic.normalizeTime(timeEt.text.toString())
+            val now = java.time.LocalTime.now()
+            val hh: Int
+            val mm: Int
+            if (cur.length == 5) {
+                hh = cur.substring(0, 2).toIntOrNull() ?: now.hour
+                mm = cur.substring(3, 5).toIntOrNull() ?: 0
+            } else {
+                hh = now.hour
+                mm = (now.minute / 5) * 5
+            }
+            try {
+                TimePickerDialog(this@MainActivity, { _, h, m ->
+                    timeEt.setText(String.format(Locale.KOREA, "%02d:%02d", h, m))
+                    paintAllDay()
+                }, hh, mm, DateFormat.is24HourFormat(this@MainActivity)).show()
+            } catch (_: Throwable) {
+            }
+        }
+        timeEt.setOnClickListener { pickTime() }
+        allDayBtn.setOnClickListener {
+            timeEt.setText("")
+            paintAllDay()
+        }
+        val timeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        timeRow.addView(timeEt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        timeRow.addView(allDayBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        paintAllDay()
+        col.addView(lab("시작 시간 (선택 · 눌러서 고르기)"))
+        col.addView(timeRow, topLp(6))
 
         val endEt = input("YYYY-MM-DD — 비우면 하루 일정", edit?.endDate ?: "")
         endEt.isFocusable = false

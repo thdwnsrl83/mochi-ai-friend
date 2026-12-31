@@ -73,7 +73,7 @@ object SheetClient {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.7 (Android ${Build.VERSION.RELEASE})")
+                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.8 (Android ${Build.VERSION.RELEASE})")
                 if (method == "POST" && payload != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "text/plain;charset=utf-8")

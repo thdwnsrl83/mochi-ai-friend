@@ -2,6 +2,7 @@ package com.songi.parentapp
 
 import android.annotation.SuppressLint
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -13,6 +14,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextUtils
 import android.text.TextWatcher
+import android.text.format.DateFormat
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
@@ -162,6 +164,9 @@ class MainActivity : AppCompatActivity() {
     private var remoteWords: List<RemoteWord> = emptyList()
     private lateinit var wordsBox: LinearLayout
     private lateinit var wordsSummaryTv: TextView
+    /** v1.5: 📖 단어장 목록 펼침 여부 — 기본 접힘(시험지 PDF 카드가 바로 보이도록) */
+    private lateinit var wordsToggleBtn: TextView
+    private var wordsExpanded = false
     private lateinit var examSpanTv: TextView
     private var examStart = EXAM_FULL_START
     private var examEnd = EXAM_FULL_END
@@ -620,6 +625,17 @@ class MainActivity : AppCompatActivity() {
                 et.setText(String.format(Locale.KOREA, "%04d-%02d-%02d", y, m + 1, dd))
             }, d.year, d.monthValue - 1, d.dayOfMonth).show()
         }
+    }
+
+    /** "8:00" · "08.30" → "08:00" · 빈 값/해석 불가 → "" (시간 선택기 초기값·표시용) */
+    private fun normalizeTimeInput(raw: String?): String {
+        val s = (raw ?: "").trim()
+        if (s.isEmpty()) return ""
+        val m = Regex("^(\\d{1,2})[:.\\s]?(\\d{2})$").find(s) ?: return ""
+        val h = m.groupValues[1].toIntOrNull() ?: return ""
+        val mi = m.groupValues[2].toIntOrNull() ?: return ""
+        if (h < 0 || h > 23 || mi < 0 || mi > 59) return ""
+        return String.format(Locale.KOREA, "%02d:%02d", h, mi)
     }
 
     private fun checkBox(label: String, checked: Boolean): CheckBox = CheckBox(this).apply {
@@ -2642,19 +2658,31 @@ class MainActivity : AppCompatActivity() {
         c.addView(Ui.text(this, "📖 단어장", 19.5f, R.color.green_900, true))
         wordsSummaryTv = Ui.text(this, "", 12.5f, R.color.text_secondary).apply { setPadding(0, dp(3), 0, 0) }
         c.addView(wordsSummaryTv)
+        // v1.5: 단어 목록은 기본 접힘(GONE) — 토글 버튼을 누르면 펼쳐지고, 시험지 PDF 카드가 바로 아래 보인다
         val headRow = hRow()
-        headRow.addView(Ui.text(this, "시험지 PDF · 아이들 앱 단어장·퀴즈와 같은 목록", 12f, R.color.text_muted),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        headRow.addView(Ui.button(this, "＋ 단어 추가", 13f, R.color.green_600, R.color.white, 0, 12, 12, 8) { showWordDialog() })
+        wordsToggleBtn = Ui.button(this, "📖 단어장 보기", 13f, R.color.green_100, R.color.green_700, 0, 12, 12, 8) {
+            wordsExpanded = !wordsExpanded
+            paintWordsToggle()
+        }
+        headRow.addView(wordsToggleBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        headRow.addView(Ui.button(this, "＋ 단어 추가", 13f, R.color.green_600, R.color.white, 0, 12, 12, 8) { showWordDialog() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
         addV(c, headRow, 8)
-        c.addView(Ui.text(this, "기본 28단어 + 시트 Words 탭의 단어를 합쳐 보여 줘요. 추가한 단어는 시험지 PDF 기간 필터·출제와 아이들 앱 단어장·퀴즈에 바로 들어가요.", 11.5f, R.color.text_muted).apply {
-            setPadding(0, dp(6), 0, 0)
-            setLineSpacing(dp(2).toFloat(), 1.12f)
-        })
-        wordsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wordsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
         addV(c, wordsBox, 6)
         addV(col, c, 10)
         renderWordsList()
+    }
+
+    /** v1.5: 단어장 토글 — 접힘 "📖 단어장 보기 (N개)" · 펼침 "▲ 단어장 접기" (+ 목록 visibility) */
+    private fun paintWordsToggle() {
+        if (::wordsBox.isInitialized) wordsBox.visibility = if (wordsExpanded) View.VISIBLE else View.GONE
+        if (::wordsToggleBtn.isInitialized) {
+            wordsToggleBtn.text = if (wordsExpanded) "▲ 단어장 접기" else "📖 단어장 보기 (${examWords.size}개)"
+        }
     }
 
     /** 기본 28단어 + 원격 Words 병합 결과를 시험지 대상(examWords)·단어장 목록·대상 수에 반영 */
@@ -2671,8 +2699,9 @@ class MainActivity : AppCompatActivity() {
     private fun renderWordsList() {
         if (!::wordsBox.isInitialized) return
         if (::wordsSummaryTv.isInitialized) {
-            wordsSummaryTv.text = "전체 ${examWords.size}단어 (기본 ${assetWords.size} + 시트 Words ${remoteWords.size}) · 시트에 단어를 더하면 앱 업데이트 없이 바로 합쳐져요"
+            wordsSummaryTv.text = "전체 ${examWords.size}개 · 기본 ${assetWords.size} · 시트 ${remoteWords.size}"
         }
+        paintWordsToggle()
         wordsBox.removeAllViews()
         if (examWords.isEmpty()) {
             wordsBox.addView(Ui.text(this, "단어가 없어요", 13f, R.color.text_muted))
@@ -3524,9 +3553,56 @@ class MainActivity : AppCompatActivity() {
         }
         body.addView(etEnd)
 
-        body.addView(fieldLabel("시작 시간 (선택, HH:mm)"))
-        val etTime = editBox("예: 08:00 — 비워 두면 종일", InputType.TYPE_CLASS_TEXT, edit?.time ?: "")
-        body.addView(etTime)
+        // v1.5: 시작 시간 — 수기 입력 대신 탭하면 TimePickerDialog(선택 시 HH:mm 자동 입력) + 옆에 「하루 종일」(비우기) 버튼
+        body.addView(fieldLabel("시작 시간 (선택 · 눌러서 고르기)"))
+        val etTime = editBox("시간 선택 (비면 종일)", InputType.TYPE_CLASS_TEXT, normalizeTimeInput(edit?.time ?: ""))
+        etTime.isFocusable = false
+        etTime.isFocusableInTouchMode = false
+        etTime.isClickable = true
+        val allDayBtn = smallActionBtn("하루 종일") {}
+        fun paintAllDay() {
+            val allDay = etTime.text.toString().trim().isEmpty()
+            allDayBtn.background = Ui.pillBg(this@MainActivity, if (allDay) R.color.green_600 else R.color.green_100, 9, 0)
+            allDayBtn.setTextColor(color(if (allDay) R.color.white else R.color.green_700))
+        }
+        fun pickTime() {
+            try {
+                val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.hideSoftInputFromWindow(etTime.windowToken, 0)
+            } catch (_: Throwable) {
+            }
+            val cur = normalizeTimeInput(etTime.text.toString())
+            val now = java.time.LocalTime.now()
+            val hh: Int
+            val mm: Int
+            if (cur.length == 5) {
+                hh = cur.substring(0, 2).toIntOrNull() ?: now.hour
+                mm = cur.substring(3, 5).toIntOrNull() ?: 0
+            } else {
+                hh = now.hour
+                mm = (now.minute / 5) * 5
+            }
+            try {
+                TimePickerDialog(this@MainActivity, { _, h, m ->
+                    etTime.setText(String.format(Locale.KOREA, "%02d:%02d", h, m))
+                    paintAllDay()
+                }, hh, mm, DateFormat.is24HourFormat(this@MainActivity)).show()
+            } catch (_: Throwable) {
+            }
+        }
+        etTime.setOnClickListener { pickTime() }
+        allDayBtn.setOnClickListener {
+            etTime.setText("")
+            paintAllDay()
+        }
+        val timeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        timeRow.addView(etTime, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        timeRow.addView(allDayBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+        paintAllDay()
+        body.addView(timeRow)
 
         body.addView(fieldLabel("대상"))
         val whoStrip = PillStrip(this, K.SCHEDULE_WHOS, K.SCHEDULE_WHOS, selWho, small = true) { v -> selWho = v }

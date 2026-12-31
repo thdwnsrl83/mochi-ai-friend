@@ -1,13 +1,22 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.4
+# 우리집 부모님 (SongiParentApp.apk) v1.5
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.4** (`versionCode 5`, `versionName 1.4`) — v1.3 의 7탭(핸드폰 · PC · 키오스크 · 용돈 · 영단어 · 가족 스케줄 · 위치·동선) 그대로 + **⚡ Optimistic UI(전 탭) · 로컬 캐시 · 위치 조건부 조회 · Words 단어 추가/삭제 · 시험지 PDF 병합 목록**
+- 버전: **v1.5** (`versionCode 6`, `versionName 1.5`) — v1.4 의 7탭·Optimistic UI·캐시·Words·시험지 PDF 그대로 + **📅 스케줄 시작 시간 `TimePickerDialog`·「하루 종일」 버튼 · 📖 영단어 단어장 기본 접힘(토글) · 시험지 PDF 카드 바로 아래**
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라·위치 없음 — 지도는 WebView 로만 표시)
 - 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 8** — list 15초 캐시+무효화 · saveSchedule 클라이언트 id 채택 · `Words` 탭/`?action=words` 60초 캐시 · 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.5 변경 (2027-01-01)
+
+- **📅 가족 스케줄 시작 시간 — 수기 입력 → `TimePickerDialog` 선택기**: 일정 추가/수정 다이얼로그의 `시작 시간` 칸을 탭하면 `android.app.TimePickerDialog` 가 열리고(시스템 24시간 설정 `DateFormat.is24HourFormat` 을 따름) 고르는 즉시 `HH:mm` 이 자동으로 들어간다. 초기 시각은 기존 시간(`normalizeTimeInput`: `8:00`·`08.30` → `08:00`)이 있으면 그 값, 없으면 지금 시각(5분 단위). 칸은 `isFocusable = false · isFocusableInTouchMode = false · isClickable = true` · 열기 전에 소프트 키보드 숨김.
+- **옆에 「하루 종일」 작은 버튼**: 누르면 시간을 비우고(종일 일정) 시간이 비어 있을 때 진한 초록으로 표시된다.
+- **📖 영단어 공부 — `📖 단어장` 카드 기본 접힘**: 상단에 요약 `전체 N개 · 기본 28 · 시트 M` + **`📖 단어장 보기 (N개)` 토글 버튼**(펼치면 `▲ 단어장 접기`) + **`＋ 단어 추가`** 버튼만 보이고, 단어 목록(`wordsBox`)은 기본 `GONE` 이다. 길던 설명 문단을 걷어내 **`📄 시험지 PDF 만들기` 카드가 스크롤 거의 없이 바로 아래**에 보인다. 단어 추가/삭제·시험지 PDF 기간 필터·출제는 그대로.
+- v1.4 기능(전 탭 Optimistic UI · 로컬 캐시 · 위치 조건부 조회 · Words · 시험지 PDF) **100% 보존**.
+- APK: `/workspace/downloads/SongiParentApp.apk` (== `SongiParentApp-v1.5.apk`) — `versionCode 6` / `versionName 1.5` / 서명 SHA-256 `48953edf…2dcb06`(v1.4 와 동일 → 덮어쓰기 설치). UA `SongiParentApp/1.5`.
+- 검증: `work/apk-parent-v15-verify/verify_apk_parent_v15.py` 99/99 OK · 순수 로직 회귀 `work/apk-parent-v14-verify` 54/54 OK. 실기기 터치 확인은 남아 있음.
 
 ## v1.4 변경 (2027-01-01)
 
