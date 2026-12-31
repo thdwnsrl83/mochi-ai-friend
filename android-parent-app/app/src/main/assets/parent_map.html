@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>위치 · 동선 지도</title>
+<style>
+  html, body { height: 100%; margin: 0; padding: 0; background: #E8F0EA; font-family: sans-serif; }
+  #map { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+  .note { position: absolute; right: 8px; top: 8px; z-index: 900; background: rgba(255,255,255,.92); color: #475569;
+          font-size: 10.5px; padding: 3px 7px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.18); }
+  .empty { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 800;
+           background: rgba(255,255,255,.94); color: #475569; font-size: 12.5px; font-weight: bold;
+           padding: 10px 14px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.14); display: none; text-align: center; }
+  /* 마커 공통 (Kakao CustomOverlay content / Leaflet divIcon 내부 공용) */
+  .mk { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 2px 7px; border-radius: 12px;
+        font-size: 11px; font-weight: bold; background: #FFFFFF; color: #111827; border: 2px solid #64748B;
+        box-shadow: 0 1px 3px rgba(0,0,0,.3); line-height: 1.3; }
+  .mk .d { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: #64748B; }
+  .mk-start { border-color: #16A34A; }
+  .mk-start .d { background: #16A34A; }
+  .mk-end { border-color: #DC2626; }
+  .mk-end .d { background: #DC2626; }
+  .mk-hour { border-color: #64748B; background: #F8FAFC; color: #334155; font-weight: 600; }
+  .mk-hour .d { background: #64748B; }
+  /* Leaflet divIcon: 아이콘 박스를 (0,0) 으로 두고 그 안에서 아래-가운데 정렬 */
+  .div-icon-plain { background: transparent !important; border: none !important; }
+  .mk-anchor { position: absolute; left: 0; bottom: 0; transform: translateX(-50%); }
+  /* 현재 위치 핀 */
+  .pin { display: inline-block; white-space: nowrap; background: #FFFFFF; border-radius: 12px; border: 2px solid #2563EB;
+         padding: 3px 8px 4px 8px; box-shadow: 0 2px 6px rgba(0,0,0,.28); text-align: center; }
+  .pin-top { display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: bold; color: #111827; }
+  .pin-top .d { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .pin-sub { font-size: 9.5px; color: #475569; margin-top: 1px; font-weight: 600; }
+  .pin-tail { width: 0; height: 0; margin: 0 auto; border-left: 5px solid transparent; border-right: 5px solid transparent;
+              border-top: 6px solid #2563EB; }
+</style>
+<!-- 카카오맵 JavaScript SDK (autoload=false → 아래에서 직접 kakao.maps.load 콜백) — 실패하면 OpenStreetMap(Leaflet) 으로 자동 폴백 -->
+<script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=__KAKAO_JS_KEY__&autoload=false" onerror="window.__kakaoErr=true"></script>
+<script>
+  window.__state = { current: [], tracks: [] };
+  window.__mode = '';           // 'kakao' | 'leaflet'
+  window.__ready = false;
+  var kMap = null, kOverlays = [];
+  var lMap = null, lLayers = [];
+  var leafletTried = false;
+
+  function esc(s) {
+    return String(s === undefined || s === null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function showNote(t) {
+    var n = document.getElementById('note');
+    if (!n) return;
+    n.textContent = t;
+    n.style.display = 'block';
+  }
+  function showEmpty(t) {
+    var e = document.getElementById('empty');
+    if (!e) return;
+    if (t) { e.textContent = t; e.style.display = 'block'; } else { e.style.display = 'none'; }
+  }
+
+  /* Kotlin 이 evaluateJavascript 로 부르는 진입점 — 지도가 아직 준비되지 않았으면 state 에만 저장하고 준비되면 그린다 */
+  window.__setData = function (jsonText) {
+    try {
+      var d = typeof jsonText === 'string' ? JSON.parse(jsonText) : jsonText;
+      window.__state = {
+        current: (d && d.current) ? d.current : [],
+        tracks: (d && d.tracks) ? d.tracks : []
+      };
+    } catch (e) {
+      window.__state = { current: [], tracks: [] };
+    }
+    if (window.__ready) draw();
+  };
+  window.__focus = function (lat, lng) {
+    try {
+      if (window.__mode === 'kakao' && kMap) {
+        kMap.setCenter(new kakao.maps.LatLng(lat, lng));
+        if (kMap.getLevel() > 4) kMap.setLevel(4);
+      } else if (window.__mode === 'leaflet' && lMap) {
+        lMap.setView([lat, lng], Math.max(lMap.getZoom() || 15, 15));
+      }
+    } catch (e) {}
+  };
+
+  function markerHtml(m) {
+    var cls = m.type === 'start' ? 'mk-start' : (m.type === 'end' ? 'mk-end' : 'mk-hour');
+    return '<div class="mk ' + cls + '"><span class="d"></span><span>' + esc(m.label) + '</span></div>';
+  }
+  function pinHtml(p) {
+    var color = esc(p.color || '#2563EB');
+    return '<div class="pin" style="border-color:' + color + '">' +
+           '<div class="pin-top"><span class="d" style="background:' + color + '"></span><span>' + esc(p.label) + '</span></div>' +
+           '<div class="pin-sub">' + esc(p.sub || '') + '</div>' +
+           '<div class="pin-tail" style="border-top-color:' + color + '"></div>' +
+           '</div>';
+  }
+  function allPoints() {
+    var pts = [];
+    var tracks = window.__state.tracks || [];
+    for (var i = 0; i < tracks.length; i++) {
+      var ps = tracks[i].points || [];
+      for (var j = 0; j < ps.length; j++) pts.push([ps[j][0], ps[j][1]]);
+    }
+    if (pts.length === 0) {
+      var cur = window.__state.current || [];
+      for (var k = 0; k < cur.length; k++) pts.push([cur[k].lat, cur[k].lng]);
+    }
+    return pts;
+  }
+
+  /* ───────────── 카카오맵 ───────────── */
+  function setupKakao() {
+    var container = document.getElementById('map');
+    kMap = new kakao.maps.Map(container, {
+      center: new kakao.maps.LatLng(37.5665, 126.9780),
+      level: 5
+    });
+    window.__mode = 'kakao';
+  }
+  function clearKakao() {
+    for (var i = 0; i < kOverlays.length; i++) {
+      try { kOverlays[i].setMap(null); } catch (e) {}
+    }
+    kOverlays = [];
+  }
+  function drawKakao() {
+    clearKakao();
+    var tracks = window.__state.tracks || [];
+    for (var i = 0; i < tracks.length; i++) {
+      var t = tracks[i];
+      var ps = t.points || [];
+      if (ps.length >= 2) {
+        var path = [];
+        for (var j = 0; j < ps.length; j++) path.push(new kakao.maps.LatLng(ps[j][0], ps[j][1]));
+        var line = new kakao.maps.Polyline({
+          path: path, strokeWeight: 4, strokeColor: t.color || '#16A34A',
+          strokeOpacity: 0.85, strokeStyle: 'solid'
+        });
+        line.setMap(kMap);
+        kOverlays.push(line);
+      }
+      var ms = t.markers || [];
+      for (var m = 0; m < ms.length; m++) {
+        var ov = new kakao.maps.CustomOverlay({
+          position: new kakao.maps.LatLng(ms[m].lat, ms[m].lng),
+          content: markerHtml(ms[m]),
+          xAnchor: 0.5, yAnchor: 1.0, zIndex: 5
+        });
+        ov.setMap(kMap);
+        kOverlays.push(ov);
+      }
+    }
+    var cur = window.__state.current || [];
+    for (var c = 0; c < cur.length; c++) {
+      var pov = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(cur[c].lat, cur[c].lng),
+        content: pinHtml(cur[c]),
+        xAnchor: 0.5, yAnchor: 1.0, zIndex: 10
+      });
+      pov.setMap(kMap);
+      kOverlays.push(pov);
+    }
+    fitKakao();
+  }
+  function fitKakao() {
+    var pts = allPoints();
+    if (pts.length === 0) { showEmpty('표시할 위치가 없어요'); return; }
+    showEmpty('');
+    try {
+      if (pts.length === 1) {
+        kMap.setCenter(new kakao.maps.LatLng(pts[0][0], pts[0][1]));
+        if (kMap.getLevel() > 4) kMap.setLevel(4);
+        return;
+      }
+      var bounds = new kakao.maps.LatLngBounds();
+      for (var i = 0; i < pts.length; i++) bounds.extend(new kakao.maps.LatLng(pts[i][0], pts[i][1]));
+      kMap.setBounds(bounds);
+    } catch (e) {}
+  }
+
+  /* ───────────── OpenStreetMap (Leaflet) 폴백 ───────────── */
+  function setupLeaflet() {
+    lMap = L.map('map', { zoomControl: true, attributionControl: true });
+    lMap.setView([37.5665, 126.9780], 7);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(lMap);
+    window.__mode = 'leaflet';
+  }
+  function clearLeaflet() {
+    for (var i = 0; i < lLayers.length; i++) {
+      try { lMap.removeLayer(lLayers[i]); } catch (e) {}
+    }
+    lLayers = [];
+  }
+  function leafletLabelIcon(html) {
+    return L.divIcon({
+      className: 'div-icon-plain',
+      html: '<div class="mk-anchor">' + html + '</div>',
+      iconSize: [0, 0],
+      iconAnchor: [0, 0]
+    });
+  }
+  function drawLeaflet() {
+    clearLeaflet();
+    var tracks = window.__state.tracks || [];
+    for (var i = 0; i < tracks.length; i++) {
+      var t = tracks[i];
+      var ps = t.points || [];
+      if (ps.length >= 2) {
+        var latlngs = [];
+        for (var j = 0; j < ps.length; j++) latlngs.push([ps[j][0], ps[j][1]]);
+        var line = L.polyline(latlngs, { color: t.color || '#16A34A', weight: 4, opacity: 0.85 }).addTo(lMap);
+        lLayers.push(line);
+      }
+      var ms = t.markers || [];
+      for (var m = 0; m < ms.length; m++) {
+        var mk = L.marker([ms[m].lat, ms[m].lng], { icon: leafletLabelIcon(markerHtml(ms[m])), interactive: false }).addTo(lMap);
+        lLayers.push(mk);
+      }
+    }
+    var cur = window.__state.current || [];
+    for (var c = 0; c < cur.length; c++) {
+      var pin = L.marker([cur[c].lat, cur[c].lng], { icon: leafletLabelIcon(pinHtml(cur[c])), interactive: false }).addTo(lMap);
+      lLayers.push(pin);
+    }
+    fitLeaflet();
+  }
+  function fitLeaflet() {
+    var pts = allPoints();
+    if (pts.length === 0) { showEmpty('표시할 위치가 없어요'); return; }
+    showEmpty('');
+    try {
+      if (pts.length === 1) {
+        lMap.setView([pts[0][0], pts[0][1]], 16);
+      } else {
+        lMap.fitBounds(pts, { padding: [34, 34], maxZoom: 16 });
+      }
+    } catch (e) {}
+  }
+
+  function draw() {
+    try {
+      if (window.__mode === 'kakao') drawKakao();
+      else if (window.__mode === 'leaflet') drawLeaflet();
+    } catch (e) {
+      showNote('지도 표시 오류');
+    }
+  }
+
+  function onReady() {
+    window.__ready = true;
+    draw();
+  }
+
+  function fallbackToLeaflet() {
+    if (leafletTried || window.__mode === 'kakao') return;
+    leafletTried = true;
+    var css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    document.head.appendChild(css);
+    var s = document.createElement('script');
+    s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    s.onload = function () {
+      try {
+        setupLeaflet();
+        showNote('OpenStreetMap 지도');
+        onReady();
+      } catch (e) {
+        showNote('지도를 불러오지 못했어요');
+      }
+    };
+    s.onerror = function () { showNote('지도를 불러오지 못했어요 (인터넷 연결 확인)'); };
+    document.head.appendChild(s);
+  }
+
+  function boot() {
+    try {
+      if (window.__kakaoErr || !window.kakao || !kakao.maps || !kakao.maps.load) {
+        fallbackToLeaflet();
+        return;
+      }
+      var done = false;
+      kakao.maps.load(function () {
+        if (done) return;
+        done = true;
+        try {
+          setupKakao();
+          onReady();
+        } catch (e) {
+          fallbackToLeaflet();
+        }
+      });
+      // SDK 가 응답하지 않으면 6초 뒤 OpenStreetMap 으로 자동 폴백
+      setTimeout(function () {
+        if (!done && window.__mode !== 'kakao') {
+          done = true;
+          fallbackToLeaflet();
+        }
+      }, 6000);
+    } catch (e) {
+      fallbackToLeaflet();
+    }
+  }
+
+  window.addEventListener('load', boot);
+</script>
+</head>
+<body>
+<div id="map"></div>
+<div id="note" class="note">지도 준비 중…</div>
+<div id="empty" class="empty"></div>
+</body>
+</html>

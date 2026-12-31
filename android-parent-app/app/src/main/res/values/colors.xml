@@ -39,5 +39,7 @@
     <!-- PC 온라인/오프라인 배지 -->
     <color name="online_bg">#DCFCE7</color>
     <color name="offline_bg">#E9EEF0</color>
+    <!-- v1.3 위치·동선 지도 배경 -->
+    <color name="map_bg">#E8F0EA</color>
     <color name="ic_launcher_background">#16A34A</color>
 </resources>

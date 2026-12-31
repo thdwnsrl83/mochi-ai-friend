@@ -40,7 +40,21 @@ class UsageMonitorService : Service() {
         try {
             val n = buildNotification(this)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                // v2.6: 위치 수집을 함께 돌리기 위해 specialUse|location 타입으로 승격한다.
+                // 위치 권한이 없거나 타입 승격이 막히면(보안 예외 등) specialUse 만으로 다시 시도 — 사용시간 기능은 그대로 동작
+                val locGranted = LocationPerm.hasFineOrCoarse(this)
+                var started = false
+                if (locGranted) {
+                    try {
+                        startForeground(
+                            NOTIF_ID, n,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                        )
+                        started = true
+                    } catch (_: Throwable) {
+                    }
+                }
+                if (!started) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             } else {
                 startForeground(NOTIF_ID, n)
             }
@@ -50,10 +64,20 @@ class UsageMonitorService : Service() {
             return START_NOT_STICKY
         }
         registerScreenReceiver()
+        // v2.6: 위치 권한이 있으면 같은 서비스 안에서 백그라운드 위치 수집(스마트 가변 주기 · 10m 동선)을 함께 돌린다.
+        //        권한이 없으면 LocationCollector 가 조용히 아무것도 하지 않는다.
+        try {
+            LocationCollector.ensureStarted(applicationContext)
+        } catch (_: Throwable) {
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        try {
+            LocationCollector.stop()
+        } catch (_: Throwable) {
+        }
         unregisterScreenReceiver()
         super.onDestroy()
     }

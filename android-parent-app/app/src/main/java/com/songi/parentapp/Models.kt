@@ -141,6 +141,44 @@ data class SnackMenu(
 
 data class KioskData(val records: List<ChipRecord>, val snacks: List<SnackMenu>)
 
+/** v1.3 — 위치 · 동선: 아이·기기별 최신 핀 (시트 LocationCurrent · GET ?action=locations 의 current[]) */
+data class LocationCurrentRec(
+    val key: String,
+    val kid: String,
+    val device: String,      // "폰" | "태블릿" (화면 표시는 핸드폰/태블릿)
+    val lat: Double,
+    val lng: Double,
+    val acc: Double,
+    val speed: Double,
+    val battery: Int,        // % (-1 = 모름)
+    val moving: Boolean,
+    val updatedAt: String    // ISO UTC
+)
+
+/** v1.3 — 위치 · 동선: 날짜별 기록점 (시트 LocationLog · GET ?action=locations 의 log[]) */
+data class LocationLogRec(
+    val id: String,
+    val date: String,        // YYYY-MM-DD
+    val time: String,        // HH:mm:ss (KST)
+    val kid: String,
+    val device: String,
+    val lat: Double,
+    val lng: Double,
+    val acc: Double,
+    val speed: Double,
+    val battery: Int,
+    val kind: String,        // "move" | "stay"
+    val createdAt: String    // ISO UTC
+)
+
+/** v1.3 — GET ?action=locations 응답 */
+data class LocationData(
+    val date: String,
+    val current: List<LocationCurrentRec>,
+    val log: List<LocationLogRec>,
+    val serverTime: String
+)
+
 /** 영단어 28단어 (assets/words28.json) 한 줄 — 단어·날짜·품사·뜻·발음·어형 변형·예문 */
 data class WordEntry(
     val word: String,

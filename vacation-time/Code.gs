@@ -41,6 +41,17 @@
  *  - saveDeviceUsage : 안드로이드 앱 전용. (날짜·아이·기기) 1행 upsert → DeviceUsage 시트
  *  - list            : records / config / deviceUsage(오늘·최근 기기별 수신) / serverTime
  *
+ *  v7 위치 · 동선 (안드로이드 앱 v2.6 이 보내는 위치 — 첫 쓰기 때 시트 자동 생성 · 읽기 전용에서는 만들지 않음)
+ *   - LocationCurrent : key(kid|device) | kid | device | lat | lng | acc | speed | battery | moving | updatedAt
+ *                       (아이·기기별 최신 핀 1행 덮어쓰기)
+ *   - LocationLog     : id | date | time | kid | device | lat | lng | acc | speed | battery | kind(move/stay) | createdAt
+ *                       (10m 이동 또는 정지 10분마다 날짜별로 쌓이는 이동 동선)
+ *   - POST saveLocation          : 항상 LocationCurrent upsert + appendLog:true 일 때만 LocationLog append
+ *   - GET  ?action=locations     : { ok, date, kid, current[], log[], serverTime } — date(기본 오늘 KST)·kid 로 LocationLog 필터 (list 와 별도 경량 action)
+ *   - POST deleteLocationDate    : 날짜(선택 kid)의 LocationLog 행 삭제
+ *   - POST deleteLocationCurrent : kid·device(선택)의 LocationCurrent 행 삭제
+ *   ※ 기존 Records·Config·DeviceUsage·Allowance·StudyLog·PCUsage·FamilySchedule 은 그대로(무변경)입니다.
+ *
  * ※ 코드를 고친 뒤에는 [배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포] 로 다시 배포해야 반영됩니다.
  *   (이렇게 하면 배포 URL/ID가 바뀌지 않습니다!)
  */
@@ -76,6 +87,14 @@ var SCHEDULE_WHOS = ['가족전체', '엄마', '아빠', '이산', '이서', '�
 var STUDY_CHIP_PER_30 = 500;   // 30분(1800초)당 보상 칩
 var TZ_KST = 'Asia/Seoul';
 
+/* ── v7: 위치 · 동선 (아이들 앱 v2.6 이 보내는 위치 — 첫 쓰기 때 시트 자동 생성, 읽기 전용에서는 만들지 않음) ── */
+var SHEET_LOCNOW = 'LocationCurrent';   // 아이·기기별 최신 핀 1행 덮어쓰기
+var LOCNOW_HEADERS = ['key', 'kid', 'device', 'lat', 'lng', 'acc', 'speed', 'battery', 'moving', 'updatedAt'];
+var SHEET_LOCLOG = 'LocationLog';       // 날짜별 이동 동선 (10m 이동 · 정지 10분)
+var LOCLOG_HEADERS = ['id', 'date', 'time', 'kid', 'device', 'lat', 'lng', 'acc', 'speed', 'battery', 'kind', 'createdAt'];
+var LOC_LOG_READ_MAX = 6000;            // list 응답 시 LocationLog 맨 아래(최근)에서 읽는 최대 행 수
+var LOC_DEVICES = ['폰', '태블릿'];
+
 /* ───────────────────────────── GET ───────────────────────────── */
 
 /** GET ?action=list (기본): 전체 기록·설정 JSON / ?action=ping: 연결 확인 */
@@ -84,6 +103,11 @@ function doGet(e) {
     var action = (e && e.parameter && e.parameter.action) || 'list';
     if (action === 'ping') {
       return jsonOut_({ ok: true, pong: true, serverTime: new Date().toISOString() });
+    }
+    // v7: 가벼운 위치 전용 조회 — list 를 무겁게 하지 않도록 별도 action 으로 분리
+    //   GET ?action=locations&date=YYYY-MM-DD&kid=이산 → { ok, current[], log[], date, kid, serverTime }
+    if (action === 'locations') {
+      return jsonOut_(handleLocations_(e && e.parameter ? e.parameter : {}));
     }
     if (action !== 'list') {
       return jsonOut_({ ok: false, error: 'unknown action: ' + action });
@@ -156,6 +180,11 @@ function doPost(e) {
     if (action === 'updateRecord') return jsonOut_(updateRecord_(body));
     if (action === 'saveSchedule') return jsonOut_(saveSchedule_(body));
     if (action === 'deleteSchedule') return jsonOut_(deleteSchedule_(body));
+
+    // v7: 위치 · 동선 (LocationCurrent · LocationLog) — 기존 시트/동작과 완전히 별개(additive)
+    if (action === 'saveLocation') return jsonOut_(saveLocation_(body));
+    if (action === 'deleteLocationDate') return jsonOut_(deleteLocationDate_(body));
+    if (action === 'deleteLocationCurrent') return jsonOut_(deleteLocationCurrent_(body));
 
     var sh = getSheet_(SHEET_RECORDS, REC_HEADERS);
 
@@ -1313,4 +1342,272 @@ function deleteSchedule_(body) {
   if (row < 0) return { ok: true, action: 'deleteSchedule', id: id, deleted: 0, serverTime: new Date().toISOString() };
   sh.deleteRow(row);
   return { ok: true, action: 'deleteSchedule', id: id, deleted: 1, serverTime: new Date().toISOString() };
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+ * v7 — 위치 · 동선 (LocationCurrent · LocationLog)
+ *   - POST saveLocation         : 항상 LocationCurrent 1행 upsert(key=kid|device) + appendLog:true 일 때만 LocationLog append
+ *   - GET  ?action=locations    : locationCurrent 전체 + date(기본 오늘 KST)·선택 kid 로 거른 locationLog  (읽기 전용 · 시트 없으면 [] · 만들지 않음)
+ *   - POST deleteLocationDate   : 날짜(선택 kid)의 LocationLog 행 삭제 (정리용)
+ *   - POST deleteLocationCurrent: kid·device(선택)의 LocationCurrent 행 삭제 (정리용)
+ *   기존 Records·Config·DeviceUsage·Allowance·StudyLog·PCUsage·FamilySchedule 은 건드리지 않습니다.
+ * ═══════════════════════════════════════════════════════════════════════ */
+
+/** 기기 이름 정규화 — '태블릿' 또는 '폰' */
+function normLocDevice_(v) {
+  return String(v === undefined || v === null ? '' : v).trim() === '태블릿' ? '태블릿' : '폰';
+}
+
+/** KST 기준 지금 날짜(yyyy-MM-dd) / 시각(HH:mm:ss) */
+function kstNowDate_() {
+  return Utilities.formatDate(new Date(), TZ_KST, 'yyyy-MM-dd');
+}
+function kstNowTime_() {
+  return Utilities.formatDate(new Date(), TZ_KST, 'HH:mm:ss');
+}
+
+/** "9:05:07" · "09:05:07" · "09:05" → "HH:mm:ss" (초 없으면 :00), 해석 불가 → '' */
+function normTimeSec_(v) {
+  var s = String(v === undefined || v === null ? '' : v).trim();
+  var m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return '';
+  var h = Number(m[1]);
+  var mi = Number(m[2]);
+  var se = m[3] === undefined ? 0 : Number(m[3]);
+  if (h < 0 || h > 23 || mi < 0 || mi > 59 || se < 0 || se > 59) return '';
+  return ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2) + ':' + ('0' + se).slice(-2);
+}
+
+/** 소수 1자리 반올림 (좌표 정밀도 유지 · acc/speed 정리) */
+function round1_(n) {
+  return Math.round(Number(n) * 10) / 10;
+}
+
+function locCurrentRowToRecord_(v, rowIndex) {
+  var battery = Number(v[7]);
+  return {
+    rowIndex: rowIndex,
+    key: String(v[0] === undefined || v[0] === null ? '' : v[0]).trim(),
+    kid: String(v[1] === undefined || v[1] === null ? '' : v[1]).trim(),
+    device: normLocDevice_(v[2]),
+    lat: Number(v[3]),
+    lng: Number(v[4]),
+    acc: Number(v[5]) || 0,
+    speed: Number(v[6]) || 0,
+    battery: (isFinite(battery) && battery >= 0) ? Math.min(100, Math.round(battery)) : -1,
+    moving: parseBool_(v[8]),
+    updatedAt: isoCell_(v[9])
+  };
+}
+
+function publicLocCurrent_(r) {
+  return {
+    key: r.key, kid: r.kid, device: r.device, lat: r.lat, lng: r.lng,
+    acc: r.acc, speed: r.speed, battery: r.battery, moving: r.moving, updatedAt: r.updatedAt
+  };
+}
+
+function locLogRowToRecord_(v, rowIndex) {
+  var battery = Number(v[9]);
+  return {
+    rowIndex: rowIndex,
+    id: String(v[0] === undefined || v[0] === null ? '' : v[0]).trim(),
+    date: normDate_(v[1]),
+    time: normTimeSec_(v[2]) || String(v[2] === undefined || v[2] === null ? '' : v[2]).trim(),
+    kid: String(v[3] === undefined || v[3] === null ? '' : v[3]).trim(),
+    device: normLocDevice_(v[4]),
+    lat: Number(v[5]),
+    lng: Number(v[6]),
+    acc: Number(v[7]) || 0,
+    speed: Number(v[8]) || 0,
+    battery: (isFinite(battery) && battery >= 0) ? Math.min(100, Math.round(battery)) : -1,
+    kind: String(v[10] === undefined || v[10] === null ? '' : v[10]).trim() === 'stay' ? 'stay' : 'move',
+    createdAt: isoCell_(v[11])
+  };
+}
+
+function publicLocLog_(r) {
+  return {
+    id: r.id, date: r.date, time: r.time, kid: r.kid, device: r.device,
+    lat: r.lat, lng: r.lng, acc: r.acc, speed: r.speed, battery: r.battery, kind: r.kind, createdAt: r.createdAt
+  };
+}
+
+/** LocationCurrent 읽기 — 시트가 없으면 [] (읽기 전용 · 시트를 만들지 않음) */
+function readLocationCurrent_() {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOCNOW);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var cols = Math.min(LOCNOW_HEADERS.length, Math.max(1, sh.getMaxColumns()));
+  var vals = sh.getRange(2, 1, last - 1, cols).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = locCurrentRowToRecord_(vals[i], i + 2);
+    if (!r.key || !r.kid || !isFinite(r.lat) || !isFinite(r.lng)) continue;
+    out.push(publicLocCurrent_(r));
+  }
+  return out;
+}
+
+/** LocationLog 읽기 — date(YYYY-MM-DD) 로 거르고 선택 kid 필터 · 시트 없으면 [] */
+function readLocationLog_(date, kid) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOCLOG);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var startRow = Math.max(2, last - LOC_LOG_READ_MAX + 1);
+  var cols = Math.min(LOCLOG_HEADERS.length, Math.max(1, sh.getMaxColumns()));
+  var vals = sh.getRange(startRow, 1, last - startRow + 1, cols).getValues();
+  var out = [];
+  for (var i = 0; i < vals.length; i++) {
+    var r = locLogRowToRecord_(vals[i], startRow + i);
+    if (!r.id || !r.date) continue;
+    if (date && r.date !== date) continue;
+    if (kid && r.kid !== kid) continue;
+    out.push(publicLocLog_(r));
+  }
+  // 시각(HH:mm:ss) 오름차순 — 늦게 도착한 기록이 있어도 시간순 동선으로 돌려줍니다
+  out.sort(function (a, b) {
+    if (a.time !== b.time) return a.time < b.time ? -1 : 1;
+    if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
+    if (a.kid !== b.kid) return a.kid < b.kid ? -1 : 1;
+    if (a.device !== b.device) return a.device < b.device ? -1 : 1;
+    return 0;
+  });
+  return out;
+}
+
+/** GET ?action=locations — { ok, action, date, kid, current[], log[], serverTime } */
+function handleLocations_(params) {
+  var p = params || {};
+  var date = normDate_(p.date) || kstNowDate_();
+  var kid = String(p.kid === undefined || p.kid === null ? '' : p.kid).trim();
+  if (KIDS.indexOf(kid) < 0) kid = '';
+  return {
+    ok: true, action: 'locations', date: date, kid: kid,
+    current: readLocationCurrent_(),
+    log: readLocationLog_(date, kid),
+    serverTime: new Date().toISOString()
+  };
+}
+
+/** LocationCurrent 에 key(kid|device) 행 upsert */
+function upsertLocationCurrent_(sh, rec) {
+  var key = rec.kid + '|' + rec.device;
+  var row = findRowById_(sh, key);
+  var isNew = row < 0;
+  var target = isNew ? sh.getLastRow() + 1 : row;
+  sh.getRange(target, 1).setNumberFormat('@').setValue(key);
+  sh.getRange(target, 2, 1, 8).setValues([[
+    rec.kid, rec.device, rec.lat, rec.lng, rec.acc, rec.speed, rec.battery, rec.moving
+  ]]);
+  sh.getRange(target, 10).setNumberFormat('@').setValue(rec.updatedAt);
+  return isNew;
+}
+
+/** POST saveLocation — 최신 핀 upsert(+appendLog 시 LocationLog append) */
+function saveLocation_(body) {
+  var kid = String(body.kid === undefined || body.kid === null ? '' : body.kid).trim();
+  if (KIDS.indexOf(kid) < 0) return { ok: false, error: 'unknown kid: ' + kid };
+  var device = normLocDevice_(body.device);
+  var lat = Number(body.lat);
+  var lng = Number(body.lng);
+  if (!isFinite(lat) || !isFinite(lng)) return { ok: false, error: 'lat, lng 가 필요합니다.' };
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return { ok: false, error: 'lat, lng 범위가 잘못되었습니다.' };
+  var acc = Number(body.acc);
+  if (!isFinite(acc) || acc < 0) acc = 0;
+  acc = round1_(Math.min(100000, acc));
+  var speed = Number(body.speed);
+  if (!isFinite(speed) || speed < 0) speed = 0;
+  speed = round1_(Math.min(1000, speed));
+  var battery = Number(body.battery);
+  battery = (isFinite(battery) && battery >= 0) ? Math.min(100, Math.round(battery)) : -1;
+  var moving = parseBool_(body.moving);
+  var nowIso = new Date().toISOString();
+  var updatedAt = normIso_(body.updatedAt) || nowIso;
+
+  var cur = { kid: kid, device: device, lat: lat, lng: lng, acc: acc, speed: speed, battery: battery, moving: moving, updatedAt: updatedAt };
+  var nowSh = getNewSheet_(SHEET_LOCNOW, LOCNOW_HEADERS);
+  if (nowSh.getMaxColumns() < LOCNOW_HEADERS.length) {
+    nowSh.insertColumnsAfter(nowSh.getMaxColumns(), LOCNOW_HEADERS.length - nowSh.getMaxColumns());
+  }
+  var curNew = upsertLocationCurrent_(nowSh, cur);
+  cur.key = kid + '|' + device;
+
+  var logged = false;
+  var logRec = null;
+  if (boolish_(body.appendLog)) {
+    var date = normDate_(body.date) || Utilities.formatDate(new Date(updatedAt), TZ_KST, 'yyyy-MM-dd');
+    var time = normTimeSec_(body.time) || Utilities.formatDate(new Date(updatedAt), TZ_KST, 'HH:mm:ss');
+    var kind = String(body.kind === undefined || body.kind === null ? '' : body.kind).trim().toLowerCase() === 'stay' ? 'stay' : 'move';
+    var incomingId = String(body.id === undefined || body.id === null ? '' : body.id).trim();
+    var id = /^[A-Za-z0-9_-]{4,40}$/.test(incomingId) ? incomingId : newId_('l');
+    var logSh = getNewSheet_(SHEET_LOCLOG, LOCLOG_HEADERS);
+    if (logSh.getMaxColumns() < LOCLOG_HEADERS.length) {
+      logSh.insertColumnsAfter(logSh.getMaxColumns(), LOCLOG_HEADERS.length - logSh.getMaxColumns());
+    }
+    var createdAt = nowIso;
+    var target = logSh.getLastRow() + 1;
+    logSh.getRange(target, 1).setNumberFormat('@').setValue(id);
+    logSh.getRange(target, 2).setNumberFormat('@').setValue(date);
+    logSh.getRange(target, 3).setNumberFormat('@').setValue(time);
+    logSh.getRange(target, 4, 1, 8).setValues([[kid, device, lat, lng, acc, speed, battery, kind]]);
+    logSh.getRange(target, 12).setNumberFormat('@').setValue(createdAt);
+    logged = true;
+    logRec = {
+      id: id, date: date, time: time, kid: kid, device: device,
+      lat: lat, lng: lng, acc: acc, speed: speed, battery: battery, kind: kind, createdAt: createdAt
+    };
+  }
+  return {
+    ok: true, action: 'saveLocation', new: curNew, current: cur,
+    logged: logged, log: logRec, serverTime: nowIso
+  };
+}
+
+/** POST deleteLocationDate — 날짜(선택 kid)의 LocationLog 행 삭제 */
+function deleteLocationDate_(body) {
+  var date = normDate_(body.date);
+  if (!date) return { ok: false, error: 'date(YYYY-MM-DD) 가 필요합니다.' };
+  var kid = String(body.kid === undefined || body.kid === null ? '' : body.kid).trim();
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOCLOG);
+  if (!sh) return { ok: true, action: 'deleteLocationDate', date: date, kid: kid, deleted: 0, serverTime: new Date().toISOString() };
+  var last = sh.getLastRow();
+  var del = [];
+  if (last >= 2) {
+    var cols = Math.min(LOCLOG_HEADERS.length, Math.max(1, sh.getMaxColumns()));
+    var vals = sh.getRange(2, 1, last - 1, cols).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var r = locLogRowToRecord_(vals[i], i + 2);
+      if (r.date !== date) continue;
+      if (kid && r.kid !== kid) continue;
+      del.push(i + 2);
+    }
+  }
+  deleteRows_(sh, del);
+  return { ok: true, action: 'deleteLocationDate', date: date, kid: kid, deleted: del.length, serverTime: new Date().toISOString() };
+}
+
+/** POST deleteLocationCurrent — kid·device(선택)의 LocationCurrent 행 삭제 (정리용) */
+function deleteLocationCurrent_(body) {
+  var kid = String(body.kid === undefined || body.kid === null ? '' : body.kid).trim();
+  var deviceRaw = String(body.device === undefined || body.device === null ? '' : body.device).trim();
+  var device = deviceRaw ? normLocDevice_(deviceRaw) : '';
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_LOCNOW);
+  if (!sh) return { ok: true, action: 'deleteLocationCurrent', kid: kid, device: device, deleted: 0, serverTime: new Date().toISOString() };
+  var last = sh.getLastRow();
+  var del = [];
+  if (last >= 2) {
+    var cols = Math.min(LOCNOW_HEADERS.length, Math.max(1, sh.getMaxColumns()));
+    var vals = sh.getRange(2, 1, last - 1, cols).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var r = locCurrentRowToRecord_(vals[i], i + 2);
+      if (kid && r.kid !== kid) continue;
+      if (device && r.device !== device) continue;
+      del.push(i + 2);
+    }
+  }
+  deleteRows_(sh, del);
+  return { ok: true, action: 'deleteLocationCurrent', kid: kid, device: device, deleted: del.length, serverTime: new Date().toISOString() };
 }

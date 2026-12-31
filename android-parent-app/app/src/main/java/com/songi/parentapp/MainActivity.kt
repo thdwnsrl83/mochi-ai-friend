@@ -1,5 +1,6 @@
 package com.songi.parentapp
 
+import android.annotation.SuppressLint
 import android.app.DatePickerDialog
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -16,6 +17,10 @@ import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -29,6 +34,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
@@ -54,6 +60,8 @@ class MainActivity : AppCompatActivity() {
         private const val SCR_ALLOW = 4
         private const val SCR_STUDY = 5
         private const val SCR_SCHEDULE = 6
+        /** v1.3 — 📍 위치 · 동선 (카카오맵 WebView) */
+        private const val SCR_LOCATION = 7
 
         /** 20초 주기 자동 갱신 */
         private const val REFRESH_MS = 20_000L
@@ -173,6 +181,21 @@ class MainActivity : AppCompatActivity() {
     private lateinit var schedListBox: LinearLayout
     private lateinit var schedUpcomingBox: LinearLayout
 
+    /* ── 7탭 위치 · 동선 (v1.3) ── */
+    private var locKid = K.ALL
+    private var locDate = Ui.todayStr()
+    private var locData: LocationData? = null
+    private var locError = ""
+    private var locFetching = false
+    private var locFetchedAt = 0L
+    private lateinit var locKidStrip: PillStrip
+    private lateinit var locBar: DateBarView
+    private lateinit var locSummary: TextView
+    private lateinit var locCurrentBox: LinearLayout
+    private lateinit var locMap: WebView
+    private lateinit var locMapCaption: TextView
+    private lateinit var locLogBox: LinearLayout
+
     /* ── 홈 카드 부제 ── */
     private val homeSubs = ArrayList<TextView>()
 
@@ -224,6 +247,7 @@ class MainActivity : AppCompatActivity() {
         buildAllowScreen()
         buildStudyScreen()
         buildScheduleScreen()
+        buildLocationScreen()
 
         showScreen(SCR_HOME)
     }
@@ -231,6 +255,10 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        try {
+            if (::locMap.isInitialized) locMap.onResume()
+        } catch (_: Throwable) {
+        }
         refreshAll(manual = false)
         handler.removeCallbacks(ticker)
         handler.postDelayed(ticker, REFRESH_MS)
@@ -240,12 +268,20 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         resumed = false
         handler.removeCallbacks(ticker)
+        try {
+            if (::locMap.isInitialized) locMap.onPause()
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
         io.shutdownNow()
+        try {
+            if (::locMap.isInitialized) locMap.destroy()
+        } catch (_: Throwable) {
+        }
     }
 
     /* ─────────────────────────── 새로고침 · 스레드 ─────────────────────────── */
@@ -257,12 +293,16 @@ class MainActivity : AppCompatActivity() {
         refreshing = true
         lastRefreshStart = now
         updateStatusLabels("불러오는 중…")
+        val reqLocDate = locDate
+        val reqLocKid = locKid
         io.execute {
             val r = runCatching {
                 val v = ParentsApi.fetchVacation()
                 val k = ParentsApi.fetchKiosk()
                 Pair(v, k)
             }
+            // v1.3: 위치 · 동선 — 가벼운 ?action=locations (최신 핀 + 선택 날짜 동선). 실패해도 다른 화면에는 영향 없음
+            val locRes = if (r.isSuccess) runCatching { ParentsApi.fetchLocations(reqLocDate, reqLocKid) } else null
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 refreshing = false
@@ -275,6 +315,15 @@ class MainActivity : AppCompatActivity() {
                 }.onFailure { e ->
                     lastRefreshError = e.message ?: e.javaClass.simpleName
                     if (announce) toast("불러오기 실패: $lastRefreshError")
+                }
+                if (locRes != null && locDate == reqLocDate && locKid == reqLocKid) {
+                    locRes.onSuccess { d ->
+                        locData = d
+                        locError = ""
+                        locFetchedAt = System.currentTimeMillis()
+                    }.onFailure { e ->
+                        locError = e.message ?: e.javaClass.simpleName
+                    }
                 }
                 updateStatusLabels(null)
                 renderCurrent()
@@ -314,6 +363,7 @@ class MainActivity : AppCompatActivity() {
             SCR_ALLOW -> renderAllowance()
             SCR_STUDY -> renderStudy()
             SCR_SCHEDULE -> renderSchedule()
+            SCR_LOCATION -> renderLocation()
         }
     }
 
@@ -581,6 +631,28 @@ class MainActivity : AppCompatActivity() {
             addV(col, row, 10)
         }
 
+        // v1.3: 📍 위치 · 동선 — 6칸 아래 전체폭 카드
+        val locCard = card(20, 14).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+        }
+        locCard.addView(Ui.text(this, "📍", 30f, R.color.text_primary))
+        val locTxt = vCol()
+        locTxt.addView(Ui.text(this, "위치 · 동선", 16.5f, R.color.text_primary, true).apply {
+            setPadding(dp(10), 0, 0, 0)
+        })
+        val locSub = Ui.text(this, "", 12.5f, R.color.text_secondary).apply {
+            setPadding(dp(10), dp(3), 0, 0)
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        locTxt.addView(locSub)
+        homeSubs.add(locSub)
+        locCard.addView(locTxt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        locCard.setOnClickListener { showScreen(SCR_LOCATION) }
+        addV(col, locCard, 10)
+
         val foot = Ui.text(
             this,
             "20초마다 자동으로 새로고침돼요 · 가족 구글 시트와 실시간으로 움직여요.\n수정·삭제는 되돌릴 수 없으니 확인 팝업에서 한 번 더 확인해요.",
@@ -660,6 +732,13 @@ class MainActivity : AppCompatActivity() {
                 homeSubs[5].text = if (next == null) "다가오는 일정 없음"
                 else "다음: ${shortDateLabel(next.date)}" + (if (next.time.isNotEmpty()) " ${next.time}" else "") + " ${next.title}"
             }
+        }
+
+        // 📍 위치 · 동선
+        homeSubs[6].text = when {
+            locData != null -> LocationLogic.homeSubtitle(locData!!.current, now)
+            locError.isNotEmpty() -> "불러오기 실패"
+            else -> "불러오는 중…"
         }
     }
 
@@ -3198,6 +3277,289 @@ class MainActivity : AppCompatActivity() {
                     refreshAll(manual = true)
                 }.onFailure { toast("저장 실패: ${it.message}") }
             }
+        }
+    }
+
+    /* ═════════════════════════ 7탭 · 📍 위치 · 동선 (v1.3) ═════════════════════════ */
+
+    /**
+     * 📍 위치 · 동선 화면 — 카카오맵 WebView(실패 시 OpenStreetMap 자동 폴백) + 실시간 현재 위치 핀 + 날짜별 10m 동선.
+     *  - 상단 아이 칩: 전체 / 이산 / 이서 / 이설 / 이수 / 이솔 (기기 배지 핸드폰/태블릿)
+     *  - 20초 자동 갱신(refreshAll) + 상단 ↻ 새로고침 버튼
+     *  - 날짜 바(◀ YYYY-MM-DD ▶ · 날짜 누르면 달력) → 그 날짜 LocationLog 폴리라인 + 출발/도착/시간대별 마커
+     *  - 하단 시간순 동선 기록 리스트: 항목을 누르면 지도의 그 지점으로 이동
+     */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildLocationScreen() {
+        val col = newScreen(SCR_LOCATION)
+        addTopBar(col, "📍 위치 · 동선")
+        addStatusLine(col, 4)
+
+        val labels = listOf(K.ALL) + K.KIDS
+        locKidStrip = PillStrip(this, labels, labels, locKid) { v ->
+            locKid = v
+            locData = null
+            locError = ""
+            renderLocation()
+            reloadLocation()
+        }
+        addV(col, locKidStrip.root, 8)
+
+        locSummary = Ui.text(this, "위치 정보를 불러오는 중…", 12.5f, R.color.text_secondary).apply {
+            setLineSpacing(dp(2).toFloat(), 1.1f)
+        }
+        addV(col, locSummary, 6)
+
+        // 📍 실시간 현재 위치
+        addV(col, Ui.text(this, "📍 실시간 현재 위치", 15.5f, R.color.green_900, true), 14)
+        locCurrentBox = vCol()
+        addV(col, locCurrentBox, 6)
+
+        // ◀ 날짜 ▶ 검색 (날짜를 누르면 달력)
+        locBar = DateBarView(this, locDate, Ui.todayStr()) { d ->
+            locDate = d
+            locData = null
+            locError = ""
+            renderLocation()
+            reloadLocation()
+        }
+        addV(col, locBar.root, 12)
+
+        locMapCaption = Ui.text(this, "동선을 불러오는 중…", 12.5f, R.color.text_secondary).apply {
+            setLineSpacing(dp(2).toFloat(), 1.1f)
+        }
+        addV(col, locMapCaption, 2)
+
+        locMap = WebView(this).apply {
+            setBackgroundColor(color(R.color.map_bg))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(360))
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.builtInZoomControls = false
+            settings.displayZoomControls = false
+            settings.setSupportZoom(false)
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+            }
+        }
+        val mapCard = FrameLayout(this).apply {
+            background = Ui.cardBg(this@MainActivity, 16, R.color.card_bg, R.color.card_stroke)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        mapCard.addView(locMap)
+        addV(col, mapCard, 6)
+        loadMapHtml()
+
+        addV(col, Ui.text(this, "🕒 시간순 동선 기록", 15.5f, R.color.green_900, true), 16)
+        locLogBox = vCol()
+        addV(col, locLogBox, 6)
+    }
+
+    /** assets/parent_map.html → loadDataWithBaseURL(카카오맵 등록 도메인 https://thdwnsrl83.github.io/) */
+    private fun loadMapHtml() {
+        try {
+            val html = assets.open("parent_map.html").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                .replace("__KAKAO_JS_KEY__", LocationLogic.KAKAO_JS_KEY)
+            locMap.loadDataWithBaseURL(LocationLogic.MAP_BASE_URL, html, "text/html", "utf-8", null)
+        } catch (_: Throwable) {
+            try {
+                locMap.loadDataWithBaseURL(
+                    LocationLogic.MAP_BASE_URL,
+                    "<html><body style='background:#E8F0EA;font-family:sans-serif;padding:16px'>지도를 불러오지 못했어요</body></html>",
+                    "text/html", "utf-8", null
+                )
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /** 선택한 날짜·아이로 위치만 다시 읽기 (가벼운 ?action=locations) */
+    private fun reloadLocation() {
+        if (locFetching) return
+        val reqDate = locDate
+        val reqKid = locKid
+        locFetching = true
+        io.execute {
+            val res = runCatching { ParentsApi.fetchLocations(reqDate, reqKid) }
+            handler.post {
+                if (isFinishing || isDestroyed) return@post
+                locFetching = false
+                if (locDate != reqDate || locKid != reqKid) return@post
+                res.onSuccess { d ->
+                    locData = d
+                    locError = ""
+                    locFetchedAt = System.currentTimeMillis()
+                }.onFailure { e ->
+                    locError = e.message ?: e.javaClass.simpleName
+                }
+                if (currentScreen == SCR_LOCATION) renderLocation()
+            }
+        }
+    }
+
+    private fun renderLocation() {
+        if (!::locSummary.isInitialized) return
+        val d = locData
+        val now = System.currentTimeMillis()
+        val cur = if (d == null) emptyList() else LocationLogic.filterCurrent(d.current, locKid)
+        val log = if (d == null) emptyList() else LocationLogic.filterLog(d.log, locKid)
+        val tracks = LocationLogic.buildTracks(log)
+
+        locSummary.text = when {
+            d == null && locError.isNotEmpty() -> "불러오기 실패: $locError"
+            d == null -> "위치 정보를 불러오는 중…"
+            else -> LocationLogic.summaryLine(cur, log.size, now) + if (locError.isNotEmpty()) " · 갱신 실패 ($locError)" else ""
+        }
+
+        // 실시간 현재 위치 카드
+        locCurrentBox.removeAllViews()
+        if (d != null && cur.isEmpty()) {
+            locCurrentBox.addView(Ui.text(this, LocationLogic.CURRENT_EMPTY_GUIDE, 13f, R.color.text_muted).apply {
+                setPadding(dp(2), dp(6), dp(2), dp(6))
+            })
+        }
+        for (c in cur) locCurrentBox.addView(buildLocCurrentCard(c, now))
+
+        // 지도 캡션 + WebView 로 데이터 전달
+        locMapCaption.text = when {
+            d == null -> "동선을 불러오는 중…"
+            log.isEmpty() -> LocationLogic.LOG_EMPTY_GUIDE
+            else -> "${Ui.dateLabel(locDate)} · ${log.size}개 지점 · ${tracks.size}개 동선"
+        }
+        pushMapData(cur, tracks)
+
+        // 시간순 동선 기록 리스트
+        locLogBox.removeAllViews()
+        if (d != null && log.isEmpty()) {
+            locLogBox.addView(Ui.text(this, LocationLogic.LOG_EMPTY_GUIDE, 13f, R.color.text_muted).apply {
+                setPadding(dp(2), dp(6), dp(2), dp(6))
+            })
+        }
+        for (r in log) locLogBox.addView(buildLocLogRow(r))
+    }
+
+    private fun buildLocCurrentCard(c: LocationCurrentRec, now: Long): LinearLayout {
+        val cv = card(16, 12).apply { isClickable = true }
+        val row = hRow()
+        row.addView(avatarView(c.kid, 38))
+        val mid = vCol()
+
+        val nameRow = hRow()
+        nameRow.addView(Ui.text(this, c.kid, 15.5f, R.color.text_primary, true))
+        addRowBadge(nameRow, LocationLogic.deviceLabel(c.device), R.color.gray_100, R.color.text_secondary)
+        val lvl = LocationLogic.freshLevel(c.updatedAt, now)
+        addRowBadge(
+            nameRow, LocationLogic.freshLabel(lvl),
+            when (lvl) { 2 -> R.color.green_100; 1 -> R.color.amber_100; else -> R.color.gray_100 },
+            if (lvl == 0) R.color.text_muted else R.color.green_700
+        )
+        addRowBadge(
+            nameRow, LocationLogic.movingLabel(c.moving),
+            if (c.moving) R.color.blue_100 else R.color.gray_100,
+            if (c.moving) R.color.blue_700 else R.color.text_secondary
+        )
+        // 첫 배지 앞에도 약간의 여백
+        mid.addView(nameRow)
+
+        val clock = LocationLogic.clockLabel(c.updatedAt)
+        val ago = LocationLogic.receivedAgo(c.updatedAt, now)
+        val timeTxt = (if (clock.isNotEmpty()) "$clock 수신" else "수신 시각 —") + (if (ago.isNotEmpty()) " · $ago" else "")
+        mid.addView(Ui.text(this, "$timeTxt · ${LocationLogic.batteryLabel(c.battery)}", 12.5f, R.color.text_secondary).apply {
+            setPadding(0, dp(4), 0, 0)
+        })
+        mid.addView(Ui.text(this, "${LocationLogic.coordText(c.lat, c.lng)} · 정확도 ${Math.round(c.acc)}m", 11.5f, R.color.text_muted).apply {
+            setPadding(0, dp(2), 0, 0)
+        })
+        row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
+        cv.addView(row)
+        cv.setOnClickListener { focusMap(c.lat, c.lng) }
+        return cv
+    }
+
+    private fun buildLocLogRow(r: LocationLogRec): LinearLayout {
+        val cv = card(14, 10).apply { isClickable = true }
+        val row = hRow()
+        row.addView(Ui.text(this, LocationLogic.timeLabel(r.time), 15f, R.color.green_900, true).apply {
+            minWidth = dp(48)
+        })
+        val mid = vCol()
+        val titleRow = hRow()
+        titleRow.addView(Ui.text(this, "${r.kid} · ${LocationLogic.deviceLabel(r.device)}", 13.5f, R.color.text_primary, true))
+        addRowBadge(
+            titleRow, LocationLogic.kindLabel(r.kind),
+            if (r.kind == "stay") R.color.gray_100 else R.color.green_100,
+            if (r.kind == "stay") R.color.text_secondary else R.color.green_700
+        )
+        mid.addView(titleRow)
+        val detail = LocationLogic.coordText(r.lat, r.lng) + " · " + LocationLogic.batteryLabel(r.battery) + " · 정확도 " + Math.round(r.acc) + "m"
+        mid.addView(Ui.text(this, detail, 11.5f, R.color.text_muted).apply { setPadding(0, dp(2), 0, 0) })
+        row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
+        cv.addView(row)
+        cv.setOnClickListener { focusMap(r.lat, r.lng) }
+        return cv
+    }
+
+    /** 하단 리스트/현재 위치 카드를 누르면 지도의 그 지점으로 이동 */
+    private fun focusMap(lat: Double, lng: Double) {
+        try {
+            locMap.evaluateJavascript("window.__focus($lat, $lng)", null)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 현재 핀 + 날짜별 동선(트랙·마커)을 JSON 으로 만들어 WebView 지도에 전달 */
+    private fun pushMapData(current: List<LocationCurrentRec>, tracks: List<LocationLogic.LocTrack>) {
+        if (!::locMap.isInitialized) return
+        try {
+            val now = System.currentTimeMillis()
+            val payload = JSONObject()
+            val curArr = JSONArray()
+            for (c in current) {
+                val sub = listOf(
+                    LocationLogic.receivedAgo(c.updatedAt, now),
+                    LocationLogic.batteryLabel(c.battery),
+                    LocationLogic.movingLabel(c.moving)
+                ).filter { it.isNotEmpty() }.joinToString(" · ")
+                curArr.put(
+                    JSONObject()
+                        .put("kid", c.kid)
+                        .put("device", LocationLogic.deviceLabel(c.device))
+                        .put("lat", c.lat)
+                        .put("lng", c.lng)
+                        .put("label", c.kid + " · " + LocationLogic.deviceLabel(c.device))
+                        .put("sub", sub)
+                        .put("color", LocationLogic.kidColor(c.kid))
+                        .put("moving", c.moving)
+                )
+            }
+            payload.put("current", curArr)
+
+            val trArr = JSONArray()
+            for (t in tracks) {
+                val to = JSONObject()
+                    .put("kid", t.kid)
+                    .put("device", LocationLogic.deviceLabel(t.device))
+                    .put("color", t.color)
+                val pts = JSONArray()
+                for (p in t.points) {
+                    pts.put(JSONArray().put(p.lat).put(p.lng).put(p.time))
+                }
+                to.put("points", pts)
+                val ms = JSONArray()
+                for (m in t.markers) {
+                    ms.put(JSONObject().put("lat", m.lat).put("lng", m.lng).put("label", m.label).put("type", m.type))
+                }
+                to.put("markers", ms)
+                trArr.put(to)
+            }
+            payload.put("tracks", trArr)
+            payload.put("date", locDate)
+            val js = "window.__setData(" + JSONObject.quote(payload.toString()) + ")"
+            locMap.evaluateJavascript(js, null)
+        } catch (_: Throwable) {
         }
     }
 }

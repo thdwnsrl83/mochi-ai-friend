@@ -1,13 +1,24 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.2
+# 우리집 부모님 (SongiParentApp.apk) v1.3
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.2** (`versionCode 3`, `versionName 1.2`) — v1.1(6탭 + 📄 시험지 PDF) 그대로 + 「📱 핸드폰 사용시간」 탭의 아이별 **📊 앱별 사용시간 · 🕒 타임라인**
-- 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라 없음)
-- 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 6**) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+- 버전: **v1.3** (`versionCode 4`, `versionName 1.3`) — v1.2(6탭 + 앱별/타임라인 + 📄 시험지 PDF) 그대로 + **📍 위치 · 동선** (카카오맵 WebView · 실시간 핀 · 날짜별 10m 동선)
+- 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라·위치 없음 — 지도는 WebView 로만 표시)
+- 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 7** — 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.3 변경 (2027-01-01)
+
+- **홈 화면에 전체폭 `📍 위치 · 동선` 카드 추가** (기존 2열×3줄 6칸 아래 7번째 카드) — 부제는 `실시간 N대 · 이동 M · HH:mm` (아직 수신 전이면 `아직 수신된 기록 없음`).
+- **`📍 위치 · 동선` 화면 (`SCR_LOCATION = 7`, `assets/parent_map.html` + `loadDataWithBaseURL("https://thdwnsrl83.github.io/", html, …)` — 카카오맵 등록 도메인 검증 통과)**:
+  - **지도**: 카카오맵 JavaScript SDK(`kakao.maps.load` · JS 키는 `LocationLogic.KAKAO_JS_KEY`, 앱에서 런타임 치환) — SDK 실패·6초 타임아웃 시 **OpenStreetMap(Leaflet 1.9.4 · `tile.openstreetmap.org`) 자동 폴백**.
+  - **실시간 현재 위치 핀**: 아이 칩 `전체 / 이산 / 이서 / 이설 / 이수 / 이솔` + 기기 배지 `핸드폰`/`태블릿`, 이름 · 마지막 수신 시각(`HH:mm 수신 · N분 전`) · 배터리% · **이동중/정지** · 실시간/최근/오래됨 배지 · 좌표·정확도. 카드를 누르면 지도의 그 핀으로 이동. **20초 자동 갱신 + `↻ 새로고침`**.
+  - **`◀ YYYY-MM-DD ▶` 날짜 검색**(날짜를 누르면 달력, 미래 날짜 불가) → 그 날짜의 **`10m` 이동 동선 폴리라인**(아이별 색 5종) + **출발(start)·도착(end)·시간대별(HH시, hour) 마커** + **하단 시간순 동선 기록 리스트**(시간 · 아이 · 기기 · 이동/정지 · 좌표 · 배터리% · 정확도 — 탭하면 지도 해당 지점으로 `window.__focus`).
+  - 데이터: `GET ?action=locations&date=YYYY-MM-DD&kid=이름` (list 와 별도 경량 엔드포인트 — `current[]` 최신 핀 전체 + `log[]` 날짜별 기록점). `ParentsApi.fetchLocations` · `Models.LocationCurrentRec/LocationLogRec/LocationData` · 순수 로직 `LocationLogic.kt`(`filterCurrent` · `filterLog` · `buildTracks` · `markersFor` · `batteryLabel` · `movingLabel` · `deviceLabel` · `freshLevel` · `receivedAgo` · `homeSubtitle` · `summaryLine`).
+  - 위치 조회가 실패해도 다른 화면·자동 갱신에는 영향 없다(`runCatching { fetchLocations }` 별도 처리).
+- v1.2 기존 기능(6탭 + 앱별/타임라인 + 총 시간 + 영단어 시험지 PDF) **100% 보존!**
 
 ## v1.2 변경 (2027-01-01)
 
@@ -129,6 +140,15 @@
 - `saveDeviceUsage` 에 `apps`/`timeline` 이 오면 정리해 저장하고, 오지 않으면(앱 v2.4 이하) 기존 값을 유지. JSON 셀은 **45,000자**(시트 셀 50,000자 한도 안전 여유) 이하로 항목을 덜어 내며 직렬화.
 - `GET ?action=list` 의 `deviceUsage` 각 항목에 `apps:[]` · `timeline:[]` 포함. `updateDeviceUsage`(분 수정) · `deleteDeviceUsage` 는 두 JSON 을 건드리지 않고 그대로 호환.
 
+### Code.gs v7 (2027-01-01) — 위치 · 동선 `LocationCurrent` · `LocationLog` (Additive ONLY)
+- 새 시트 탭 2개(첫 쓰기 때 자동 생성, 읽기 전용 조회에서는 만들지 않음):
+  - **`LocationCurrent`**: `key(kid|device) | kid | device | lat | lng | acc | speed | battery | moving | updatedAt` — 아이·기기별 최신 핀 1행 덮어쓰기
+  - **`LocationLog`**: `id | date | time | kid | device | lat | lng | acc | speed | battery | kind(move/stay) | createdAt` — 날짜별 10m 이동 동선
+- `POST saveLocation`: 항상 `LocationCurrent` upsert + `appendLog:true` 일 때만 `LocationLog` append (`kind` move/stay · `date`·`time` 생략 시 updatedAt/지금의 KST 기준).
+- `GET ?action=locations&date=YYYY-MM-DD&kid=이름`: `{ ok, date, kid, current[], log[], serverTime }` — `list` 와 별도 경량 엔드포인트, `log` 는 시각(HH:mm:ss) 오름차순·기본 날짜는 오늘(KST).
+- `POST deleteLocationDate` (날짜·선택 kid 정리) · `POST deleteLocationCurrent` (kid·device 정리) — 정리용.
+- 기존 `Records` · `Config` · `DeviceUsage` · `Allowance` · `StudyLog` · `PCUsage` · `FamilySchedule` 및 `list` 응답은 무변경(additive).
+
 ## 빌드
 
 로컬(Gradle 8.7 / AGP 8.5.0 / Kotlin 1.9.24 / JDK 17 · `android-usage-build` 의 툴체인·Gradle 캐시 재사용):
@@ -144,7 +164,9 @@ sh /workspace/work/android-parent-build/rebuild.sh
 - `ParentsApi.kt` — HTTP(리디렉션 처리) + JSON 파싱/전송 + `vacation-time`/`chip-ledger` API + `parseWordsJson`(assets/words28.json)
 - `Ui.kt` — 공통 뷰 도우미 · `DateBarView` · `PillStrip` · `SegTabs`
 - `ExamPdf.kt` — **v1.1** A4 시험지 PDF 2쪽 그리기(PdfDocument) · MediaStore 저장 · FileProvider 공유 · PrintManager 인쇄
-- `MainActivity.kt` — 홈 + 6개 화면 + 다이얼로그 + 20초 자동 갱신 + 📄 시험지 PDF 카드
+- `MainActivity.kt` — 홈 + 6개 화면 + 다이얼로그 + 20초 자동 갱신 + 📄 시험지 PDF 카드 + **v1.3 📍 위치 · 동선 화면**
+- `LocationLogic.kt` — **v1.3** 위치·동선 순수 로직(필터·트랙·마커·표시 문자열·카카오 키/baseUrl) → 단위 테스트 대상
+- `assets/parent_map.html` — **v1.3** 카카오맵 WebView 지도(+OpenStreetMap Leaflet 자동 폴백) · 폴리라인/마커/현재 핀 · `__setData`/`__focus`
 - `assets/words28.json` — 애들용 앱(`android-usage-app`)과 같은 28단어 데이터(단어·뜻·날짜·품사·발음·변형·예문) 그대로 복사
 
 ## 검증 (2027-01-01 · v1.1)

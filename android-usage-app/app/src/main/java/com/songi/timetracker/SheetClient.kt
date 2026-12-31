@@ -70,7 +70,7 @@ object SheetClient {
                 conn.readTimeout = 20000
                 conn.instanceFollowRedirects = false
                 conn.requestMethod = method
-                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.5 (Android ${Build.VERSION.RELEASE})")
+                conn.setRequestProperty("User-Agent", "PhoneUsageTracker/2.6 (Android ${Build.VERSION.RELEASE})")
                 if (method == "POST" && payload != null) {
                     conn.doOutput = true
                     conn.setRequestProperty("Content-Type", "text/plain;charset=utf-8")
@@ -345,6 +345,58 @@ object SheetClient {
             ScheduleSaveResult(true, item, "")
         } catch (e: Throwable) {
             ScheduleSaveResult(false, null, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /**
+     * v2.6 — saveLocation: 현위치 핀(LocationCurrent) 덮어쓰기 + (appendLog 일 때만) 날짜별 동선(LocationLog) 추가.
+     *  POST { action:'saveLocation', kid, device, lat, lng, acc, speed, battery, moving,
+     *         appendLog, kind:'move'|'stay', date:'YYYY-MM-DD', time:'HH:mm:ss', updatedAt(ISO) }
+     *  서버(Code.gs v7)는 항상 LocationCurrent 를 upsert 하고 appendLog:true 일 때만 LocationLog 에 append 한다.
+     *  기록 동선은 부모님 앱 전용이며 이 앱 화면에는 표시하지 않는다.
+     */
+    fun saveLocation(
+        apiUrl: String,
+        kid: String,
+        device: String,
+        fix: LocFix,
+        moving: Boolean,
+        appendLog: Boolean,
+        kind: String,
+        date: String,
+        time: String
+    ): WriteResult {
+        return try {
+            val dev = if (device.trim() == "태블릿") "태블릿" else "폰"
+            val body = JSONObject()
+                .put("action", "saveLocation")
+                .put("kid", kid)
+                .put("device", dev)
+                .put("lat", fix.lat)
+                .put("lng", fix.lng)
+                .put("acc", fix.acc)
+                .put("speed", if (fix.speed.isFinite() && fix.speed > 0.0) fix.speed else 0.0)
+                .put("battery", fix.battery)
+                .put("moving", moving)
+                .put("appendLog", appendLog)
+                .put("kind", if (kind == LocationFilter.KIND_STAY) LocationFilter.KIND_STAY else LocationFilter.KIND_MOVE)
+                .put("date", date)
+                .put("time", time)
+                .put("updatedAt", isoUtc(fix.timeMs))
+            postWrite(apiUrl, body)
+        } catch (e: Throwable) {
+            WriteResult(false, e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** epoch ms → ISO-8601 UTC 문자열 ("2027-01-01T02:00:00.000Z") */
+    private fun isoUtc(timeMs: Long): String {
+        return try {
+            val f = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
+            f.timeZone = java.util.TimeZone.getTimeZone("UTC")
+            f.format(java.util.Date(timeMs))
+        } catch (_: Throwable) {
+            java.time.Instant.ofEpochMilli(timeMs).toString()
         }
     }
 

@@ -99,6 +99,40 @@
                 android:layout_marginTop="8dp"
                 android:text="② 시스템 설정 수정 허용하기"
                 android:textSize="16sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="③ 백그라운드 동작 (선택)"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="앱을 닫아도 자동 정리가 계속되게 해요 · 허용하지 않아도 나머지 기능은 그대로 동작해요"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvGateLocState"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="선택 권한이에요 · 허용하지 않아도 사용시간 기능은 모두 동작해요"
+                android:textColor="@color/green_700"
+                android:textSize="12.5sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnGateLoc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="③ 백그라운드 동작 허용하기"
+                android:textSize="16sp" />
         </LinearLayout>
 
         <TextView

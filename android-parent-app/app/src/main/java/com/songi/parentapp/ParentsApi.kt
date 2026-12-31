@@ -22,7 +22,7 @@ object ParentsApi {
     const val KIOSK_WEB_URL =
         "https://thdwnsrl83.github.io/mochi-ai-friend/chip-ledger/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbxWe_IBdDIw94ZghFTvZvk6YpR87PZhNLDjjA6CsXTWKUZgQnX9bwbTQewSvwl1LaXq%2Fexec"
 
-    private const val UA = "SongiParentApp/1.2"
+    private const val UA = "SongiParentApp/1.3"
 
     private data class HttpResult(val code: Int, val body: String)
 
@@ -280,6 +280,72 @@ object ParentsApi {
             )
         }
         return out
+    }
+
+    /**
+     * v1.3 — GET vacation-time ?action=locations&date=YYYY-MM-DD&kid=이름 (kid 생략 = 전체)
+     *  → 최신 핀(LocationCurrent) 전체 + 그 날짜의 기록점(LocationLog) — list 와 별도 경량 엔드포인트
+     */
+    fun fetchLocations(date: String, kid: String): LocationData {
+        val q = StringBuilder("action=locations")
+        if (date.isNotBlank()) q.append("&date=").append(java.net.URLEncoder.encode(date, "UTF-8"))
+        if (kid.isNotBlank() && kid != K.ALL) q.append("&kid=").append(java.net.URLEncoder.encode(kid, "UTF-8"))
+        val j = getJson(VACATION_API, q.toString())
+        if (!j.optBoolean("ok")) throw IOException(j.optString("error", "알 수 없는 오류"))
+
+        val current = ArrayList<LocationCurrentRec>()
+        j.optJSONArray("current")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val kidName = o.optString("kid", "").trim()
+                if (kidName.isEmpty()) continue
+                val dev = o.optString("device", "폰").trim()
+                val lat = optDbl(o, "lat")
+                val lng = optDbl(o, "lng")
+                if (lat == 0.0 && lng == 0.0) continue
+                current.add(
+                    LocationCurrentRec(
+                        key = o.optString("key", kidName + "|" + dev).trim(),
+                        kid = kidName,
+                        device = if (dev == "태블릿") "태블릿" else "폰",
+                        lat = lat, lng = lng,
+                        acc = optDbl(o, "acc"), speed = optDbl(o, "speed"),
+                        battery = o.optInt("battery", -1),
+                        moving = optBool(o, "moving"),
+                        updatedAt = o.optString("updatedAt", "").trim()
+                    )
+                )
+            }
+        }
+
+        val log = ArrayList<LocationLogRec>()
+        j.optJSONArray("log")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "").trim()
+                val kidName = o.optString("kid", "").trim()
+                val dateStr = o.optString("date", "").trim()
+                if (id.isEmpty() || kidName.isEmpty() || dateStr.isEmpty()) continue
+                val dev = o.optString("device", "폰").trim()
+                log.add(
+                    LocationLogRec(
+                        id = id, date = dateStr,
+                        time = o.optString("time", "").trim(),
+                        kid = kidName,
+                        device = if (dev == "태블릿") "태블릿" else "폰",
+                        lat = optDbl(o, "lat"), lng = optDbl(o, "lng"),
+                        acc = optDbl(o, "acc"), speed = optDbl(o, "speed"),
+                        battery = o.optInt("battery", -1),
+                        kind = if (o.optString("kind", "move").trim() == "stay") "stay" else "move",
+                        createdAt = o.optString("createdAt", "").trim()
+                    )
+                )
+            }
+        }
+        return LocationData(
+            date = j.optString("date", date).trim(),
+            current = current, log = log, serverTime = j.optString("serverTime", "")
+        )
     }
 
     /** GET chip-ledger ?action=pull → records · snacks */

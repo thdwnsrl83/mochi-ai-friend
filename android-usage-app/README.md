@@ -6,7 +6,19 @@
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
-- 버전: **v2.5** (`versionCode 9`, `versionName 2.5`) — v1.0~v2.4와 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+- 버전: **v2.6** (`versionCode 10`, `versionName 2.6`) — v1.0~v2.5와 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+
+## v2.6 변경 (2027-01-01)
+
+- **백그라운드 위치 수집 (부모님 앱 「📍 위치 · 동선」 전용 — 아이들 앱 화면에는 메뉴·지도·`위치` 문구 0건!)**:
+  - `UsageMonitorService` 안에 `LocationCollector` 를 결합 — `foregroundServiceType="specialUse|location"`(Android 14 호환, 권한이 없거나 타입 승격이 막히면 `specialUse` 만으로 폴백) + 권한 `ACCESS_FINE_LOCATION` · `ACCESS_COARSE_LOCATION` · `ACCESS_BACKGROUND_LOCATION` · `FOREGROUND_SERVICE_LOCATION`.
+  - **스마트 가변 주기**: 평소(정지) **60초**, 이동 감지(이전 유효점 대비 `10m+` 또는 `speed > 0.8 m/s`) 시 **25초**(20~30초 범위) — `LocationManager.requestLocationUpdates(GPS·NETWORK, intervalMs)` 를 필터가 알려 준 간격으로 다시 등록한다.
+  - **GPS 보정 `LocationFilter.kt`(순수 로직 · JVM 단위 테스트 대상)**: `accuracy > 35m` 흐린 신호 폐기 · 이전 유효점 대비 순간이동(암시 속도 또는 보고 속도 `> 45 m/s` ≈ 162km/h) 폐기 · 지수 이동 평균 스무딩(이동 중 α 0.6 · 정지 중 α 0.25 — 정지 중 흔들림 억제) · 중복/과거 시각 무시.
+  - **`10m` 동선 저장 규칙**: 매 유효 수집마다 `POST saveLocation` 으로 **`LocationCurrent`**(아이·기기별 최신 핀 1행)를 `appendLog:false` 로 덮어쓰고, **이전 기록점 대비 `10m` 이상 이동(`kind:"move"`)** 또는 **정지 상태에서 10분 경과·날짜 바뀜(`kind:"stay"`)** 이면 `appendLog:true` 로 날짜별 **`LocationLog`** 에 추가. 전송 성공(true)했을 때만 기록점을 확정(commitLog)해서 네트워크가 끊겨도 다음 유효점에서 다시 시도한다.
+  - **배터리 %**(`BatteryManager.BATTERY_PROPERTY_CAPACITY`, 폴백 `ACTION_BATTERY_CHANGED`)를 함께 전송.
+  - **최초 권한 게이트 1회 설정에만 노출**: 게이트 ③ `백그라운드 동작 (선택)` 카드 — 기본 권한 요청 → API 29는 `ACCESS_BACKGROUND_LOCATION` 런타임 요청 → API 30+는 설정 화면에서 `'항상 허용'` 안내(`ACTION_APPLICATION_DETAILS_SETTINGS`). **거부해도 앱 시작·사용시간 등 나머지 기능은 100% 정상 동작**.
+  - `SheetClient.saveLocation` 페이로드: `{ action:'saveLocation', kid, device, lat, lng, acc, speed, battery, moving, appendLog, kind, date, time, updatedAt }` → Code.gs v7.
+- v2.5 기존 기능(홈 6칸 · 앱별+타임라인 전송 · 스케줄 · 용돈 · 퀴즈 · 영단어) **100% 보존!**
 
 ## v2.5 변경 (2027-01-01)
 

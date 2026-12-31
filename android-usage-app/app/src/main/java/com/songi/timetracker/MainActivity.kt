@@ -327,6 +327,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * v2.6: 게이트 ③(선택) 백그라운드 권한 요청 결과 — 기본 권한을 허용하면 이어서 '항상 허용' 안내로 넘어간다.
+     *  메인 화면·아이들 앱 어디에도 별도 메뉴나 문구를 만들지 않고 이 게이트에서만 사용한다.
+     */
+    private val locPermLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        refreshGate()
+        if (LocationPerm.hasFineOrCoarse(this) && !LocationPerm.hasBackground(this)) askBackgroundAfterFine()
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             if (mainShown) {
@@ -420,6 +431,8 @@ class MainActivity : AppCompatActivity() {
         // 필수 권한 게이트 버튼 (v1.1 그대로 — CAMERA 는 여기 게이트에 넣지 않는다)
         b.gate.btnGateUsage.setOnClickListener { openUsageAccessSettings() }
         b.gate.btnGateWrite.setOnClickListener { openWriteSettings() }
+        // v2.6: 게이트 ③(선택) — 백그라운드 권한(기본 권한 → '항상 허용'). 거부해도 앱은 그대로 시작된다.
+        b.gate.btnGateLoc.setOnClickListener { onGateLocClick() }
 
         // 7개 화면(홈 + 메뉴 6개)을 모두 만들어 mainRoot 에 넣어 두고 visibility 로 전환
         // v2.4: 마지막 메뉴로 📅 가족 스케줄 추가 (홈 2열×3줄 대칭)
@@ -581,7 +594,86 @@ class MainActivity : AppCompatActivity() {
             write -> "②는 허용됐어요 · ① 사용 정보 접근도 허용해 주세요"
             else -> "두 권한을 모두 허용하면 자동으로 시작돼요"
         }
+        refreshGateLoc(usage && write)
         return usage && write
+    }
+
+    /** v2.6: 게이트 ③(선택) 상태 표시 — 필수 권한 2개와 무관하게 앱 시작을 막지 않는다 */
+    private fun refreshGateLoc(launched: Boolean) {
+        val fine = LocationPerm.hasFineOrCoarse(this)
+        val bg = LocationPerm.hasBackground(this)
+        when {
+            bg -> {
+                b.gate.btnGateLoc.text = "③ 백그라운드 동작  ✅ 허용됨"
+                paintGranted(b.gate.btnGateLoc)
+            }
+            fine -> {
+                b.gate.btnGateLoc.text = "③ '항상 허용'으로 바꾸기"
+                paintNeeded(b.gate.btnGateLoc)
+            }
+            else -> {
+                b.gate.btnGateLoc.text = "③ 백그라운드 동작 허용하기"
+                paintNeeded(b.gate.btnGateLoc)
+            }
+        }
+        b.gate.tvGateLocState.text = when {
+            bg -> "앱을 닫아도 자동 정리가 계속돼요"
+            fine -> "설정에서 '항상 허용'을 선택해 주세요"
+            else -> if (launched) "선택 권한이에요 · 나중에 여기서 허용할 수 있어요"
+            else "선택 권한이에요 · 허용하지 않아도 사용시간 기능은 모두 동작해요"
+        }
+    }
+
+    /** v2.6: 게이트 ③ 버튼 — 기본 권한 요청 → (API 29) 백그라운드 권한 요청 → (API 30+) 설정 화면 안내 */
+    private fun onGateLocClick() {
+        if (LocationPerm.hasBackground(this)) {
+            Toast.makeText(this, "이미 허용됐어요", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!LocationPerm.hasFineOrCoarse(this)) {
+            try {
+                locPermLauncher.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                )
+            } catch (_: Throwable) {
+            }
+            return
+        }
+        askBackgroundAfterFine()
+    }
+
+    /** 기본 권한을 허용한 뒤 '항상 허용'으로 이어지게 한다 (API 29 는 런타임 요청 · 30+ 는 설정 안내) */
+    private fun askBackgroundAfterFine() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            showBackgroundGuideDialog()
+        } else if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            try {
+                locPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+            } catch (_: Throwable) {
+            }
+        } else {
+            refreshGate()
+        }
+    }
+
+    /** Android 11+ 는 '항상 허용'을 앱 설정 화면에서만 고를 수 있어 안내 후 설정으로 보낸다 */
+    private fun showBackgroundGuideDialog() {
+        try {
+            AlertDialog.Builder(this)
+                .setTitle("백그라운드 동작 허용")
+                .setMessage("설정 화면에서 '권한' → '항상 허용'을 선택해 주세요.\n허용하지 않아도 앱은 그대로 동작해요.")
+                .setPositiveButton("설정 열기") { _, _ ->
+                    try {
+                        startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                        )
+                    } catch (_: Throwable) {
+                    }
+                }
+                .setNegativeButton("닫기", null)
+                .show()
+        } catch (_: Throwable) {
+        }
     }
 
     private fun enterMain() {

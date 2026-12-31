@@ -19,6 +19,15 @@
     <!-- 화면 꺼짐(ACTION_SCREEN_OFF)을 받는 얇은 포그라운드 서비스 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- v2.6: 같은 포그라운드 서비스에서 백그라운드 위치 수집(부모님 앱 위치·동선) — Android 14 location FGS 타입 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- v2.6: 위치 권한 — 최초 권한 게이트에서만 요청(선택) · 거부해도 나머지 기능은 그대로 동작 -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
     <!-- 재부팅 후에도 화면 꺼짐 감시 서비스를 다시 띄우기 위해 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Android 13+ 알림 표시용 (허용하지 않아도 서비스는 동작하고 알림만 숨겨짐) -->
@@ -51,11 +60,11 @@
             </intent-filter>
         </activity>
 
-        <!-- 화면이 꺼질 때(ACTION_SCREEN_OFF) 바로 시트로 보내기 위한 최소 알림 포그라운드 서비스 -->
+        <!-- 화면이 꺼질 때(ACTION_SCREEN_OFF) 바로 시트로 보내기 위한 최소 알림 포그라운드 서비스 (+v2.6 위치 수집) -->
         <service
             android:name=".UsageMonitorService"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|location">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Sends today's app usage time to the family usage sheet right when the screen turns off" />
