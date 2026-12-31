@@ -1716,6 +1716,15 @@ h1, h2, h3, p { margin: 0; }
   /* 애들용 통합앱(kidApp=1): 이름 선택 단계·이전 버튼 숨김 */
   body.kid-app #stageWho { display: none !important; }
   body.kid-app #btnBackWhat { display: none !important; }
+  /* v2.1 kidApp=1 전용 장부 단순화: 칩 통 정산·인원별 합계 숨김 · 삭제 버튼 숨김 · 후면 카메라 미리보기는 반전 없음 */
+  body.kid-app .ledger-top { display: none !important; }
+  body.kid-app .del-btn { display: none !important; }
+  body.kid-app .scan-view video { transform: none; }
+  .kid-sum-card { display: none; }
+  body.kid-app .kid-sum-card { display: block; }
+  .kid-sum-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 2px 2px; }
+  .kid-sum-count { font-size: .95rem; font-weight: 800; color: var(--quiet); }
+  .kid-sum-total { font-size: 1.7rem; font-weight: 900; color: var(--text); letter-spacing: -0.01em; }
 </style>
 </head>
 <body>
@@ -1885,8 +1894,16 @@ h1, h2, h3, p { margin: 0; }
       </section>
     </div>
 
+    <section class="card kid-sum-card" id="kidSummaryCard" aria-label="내 구매내역 합계">
+      <div class="sec-head"><h2 class="sec-title" id="kidSumTitle">내 구매내역</h2><span class="sec-meta" id="kidSumDate"></span></div>
+      <div class="kid-sum-row">
+        <span class="kid-sum-count" id="kidSumCount">0건</span>
+        <b class="kid-sum-total" id="kidSumTotal">0 칩</b>
+      </div>
+    </section>
+
     <section class="card" aria-label="상세 기록">
-      <div class="sec-head"><h2 class="sec-title">상세 기록</h2><span class="sec-meta" id="recordsCount"></span></div>
+      <div class="sec-head"><h2 class="sec-title" id="recordsTitle">상세 기록</h2><span class="sec-meta" id="recordsCount"></span></div>
       <div class="records" id="recordsList"></div>
     </section>
   </main>
@@ -3816,6 +3833,66 @@ h1, h2, h3, p { margin: 0; }
     el.scanStatus.className = 'scan-status err';
     el.scanStatus.textContent = msg;
   }
+  /* ── v2.1 kidApp 바코드 스캔 카메라: 후면(environment) 우선 + deviceId(back/rear/다른 카메라/0번) fallback ──
+     CCTV 인증샷(captureSelfie)은 기존 전면(user) 카메라 그대로라 이 로직과 무관하다. */
+  function scanRearByDeviceId(currentStream) {
+    function listCams() {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
+        return navigator.mediaDevices.enumerateDevices().then(function (list) {
+          return (list || []).filter(function (d) { return d && d.kind === 'videoinput'; });
+        }).catch(function () { return []; });
+      } catch (e) { return Promise.resolve([]); }
+    }
+    return listCams().then(function (cams) {
+      if (!cams.length) return currentStream || null;
+      var curId = '';
+      try {
+        var tr = (currentStream && currentStream.getVideoTracks) ? currentStream.getVideoTracks()[0] : null;
+        curId = (tr && tr.getSettings && tr.getSettings().deviceId) || '';
+      } catch (e0) {}
+      var byLabel = cams.filter(function (c) { return /back|rear|environment|후면|외부/i.test(String(c.label || '')); });
+      var others = cams.filter(function (c) { return byLabel.indexOf(c) < 0 && c.deviceId && c.deviceId !== curId; });
+      var rest = cams.filter(function (c) { return byLabel.indexOf(c) < 0 && others.indexOf(c) < 0; });
+      var cands = byLabel.concat(others).concat(rest);
+      var i = 0;
+      function tryNext() {
+        if (i >= cands.length) return Promise.resolve(currentStream || null);
+        var c = cands[i++];
+        if (currentStream && c.deviceId && c.deviceId === curId) return tryNext();
+        var cons = c.deviceId ? { video: { deviceId: { exact: c.deviceId } }, audio: false } : { video: true, audio: false };
+        return navigator.mediaDevices.getUserMedia(cons).then(function (s) {
+          if (currentStream) { try { stopCameraStream(currentStream); } catch (e1) {} }
+          return s;
+        }).catch(function () { return tryNext(); });
+      }
+      return tryNext();
+    });
+  }
+  function openBarcodeStream() {
+    if (!KID_APP) {
+      /* 기존 태블릿·웹 키오스크: 앞에 앉아 쓰는 전면(user) 카메라 그대로 (무변경) */
+      return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'user' } }, audio: false });
+    }
+    /* kidApp(아이들 폰): 바코드 스캔은 후면(environment) 카메라 우선 */
+    return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+      .then(function (s) {
+        var facing = '';
+        try {
+          var tr = s.getVideoTracks ? s.getVideoTracks()[0] : null;
+          if (tr && tr.getSettings) facing = String(tr.getSettings().facingMode || '');
+        } catch (e0) {}
+        if (facing === 'user') return scanRearByDeviceId(s).then(function (s2) { return s2 || s; });
+        return s;
+      })
+      .catch(function () {
+        /* environment 제약 실패 → deviceId(back/rear 라벨 → 다른 카메라 → 0번) 순서로 재시도 */
+        return scanRearByDeviceId(null).then(function (s2) {
+          if (s2) return s2;
+          return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        });
+      });
+  }
   function startScanner() {
     stopScanner();
     SC.detector = null;
@@ -3829,8 +3906,8 @@ h1, h2, h3, p { margin: 0; }
       scanFallback('이 브라우저에서는 카메라 자동 인식을 쓸 수 없어요. 아래 칸에 바코드 번호를 직접 입력해 주세요.');
       return;
     }
-    /* 키오스크는 태블릿 앞에 앉아 쓰므로 바코드 스캔도 전면(user) 카메라. ideal이라 전면이 없는 기기는 브라우저가 기본 카메라로 자동 폴백한다. */
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'user' } }, audio: false })
+    /* 기존 태블릿·웹 키오스크는 전면(user) 카메라 그대로. 아내용 통합앱(kidApp=1) 바코드 스캔만 후면(environment) 카메라 우선! */
+    openBarcodeStream()
       .then(function (stream) {
         if (el.scanModal.hidden || SC.view !== 'scan') { stopCameraStream(stream); return; }
         SC.stream = stream;
@@ -4487,7 +4564,9 @@ h1, h2, h3, p { margin: 0; }
     clearPendingDelete();
     if (!parseYMD(S.date)) S.date = todayStr();
     var today = todayStr();
-    var recs = recordsOf(S.date).slice().sort(function (a, b) { return a.ts - b.ts; });
+    var recsAll = recordsOf(S.date).slice().sort(function (a, b) { return a.ts - b.ts; });
+    /* v2.1 kidApp=1: 다른 아이 기록은 제외하고 본인(who == kid) 구매내역만 */
+    var recs = KID_APP ? recsAll.filter(function (r) { return r.who === KID_KID; }) : recsAll;
 
     el.datePicker.value = S.date;
     el.datePicker.max = today;
@@ -4567,6 +4646,17 @@ h1, h2, h3, p { margin: 0; }
     });
     el.personList.innerHTML = pHtml;
 
+    /* kidApp=1: 내 구매내역 합계 카드 (선택한 날짜의 본인 기록만 합산 — PC·핸드폰 정산 포함) */
+    if (KID_APP) {
+      var kidTotal = 0;
+      recs.forEach(function (r) { kidTotal += r.needed; });
+      if (el.kidSumTitle) el.kidSumTitle.textContent = KID_KID + '님 구매내역 합계';
+      if (el.kidSumDate) el.kidSumDate.textContent = fmtDateLabel(S.date) + (S.date === today ? ' · 오늘' : '');
+      if (el.kidSumCount) el.kidSumCount.textContent = '총 ' + recs.length + '건';
+      if (el.kidSumTotal) el.kidSumTotal.textContent = fmt(kidTotal) + ' 칩';
+      if (el.recordsTitle) el.recordsTitle.textContent = '구매 내역 목록';
+    }
+
     /* 상세 기록 (최신순) */
     var dHtml = '';
     recs.slice().reverse().forEach(function (r) {
@@ -4614,16 +4704,19 @@ h1, h2, h3, p { margin: 0; }
           '</div>' +
           '<div class="rec-line2">' + line2 + diff + '</div>' +
         '</div>' +
-        '<button type="button" class="del-btn" data-del="' + esc(r.id) + '">삭제</button>' +
+        (KID_APP ? '' : '<button type="button" class="del-btn" data-del="' + esc(r.id) + '">삭제</button>') +
       '</div>';
     });
-    el.recordsList.innerHTML = dHtml || '<div class="empty">이 날 기록이 없어요.<br>🧾 키오스크 입력 탭에서 첫 기록을 남겨 보세요.</div>';
+    el.recordsList.innerHTML = dHtml || (KID_APP
+      ? '<div class="empty">이 날 구매한 내역이 없어요.</div>'
+      : '<div class="empty">이 날 기록이 없어요.<br>🧾 키오스크 입력 탭에서 첫 기록을 남겨 보세요.</div>');
     el.recordsCount.textContent = recs.length + '건';
   }
 
   function onRecordsClick(ev) {
     var pb = closest(ev.target, '[data-photo]');
     if (pb) { openPhotoModal(pb.getAttribute('data-photo')); buzz(5); return; }
+    if (KID_APP) return;   // v2.1 kidApp=1: 기록 삭제 불가 (삭제 버튼도 숨김)
     var btn = closest(ev.target, '.del-btn');
     if (!btn) return;
     var id = btn.getAttribute('data-del');
@@ -4661,6 +4754,7 @@ h1, h2, h3, p { margin: 0; }
     try { el.photoBig.removeAttribute('src'); } catch (e) {}
   }
   function doDelete(id) {
+    if (KID_APP) return;   // v2.1 kidApp=1: 삭제 핸들러에서도 차단
     S.records = S.records.filter(function (r) { return r.id !== id; });
     S.deleted[id] = Date.now();
     pruneDeleted();
@@ -5059,6 +5153,7 @@ h1, h2, h3, p { margin: 0; }
     'doneTitle', 'doneItems', 'doneChange', 'donePhoto', 'donePhotoImg', 'doneCount', 'btnDoneHome', 'btnDoneLedger',
     'datePrev', 'datePicker', 'dateNext', 'btnToday', 'dateLabel', 'tubTitle', 'tubList', 'tubTotal', 'tubTotalCnt',
     'personList', 'recordsCount', 'recordsList',
+    'kidSummaryCard', 'kidSumTitle', 'kidSumDate', 'kidSumCount', 'kidSumTotal', 'recordsTitle',
     'settingsModal', 'inpApi', 'pingResult', 'btnPing', 'btnSaveApi', 'btnShare', 'btnClearApi', 'btnCloseSettings',
     'btnMigrateNow', 'btnBackupJson',
     'confirmModal', 'confirmTitle', 'confirmText', 'btnCancelShort', 'btnOkShort',

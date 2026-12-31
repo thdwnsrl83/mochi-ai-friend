@@ -22,9 +22,11 @@ import android.os.Looper
 import android.os.Message
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -48,7 +50,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.songi.timetracker.databinding.ActivityMainBinding
 import org.json.JSONArray
@@ -91,6 +92,7 @@ class MainActivity : AppCompatActivity() {
 
     data class Word(
         val word: String,
+        val date: String,
         val pos: String,
         val mean: String,
         val pron: String,
@@ -184,20 +186,27 @@ class MainActivity : AppCompatActivity() {
     private lateinit var allowListBox: LinearLayout
     private lateinit var allowTvEmpty: TextView
 
-    /* ── 📚 영단어 공부 ── */
+    /* ── 📚 영단어 공부 (v2.1: 자동 카운트 · 검색 · 정렬 · 좌우 슬라이드 상세 카드) ── */
     private lateinit var studyBar: DateBarView
     private var studyDate = Ui.todayStr()
     private lateinit var studyTvLabel: TextView
     private lateinit var studyTvTime: TextView
     private lateinit var studyTvReward: TextView
-    private lateinit var studyBtnToggle: MaterialButton
-    private lateinit var studyCurrentWord: TextView
-    private lateinit var studyCurrentPron: TextView
-    private lateinit var studyCurrentMean: TextView
-    private lateinit var studyListBox: LinearLayout
+    private lateinit var studyTvStatus: TextView
+    private lateinit var studySearch: EditText
+    private lateinit var studySortAlpha: TextView
+    private lateinit var studySortDate: TextView
+    private lateinit var studyTvCounter: TextView
+    private lateinit var studyBtnPrev: TextView
+    private lateinit var studyBtnNext: TextView
+    private lateinit var studyDeck: StudyDeckView
+    private lateinit var studyCardBox: LinearLayout
     private var words: List<Word> = emptyList()
     private var wordIndex = 0
+    private var studySort = "date"          // "date" = 날짜순(최신 단어가 맨 위) · "alpha" = A~Z
+    private var studyQuery = ""
     private var studyRunning = false
+    private var studyPaused = false         // 자동/이탈로 멈춘 상태 — 화면을 만지면 다시 시작
     private var studyIdle = 0
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -259,11 +268,16 @@ class MainActivity : AppCompatActivity() {
                 pauseStudy(false)
                 return
             }
+            if (currentScreen != SCR_STUDY) {
+                pauseStudy(false)
+                return
+            }
             val kid = prefs.kid ?: run { pauseStudy(false); return }
             val secs = StudyStore.addSecond(this@MainActivity, kid, today)
             studyIdle++
-            if (currentScreen == SCR_STUDY) renderStudyTimer(secs)
+            renderStudyTimer(secs)
             if (studyIdle >= STUDY_IDLE_LIMIT_SEC) {
+                // 2분 동안 터치·스와이프·검색·정렬 조작이 없으면 자동 일시정지
                 pauseStudy(true)
                 return
             }
@@ -328,12 +342,18 @@ class MainActivity : AppCompatActivity() {
             }
             receiverRegistered = false
         }
-        // 공부 타이머는 화면을 벗어나면 자동 일시정지 (화면 켜 놓고 딴짓 방지)
+        // 공부 타이머는 화면을 벗어나면 즉시 일시정지 (오늘 공부 시간은 StudyStore 가 1초마다 저장)
         if (studyRunning) pauseStudy(false)
         try {
             kioskWeb?.onPause()
         } catch (_: Throwable) {
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // 앱이 백그라운드로 가면 즉시 일시정지 + 오늘 공부 시간 저장
+        if (studyRunning) pauseStudy(false)
     }
 
     override fun onDestroy() {
@@ -369,10 +389,20 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    /** 공부 타이머: 2분 동안 터치가 없으면 자동 일시정지 — 화면 어디를 눌러도 idle 초기화 */
+    /** 공부 타이머: 2분 동안 조작이 없으면 자동 일시정지 — 화면을 다시 만지면 자동으로 이어진다 */
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        if (currentScreen == SCR_STUDY && studyRunning) studyIdle = 0
+        if (currentScreen == SCR_STUDY && mainShown && ev != null) {
+            val a = ev.actionMasked
+            if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) touchStudy()
+        }
         return super.dispatchTouchEvent(ev)
+    }
+
+    /** 영단어 공부 화면에서 손이 닿았을 때: 유휴 타이머 초기화 + 멈춰 있으면 자동 재개 */
+    private fun touchStudy() {
+        studyIdle = 0
+        if (studyDate != Ui.todayStr() || prefs.kid == null) return
+        if (!studyRunning) startStudy()
     }
 
     /* ─────────────────────────── 필수 권한 게이트 ─────────────────────────── */
@@ -491,6 +521,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun showScreen(s: Int) {
         currentScreen = s
+        if (s != SCR_STUDY) {
+            if (studyRunning) pauseStudy(false)
+            hideStudyKeyboard()
+        }
         screenHome.visibility = if (s == SCR_HOME) View.VISIBLE else View.GONE
         screenUsage.visibility = if (s == SCR_USAGE) View.VISIBLE else View.GONE
         screenSettle.visibility = if (s == SCR_SETTLE) View.VISIBLE else View.GONE
@@ -514,9 +548,19 @@ class MainActivity : AppCompatActivity() {
                 refreshSettle(force = false)
             }
             SCR_ALLOWANCE -> renderAllowance()
-            SCR_STUDY -> renderStudy()
+            SCR_STUDY -> {
+                renderStudy()
+                maybeAutoStartStudy()     // 탭 진입 즉시 자동 카운트 시작
+            }
             else -> {}
         }
+    }
+
+    /** 영단어 공부 화면이 보이고 오늘 날짜면 타이머 자동 시작 */
+    private fun maybeAutoStartStudy() {
+        if (currentScreen != SCR_STUDY || !mainShown) return
+        if (studyDate != Ui.todayStr() || prefs.kid == null) return
+        if (!studyRunning) startStudy()
     }
 
     private fun goHome() {
@@ -981,7 +1025,10 @@ class MainActivity : AppCompatActivity() {
         if (currentScreen == SCR_USAGE) refreshUsage()
         if (currentScreen == SCR_SETTLE) renderSettle()
         if (currentScreen == SCR_ALLOWANCE) renderAllowance()
-        if (currentScreen == SCR_STUDY) renderStudy()
+        if (currentScreen == SCR_STUDY) {
+            renderStudy()
+            maybeAutoStartStudy()
+        }
         refreshSettle(force = true)
         if (!first && changed) {
             // 키오스크가 열려 있으면 새 아이 URL 로 다시 불러오게 비워 둔다
@@ -1983,6 +2030,7 @@ class MainActivity : AppCompatActivity() {
                 out.add(
                     Word(
                         word = o.optString("word", ""),
+                        date = o.optString("date", ""),
                         pos = o.optString("pos", ""),
                         mean = o.optString("mean", ""),
                         pron = o.optString("pron", ""),
@@ -2041,6 +2089,7 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(color(R.color.bg))
             visibility = View.GONE
+            isFillViewport = true
         }
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2056,79 +2105,154 @@ class MainActivity : AppCompatActivity() {
         }
         addTopMargin(col, studyBar.root, 8)
 
-        // 타이머 카드
+        // 공부 시간 카드 — 시작/일시정지 버튼 없음: 탭에 들어오면 자동으로 쌓이고, 2분 가만히 있으면 자동 멈춤
         val timerCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Ui.cardBg(this@MainActivity, 20, R.color.card_bg, R.color.card_stroke)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
         }
+        val timerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val timerLeft = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         studyTvLabel = Ui.text(this, "오늘 공부 시간", 13f, R.color.text_secondary, false)
-        timerCard.addView(studyTvLabel)
-        studyTvTime = Ui.text(this, "0초", 30f, R.color.green_900, true).apply { setPadding(0, dp(4), 0, 0) }
-        timerCard.addView(studyTvTime)
-        studyTvReward = Ui.text(this, "+0칩 · 30분당 500칩", 14f, R.color.green_700, true).apply { setPadding(0, dp(2), 0, 0) }
-        timerCard.addView(studyTvReward)
-        studyBtnToggle = MaterialButton(this).apply {
-            text = "▶ 공부 시작"
-            textSize = 16f
-            cornerRadius = dp(14)
-            backgroundTintList = ColorStateList.valueOf(color(R.color.green_600))
-            setTextColor(color(R.color.white))
-            isAllCaps = false
-            setOnClickListener { toggleStudy() }
+        timerLeft.addView(studyTvLabel)
+        studyTvTime = Ui.text(this, "0초", 30f, R.color.green_900, true).apply { setPadding(0, dp(2), 0, 0) }
+        timerLeft.addView(studyTvTime)
+        timerRow.addView(timerLeft, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val rewardCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
         }
-        timerCard.addView(studyBtnToggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(54)).apply { topMargin = dp(12) })
-        timerCard.addView(Ui.text(this, "2분 동안 터치나 단어 전환이 없으면 자동으로 일시정지돼요 (화면을 끄거나 나가도 정지)", 11.5f, R.color.text_muted, false).apply {
-            setPadding(0, dp(8), 0, 0)
+        rewardCol.addView(Ui.text(this, "공부 보상", 12f, R.color.text_secondary, false).apply { gravity = Gravity.END })
+        studyTvReward = Ui.text(this, "+0칩", 22f, R.color.green_700, true).apply {
+            setPadding(0, dp(2), 0, 0)
+            gravity = Gravity.END
+        }
+        rewardCol.addView(studyTvReward)
+        rewardCol.addView(Ui.text(this, "30분당 500칩", 11.5f, R.color.text_muted, false).apply {
+            setPadding(0, dp(1), 0, 0)
+            gravity = Gravity.END
         })
+        timerRow.addView(rewardCol)
+        timerCard.addView(timerRow)
+
+        studyTvStatus = Ui.text(this, "", 12f, R.color.warn_text, true).apply {
+            setPadding(0, dp(8), 0, 0)
+            visibility = View.GONE
+        }
+        timerCard.addView(studyTvStatus)
         addTopMargin(col, timerCard, 10)
 
-        // 지금 공부하는 단어 카드 (누르면 상세 + 발음 듣기)
-        val wordCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.cardBg(this@MainActivity, 20, R.color.card_bg, R.color.card_stroke)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            isClickable = true
-            setOnClickListener { openWordDetail(wordIndex) }
+        // 🔍 검색 — 영어 단어 철자 또는 한글 뜻 실시간 검색
+        studySearch = EditText(this).apply {
+            hint = "🔍 영어 단어 · 한글 뜻 검색"
+            textSize = 15f
+            setSingleLine(true)
+            setTextColor(color(R.color.text_primary))
+            setHintTextColor(color(R.color.text_muted))
+            background = Ui.pillBg(this@MainActivity, R.color.white, 14, R.color.green_200)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            inputType = InputType.TYPE_CLASS_TEXT
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    val q = s?.toString() ?: ""
+                    if (q == studyQuery) return
+                    studyQuery = q
+                    wordIndex = 0
+                    touchStudy()
+                    studyDeck.resetPosition()
+                    renderStudyDeck()
+                }
+            })
         }
-        wordCard.addView(Ui.text(this, "지금 공부하는 단어 · 눌러서 자세히 보기", 12f, R.color.text_secondary, false))
-        studyCurrentWord = Ui.text(this, "-", 34f, R.color.green_900, true).apply { setPadding(0, dp(6), 0, 0) }
-        wordCard.addView(studyCurrentWord)
-        studyCurrentPron = Ui.text(this, "", 15f, R.color.text_secondary, false).apply { setPadding(0, dp(2), 0, 0) }
-        wordCard.addView(studyCurrentPron)
-        studyCurrentMean = Ui.text(this, "", 16f, R.color.text_primary, true).apply { setPadding(0, dp(4), 0, 0) }
-        wordCard.addView(studyCurrentMean)
-        addTopMargin(col, wordCard, 10)
+        addTopMargin(col, studySearch, 10)
 
-        // 이전 / 다음 단어
-        val navRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val prev = pillButton(this, "◀ 이전 단어", R.color.green_100, R.color.green_700) { stepWord(-1) }
-        prev.gravity = Gravity.CENTER
-        prev.setPadding(dp(10), dp(12), dp(10), dp(12))
-        val next = pillButton(this, "다음 단어 ▶", R.color.green_600, R.color.white) { stepWord(1) }
-        next.gravity = Gravity.CENTER
-        next.setPadding(dp(10), dp(12), dp(10), dp(12))
-        navRow.addView(prev, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-        navRow.addView(next, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(6) })
+        // 정렬 토글 2개: A~Z 알파벳순 / 날짜순(최신 단어가 맨 위)
+        val sortRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        studySortAlpha = sortPill("A~Z 알파벳순")
+        studySortDate = sortPill("날짜순 (최신 먼저)")
+        studySortAlpha.setOnClickListener { selectStudySort("alpha") }
+        studySortDate.setOnClickListener { selectStudySort("date") }
+        sortRow.addView(studySortAlpha, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+        sortRow.addView(studySortDate, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(5) })
+        addTopMargin(col, sortRow, 8)
+
+        // 현재 / 전체 + ◀ ▶ 보조 버튼 (카드 슬라이드 외에 탭으로도 이동)
+        val navRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        studyBtnPrev = pillButton(this, "◀ 이전", R.color.green_100, R.color.green_700) { stepWord(-1) }
+        studyBtnPrev.gravity = Gravity.CENTER
+        studyBtnPrev.setPadding(dp(12), dp(9), dp(12), dp(9))
+        studyBtnNext = pillButton(this, "다음 ▶", R.color.green_600, R.color.white) { stepWord(1) }
+        studyBtnNext.gravity = Gravity.CENTER
+        studyBtnNext.setPadding(dp(12), dp(9), dp(12), dp(9))
+        studyTvCounter = Ui.text(this, "0 / 0", 15f, R.color.green_900, true).apply { gravity = Gravity.CENTER }
+        navRow.addView(studyBtnPrev)
+        navRow.addView(studyTvCounter, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        navRow.addView(studyBtnNext)
         addTopMargin(col, navRow, 10)
 
-        // 28단어 전체 목록
-        val listCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.cardBg(this@MainActivity, 20, R.color.card_bg, R.color.card_stroke)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
+        // 좌우 슬라이드 상세 단어 카드 (화면에 큼직한 카드 1장을 바로 표시)
+        studyDeck = StudyDeckView(this).apply {
+            onSwipe = { dir -> stepWord(dir) }
         }
-        listCard.addView(Ui.text(this, "28단어 전체", 16f, R.color.text_primary, true))
-        listCard.addView(Ui.text(this, "단어를 누르면 뜻·어형 변형·팁·예문과 발음 듣기를 볼 수 있어요", 11.5f, R.color.text_muted, false).apply { setPadding(0, dp(2), 0, 0) })
-        studyListBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        listCard.addView(studyListBox)
-        addTopMargin(col, listCard, 10)
+        val cardHost = studyDeck.cardView as FrameLayout
+        studyCardBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 22, R.color.card_bg, R.color.card_stroke)
+            setPadding(dp(16), dp(16), dp(16), dp(18))
+        }
+        cardHost.addView(studyCardBox, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        addTopMargin(col, studyDeck, 10)
+
+        col.addView(Ui.text(this, "카드를 왼쪽·오른쪽으로 밀면 다음·이전 단어로 넘어가요", 11.5f, R.color.text_muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+        })
         return scroll
     }
 
+    private fun sortPill(label: String): TextView {
+        return Ui.text(this, label, 13.5f, R.color.green_700, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(10), dp(6), dp(10))
+        }
+    }
+
+    private fun paintStudySort() {
+        for ((tv, key) in listOf(studySortAlpha to "alpha", studySortDate to "date")) {
+            val on = studySort == key
+            tv.background = Ui.pillBg(this, if (on) R.color.green_600 else R.color.white, 12, if (on) 0 else R.color.green_200)
+            tv.setTextColor(color(if (on) R.color.white else R.color.green_700))
+        }
+    }
+
+    private fun selectStudySort(key: String) {
+        if (key != studySort) {
+            studySort = key
+            wordIndex = 0
+            studyDeck.resetPosition()
+        }
+        touchStudy()
+        paintStudySort()
+        renderStudyDeck()
+    }
+
     private fun onStudyDateChanged() {
-        if (studyDate != Ui.todayStr() && studyRunning) pauseStudy(false)
+        if (studyDate != Ui.todayStr()) {
+            if (studyRunning) pauseStudy(false)
+        }
         renderStudy()
+        maybeAutoStartStudy()
     }
 
     private fun renderStudy() {
@@ -2138,105 +2262,210 @@ class MainActivity : AppCompatActivity() {
         val secs = StudyStore.seconds(this, kid, studyDate)
         studyTvLabel.text = if (isToday) "오늘 공부 시간" else "${Ui.shortDate(studyDate)} 공부 시간"
         studyTvTime.text = StudyStore.fmtTime(secs)
-        studyTvReward.text = "+${Ui.fmtNum(StudyStore.reward(secs))}칩 · 30분당 500칩"
-        if (isToday) {
-            studyBtnToggle.isEnabled = true
-            studyBtnToggle.alpha = 1f
-            studyBtnToggle.text = if (studyRunning) "⏸ 일시정지" else "▶ 공부 시작"
-        } else {
-            studyBtnToggle.isEnabled = false
-            studyBtnToggle.alpha = 0.45f
-            studyBtnToggle.text = "지난 날 기록 (보기만 할 수 있어요)"
-        }
-        renderStudyCurrentWord()
-        renderStudyList()
+        studyTvReward.text = "+${Ui.fmtNum(StudyStore.reward(secs))}칩"
+        paintStudySort()
+        updateStudyStatus()
+        renderStudyDeck()
     }
 
     private fun renderStudyTimer(secs: Long) {
         studyTvTime.text = StudyStore.fmtTime(secs)
-        studyTvReward.text = "+${Ui.fmtNum(StudyStore.reward(secs))}칩 · 30분당 500칩"
+        studyTvReward.text = "+${Ui.fmtNum(StudyStore.reward(secs))}칩"
     }
 
-    private fun renderStudyCurrentWord() {
-        if (words.isEmpty()) {
-            studyCurrentWord.text = "-"
-            studyCurrentPron.text = ""
-            studyCurrentMean.text = "단어를 불러오지 못했어요"
-            return
-        }
-        val w = words[wordIndex.coerceIn(0, words.size - 1)]
-        studyCurrentWord.text = w.word
-        studyCurrentPron.text = "[${w.pron}]"
-        studyCurrentMean.text = "${w.pos} · ${w.mean}"
-    }
-
-    private fun renderStudyList() {
-        studyListBox.removeAllViews()
-        if (words.isEmpty()) {
-            studyListBox.addView(Ui.text(this, "단어를 불러오지 못했어요", 14f, R.color.text_secondary, false))
-            return
-        }
-        words.forEachIndexed { i, w ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(9), 0, dp(9))
-                isClickable = true
-                setOnClickListener {
-                    wordIndex = i
-                    studyIdle = 0
-                    renderStudyCurrentWord()
-                    openWordDetail(i)
-                }
+    /** 타이머 아래 작은 상태 문구 — 자동 일시정지 / 지난 날 / 이름 선택 전 */
+    private fun updateStudyStatus() {
+        val today = Ui.todayStr()
+        when {
+            studyDate != today -> {
+                studyTvStatus.text = "지난 날 기록이에요 · 보기만 할 수 있어요"
+                studyTvStatus.setTextColor(color(R.color.text_muted))
+                studyTvStatus.visibility = View.VISIBLE
             }
-            row.addView(Ui.text(this, w.word, 16f, if (i == wordIndex) R.color.green_700 else R.color.text_primary, true),
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(Ui.text(this, "[${w.pron}]", 12f, R.color.text_muted, false).apply { setPadding(0, 0, dp(8), 0) })
-            row.addView(Ui.text(this, w.mean, 13f, R.color.text_secondary, false).apply {
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.2f))
-            studyListBox.addView(row)
+            studyRunning -> studyTvStatus.visibility = View.GONE
+            studyPaused -> {
+                studyTvStatus.text = "일시정지됨 (화면을 만지면 이어집니다)"
+                studyTvStatus.setTextColor(color(R.color.warn_text))
+                studyTvStatus.visibility = View.VISIBLE
+            }
+            prefs.kid == null -> {
+                studyTvStatus.text = "이름을 고르면 공부 시간이 자동으로 쌓여요"
+                studyTvStatus.setTextColor(color(R.color.text_muted))
+                studyTvStatus.visibility = View.VISIBLE
+            }
+            else -> studyTvStatus.visibility = View.GONE
         }
+    }
+
+    /** 정렬 + 검색이 적용된 현재 단어 목록 */
+    private fun studyList(): List<Word> {
+        val sorted = when (studySort) {
+            "alpha" -> words.sortedWith(compareBy<Word>({ it.word.lowercase(Locale.US) }, { it.date }))
+            else -> words.sortedWith(compareByDescending<Word> { it.date }.thenBy { it.word.lowercase(Locale.US) })
+        }
+        val q = studyQuery.trim().lowercase(Locale.ROOT)
+        if (q.isEmpty()) return sorted
+        return sorted.filter { w ->
+            w.word.lowercase(Locale.US).contains(q) || w.mean.lowercase(Locale.ROOT).contains(q)
+        }
+    }
+
+    private fun renderStudyDeck() {
+        val list = studyList()
+        if (list.isEmpty()) {
+            wordIndex = 0
+            studyTvCounter.text = "0 / 0"
+            setDeckNavEnabled(false)
+            studyDeck.canSwipe = false
+            renderStudyCard(null)
+            return
+        }
+        if (wordIndex !in list.indices) wordIndex = 0
+        studyTvCounter.text = "${wordIndex + 1} / ${list.size}"
+        val multi = list.size > 1
+        setDeckNavEnabled(multi)
+        studyDeck.canSwipe = multi
+        renderStudyCard(list[wordIndex])
+    }
+
+    private fun setDeckNavEnabled(on: Boolean) {
+        for (b in listOf(studyBtnPrev, studyBtnNext)) {
+            b.isEnabled = on
+            b.isClickable = on
+            b.alpha = if (on) 1f else 0.35f
+        }
+    }
+
+    /** "2026.12.28 (월)" */
+    private fun studyDateLabel(date: String): String {
+        val d = Ui.parseDate(date) ?: return date
+        return String.format(Locale.KOREA, "%04d.%02d.%02d (%s)", d.year, d.monthValue, d.dayOfMonth, Ui.weekdayKo(d))
+    }
+
+    private fun renderStudyCard(w: Word?) {
+        studyCardBox.removeAllViews()
+        if (words.isEmpty()) {
+            studyCardBox.addView(studyEmptyCard("단어를 불러오지 못했어요"))
+            return
+        }
+        if (w == null) {
+            val q = studyQuery.trim()
+            studyCardBox.addView(studyEmptyCard("🔍 ‘$q’에 맞는 단어가 없어요.\n\n다른 철자나 한글 뜻으로 다시 검색해 보세요.\n검색창을 비우면 28개 단어가 모두 다시 보여요."))
+            return
+        }
+
+        // 날짜 배지
+        val badgeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dateBadge = Ui.badge(this, R.color.green_100, R.color.green_700).apply {
+            text = "📅 ${studyDateLabel(w.date)}"
+            textSize = 12.5f
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        badgeRow.addView(dateBadge)
+        studyCardBox.addView(badgeRow)
+
+        // 영단어 + 한글발음 + 🔊 발음 듣기(TTS)
+        val wordRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val wordCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        wordCol.addView(Ui.text(this, w.word, 36f, R.color.green_900, true))
+        wordCol.addView(Ui.text(this, "발음 [${w.pron}]", 15f, R.color.text_secondary, false).apply { setPadding(0, dp(2), 0, 0) })
+        wordRow.addView(wordCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val ttsBtn = MaterialButton(this).apply {
+            text = "🔊 발음 듣기"
+            textSize = 13.5f
+            cornerRadius = dp(12)
+            backgroundTintList = ColorStateList.valueOf(color(R.color.green_600))
+            setTextColor(color(R.color.white))
+            isAllCaps = false
+            minWidth = 0
+            setOnClickListener { speakWord(w.word) }
+        }
+        wordRow.addView(ttsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+        studyCardBox.addView(wordRow)
+
+        // 품사 · 한글 뜻
+        studyCardBox.addView(Ui.text(this, "${w.pos} · ${w.mean}", 18f, R.color.text_primary, true).apply {
+            setPadding(0, dp(10), 0, 0)
+            setLineSpacing(dp(2).toFloat(), 1.1f)
+        })
+
+        // 어형 변형
+        addCardSection("어형 변형", buildString {
+            append("과거 · 과거분사: ${w.past}\n")
+            append("-ing · 3인칭 단수: ${w.ing}\n")
+            append("복수형: ${w.pl}\n")
+            append("파생어: ${w.deriv}")
+        }, topDp = 12)
+        // 문법 · 스펠링 팁
+        addCardSection("문법 · 스펠링 팁", w.tip.ifBlank { "—" }, topDp = 10)
+        // 쉬운 예문 + 한글 해석
+        addCardSection("쉬운 예문", "${w.exEn}\n${w.exKo}", topDp = 10)
+    }
+
+    private fun studyEmptyCard(msg: String): TextView {
+        return Ui.text(this, msg, 15f, R.color.text_secondary, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(38), dp(8), dp(38))
+            setLineSpacing(dp(3).toFloat(), 1.15f)
+        }
+    }
+
+    private fun addCardSection(title: String, body: String, topDp: Int) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.cardBg(this@MainActivity, 14, R.color.green_50, R.color.green_100)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        box.addView(Ui.text(this, title, 12.5f, R.color.green_700, true))
+        box.addView(Ui.text(this, body, 15f, R.color.text_primary, false).apply {
+            setPadding(0, dp(4), 0, 0)
+            setLineSpacing(dp(3).toFloat(), 1.12f)
+        })
+        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        lp.topMargin = dp(topDp)
+        studyCardBox.addView(box, lp)
     }
 
     private fun stepWord(delta: Int) {
-        if (words.isEmpty()) return
-        wordIndex = ((wordIndex + delta) % words.size + words.size) % words.size
-        studyIdle = 0
-        renderStudyCurrentWord()
-        renderStudyList()
-    }
-
-    private fun toggleStudy() {
-        if (studyDate != Ui.todayStr()) {
-            Toast.makeText(this, "지난 날 기록은 보기만 할 수 있어요", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (prefs.kid == null) {
-            showProfileDialog(first = true)
-            return
-        }
-        if (studyRunning) pauseStudy(false) else startStudy()
+        val list = studyList()
+        if (list.isEmpty()) return
+        wordIndex = ((wordIndex + delta) % list.size + list.size) % list.size
+        touchStudy()
+        renderStudyDeck()
     }
 
     private fun startStudy() {
         if (studyRunning) return
+        if (studyDate != Ui.todayStr() || prefs.kid == null) return
         studyRunning = true
+        studyPaused = false
         studyIdle = 0
-        studyBtnToggle.text = "⏸ 일시정지"
+        updateStudyStatus()
         handler.removeCallbacks(studyTick)
         handler.postDelayed(studyTick, 1000L)
     }
 
     private fun pauseStudy(auto: Boolean) {
-        if (!studyRunning) return
+        if (!studyRunning) {
+            if (studyDate == Ui.todayStr() && currentScreen == SCR_STUDY) {
+                studyPaused = true
+                updateStudyStatus()
+            }
+            return
+        }
         studyRunning = false
         handler.removeCallbacks(studyTick)
-        if (studyDate == Ui.todayStr()) studyBtnToggle.text = "▶ 공부 시작"
-        if (studyRunning) return
+        if (studyDate == Ui.todayStr()) studyPaused = true
+        updateStudyStatus()
         if (auto) {
-            Toast.makeText(this, "2분 동안 터치가 없어서 자동으로 일시정지했어요", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "2분 동안 조작이 없어서 잠시 멈췄어요 · 화면을 만지면 이어집니다", Toast.LENGTH_SHORT).show()
         }
         refreshHomeDataIfHome()
     }
@@ -2245,69 +2474,13 @@ class MainActivity : AppCompatActivity() {
         if (currentScreen == SCR_HOME && mainShown) refreshHomeData()
     }
 
-    private fun openWordDetail(index: Int) {
-        if (words.isEmpty()) return
-        val i = index.coerceIn(0, words.size - 1)
-        wordIndex = i
-        studyIdle = 0
-        renderStudyCurrentWord()
-        val w = words[i]
-
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(16), dp(20), dp(26))
+    private fun hideStudyKeyboard() {
+        try {
+            studySearch.clearFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.hideSoftInputFromWindow(studySearch.windowToken, 0)
+        } catch (_: Throwable) {
         }
-        val head = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        head.addView(Ui.text(this, w.word, 32f, R.color.green_900, true),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        head.addView(Ui.text(this, "[${w.pron}]", 16f, R.color.text_secondary, false))
-        col.addView(head)
-        col.addView(Ui.text(this, "${w.pos} · ${w.mean}", 17f, R.color.text_primary, true).apply { setPadding(0, dp(4), 0, 0) })
-
-        val ttsBtn = MaterialButton(this).apply {
-            text = "🔊 발음 듣기"
-            textSize = 15f
-            cornerRadius = dp(12)
-            backgroundTintList = ColorStateList.valueOf(color(R.color.green_600))
-            setTextColor(color(R.color.white))
-            isAllCaps = false
-            setOnClickListener { speakWord(w.word) }
-        }
-        col.addView(ttsBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
-
-        col.addView(detailSection("어형 변형", buildString {
-            append("과거 · 과거분사: ${w.past}\n")
-            append("-ing · 3인칭 단수: ${w.ing}\n")
-            append("복수형: ${w.pl}\n")
-            append("파생어: ${w.deriv}")
-        }))
-        col.addView(detailSection("스펠링 · 문법 팁", w.tip))
-        col.addView(detailSection("쉬운 예문", "${w.exEn}\n${w.exKo}"))
-
-        val scroll = ScrollView(this).apply { addView(col) }
-        val sheet = BottomSheetDialog(this)
-        sheet.setContentView(scroll)
-        sheet.show()
-    }
-
-    private fun detailSection(title: String, body: String): LinearLayout {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.cardBg(this@MainActivity, 14, R.color.green_50, R.color.green_100)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
-        box.addView(Ui.text(this, title, 12f, R.color.green_700, true))
-        box.addView(Ui.text(this, body, 15f, R.color.text_primary, false).apply {
-            setPadding(0, dp(4), 0, 0)
-            setLineSpacing(dp(3).toFloat(), 1.1f)
-        })
-        val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        lp.topMargin = dp(10)
-        box.layoutParams = lp
-        return box
     }
 
     /* ─────────────────────────── 유틸 ─────────────────────────── */
