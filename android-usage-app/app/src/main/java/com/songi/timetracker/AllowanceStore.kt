@@ -197,4 +197,22 @@ object AllowanceStore {
         }
         return AllowanceSummary(tIn, tOut, tIn - tOut)
     }
+
+    /**
+     * v2.2: 통장식 누적 잔액 — 전체 내역을 오래된 순(date → createdAt → id)으로 합산해
+     * 각 거래 직후의 잔액(runningBalance)을 id 별로 돌려준다.
+     * 목록을 날짜 검색·수입/지출 필터로 일부만 보여 줘도 각 거래 시점의 실제 잔액이 흔들리지 않는다.
+     */
+    fun runningBalances(list: List<AllowanceEntry>): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        var run = 0
+        val chrono = list.sortedWith(
+            compareBy<AllowanceEntry> { it.date }.thenBy { it.createdAt }.thenBy { it.id }
+        )
+        for (e in chrono) {
+            run += if (e.isIncome) e.amount else -e.amount
+            out[e.id] = run
+        }
+        return out
+    }
 }

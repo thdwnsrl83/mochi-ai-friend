@@ -2107,6 +2107,8 @@ class MainActivity : AppCompatActivity() {
     private fun renderAllowance() {
         val kid = prefs.kid ?: return
         val all = AllowanceStore.list(this, kid)
+        // v2.2: 전체 내역 기준 거래 직후 누적 잔액 (필터·날짜 검색과 무관하게 그 거래 시점의 진짜 잔액)
+        val runningById = AllowanceStore.runningBalances(all)
         val s = AllowanceStore.summary(all)
         allowTvIn.text = "${Ui.fmtNum(s.totalIn)}원"
         allowTvOut.text = "${Ui.fmtNum(s.totalOut)}원"
@@ -2191,6 +2193,15 @@ class MainActivity : AppCompatActivity() {
                 if (e.isIncome) R.color.green_700 else R.color.red_600,
                 true
             ))
+            // v2.2: 금액 바로 아래 작은 회색 글씨로 거래 직후 누적 잔액 (예: 잔액 11,490원)
+            val afterBal = runningById[e.id]
+            if (afterBal != null) {
+                right.addView(Ui.text(this, "잔액 ${Ui.fmtNum(afterBal)}원", 11.5f, R.color.text_muted, false).apply {
+                    setPadding(0, dp(1), 0, 0)
+                    gravity = Gravity.END
+                    maxLines = 1
+                })
+            }
             // v2.2: 수정 · 삭제 버튼 나란히 (수정 → 기존 값 미리 채운 '용돈 기록 수정' 모달)
             val acts = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
