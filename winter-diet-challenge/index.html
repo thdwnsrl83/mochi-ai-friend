@@ -518,7 +518,7 @@ body {
 .hist-row:active { background: var(--fill); }
 .hist-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .hist-date { font-size: 14px; font-weight: 600; }
-.hist-note {
+.hist-sub {
   font-size: 11px;
   color: var(--quiet);
   white-space: nowrap;
@@ -1036,11 +1036,6 @@ input[type="number"] { -moz-appearance: textfield; }
           <strong id="goal-diff"></strong>
         </div>
       </div>
-
-      <div class="field">
-        <label for="in-note">오늘 한마디</label>
-        <input class="text-input" id="in-note" type="text" maxlength="80" placeholder="예: 오늘 줄넘기 500개 성공!">
-      </div>
       <button type="button" class="primary-btn" id="save-btn">저장</button>
     </section>
 
@@ -1365,6 +1360,7 @@ input[type="number"] { -moz-appearance: textfield; }
     return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
   }
   // 예전 버전에서 쓰던 항목은 화면에서 뺐지만, 시트에 있던 값을 지우지 않도록 그대로 보존만 합니다.
+  // (note 필드도 화면에 보이지 않을 뿐 normalizeEntry에서 그대로 보존됩니다.)
   function keepLegacyList(v) {
     return Array.isArray(v) ? v.map(x => (x && typeof x === 'object') ? { ...x } : x) : [];
   }
@@ -1376,7 +1372,7 @@ input[type="number"] { -moz-appearance: textfield; }
       height: Number.isFinite(h) ? h : null,
       weight: Number.isFinite(w) ? w : null,
       intake: normalizeIntake(o.intake),
-      note: String(o.note ?? ''),
+      note: String(o.note ?? ''), // 화면에 보이지 않는 예전 필드 — 시트 값 보존용
       workouts: Array.isArray(o.workouts) ? o.workouts.map(normalizeWorkout) : [],
       checks: Array.isArray(o.checks) ? o.checks.map(Boolean) : [],
       meals: keepLegacyList(o.meals),
@@ -1475,7 +1471,6 @@ input[type="number"] { -moz-appearance: textfield; }
   const inH = document.getElementById('in-height');
   const inW = document.getElementById('in-weight');
   const inIntake = document.getElementById('in-intake');
-  const inNote = document.getElementById('in-note');
 
   function renderSummaryTile(role) {
     const entry = readEntry(role, currentDate);
@@ -1662,9 +1657,9 @@ input[type="number"] { -moz-appearance: textfield; }
       kcal = workoutKcal(t.key, next);
       cur.workouts.push({ name: t.key, mins: next, kcal });
     }
-    // 운동을 바꿔 저장할 때는 폼에 입력 중인 키·체중·섭취·한마디도 함께 저장됩니다.
+    // 운동을 바꿔 저장할 때는 폼에 입력 중인 키·체중·섭취도 함께 저장됩니다.
     const v = formValues();
-    cur.height = v.height; cur.weight = v.weight; cur.intake = v.intake; cur.note = v.note;
+    cur.height = v.height; cur.weight = v.weight; cur.intake = v.intake;
     writeEntry(currentRole, currentDate, cur);
     buzz(next > prevMins ? 14 : 8);
     if (next === 0) toast(`${t.label} 0분 (해제)`);
@@ -2068,12 +2063,9 @@ input[type="number"] { -moz-appearance: textfield; }
       const dEl = document.createElement('span'); dEl.className = 'hist-date'; dEl.textContent = fmtDate(r.date);
       left.append(dEl);
       const intake = entryIntake(r);
-      const subParts = [];
-      if (intake > 0) subParts.push(`${intake.toLocaleString()} kcal`);
-      if (r.note) subParts.push(r.note);
-      if (subParts.length) {
-        const nEl = document.createElement('span'); nEl.className = 'hist-note';
-        nEl.textContent = subParts.join(' · ');
+      if (intake > 0) {
+        const nEl = document.createElement('span'); nEl.className = 'hist-sub';
+        nEl.textContent = `${intake.toLocaleString()} kcal`;
         left.append(nEl);
       }
 
@@ -2110,7 +2102,6 @@ input[type="number"] { -moz-appearance: textfield; }
       if (entry) {
         inH.value = entry.height ?? '';
         inW.value = entry.weight ?? '';
-        inNote.value = entry.note ?? '';
         const intakeNow = entryIntake(entry);
         inIntake.value = intakeNow > 0 ? String(intakeNow) : '';
       } else {
@@ -2119,7 +2110,6 @@ input[type="number"] { -moz-appearance: textfield; }
         inH.value = prev && prev.height ? prev.height : '';
         inW.value = '';
         inIntake.value = '';
-        inNote.value = '';
       }
     }
 
@@ -2139,8 +2129,7 @@ input[type="number"] { -moz-appearance: textfield; }
     return {
       height: (h !== null && !Number.isNaN(h)) ? Number(h.toFixed(1)) : null,
       weight: (w !== null && !Number.isNaN(w)) ? Number(w.toFixed(1)) : null,
-      intake: (Number.isFinite(it) && it > 0) ? Math.min(20000, Math.round(it)) : 0,
-      note: inNote.value.trim()
+      intake: (Number.isFinite(it) && it > 0) ? Math.min(20000, Math.round(it)) : 0
     };
   }
 
@@ -2150,7 +2139,6 @@ input[type="number"] { -moz-appearance: textfield; }
     cur.height = v.height;
     cur.weight = v.weight;
     cur.intake = v.intake;
-    cur.note = v.note;
     // 몸무게 없이 담아 둔 운동(kcal 0)은 체중을 입력해 저장할 때 다시 계산합니다.
     if (cur.weight > 0) cur.workouts = cur.workouts.map(wk => (wk.kcal > 0 ? wk : { ...wk, kcal: workoutKcalAt(wk.name, wk.mins, cur.weight) }));
     writeEntry(currentRole, currentDate, cur);
@@ -2230,8 +2218,8 @@ input[type="number"] { -moz-appearance: textfield; }
     const stored = readEntry(currentRole, currentDate);
     const v = formValues();
     if (stored && stored.height === v.height && stored.weight === v.weight
-      && entryIntake(stored) === v.intake && stored.note === v.note) return;
-    if (!stored && v.height === null && v.weight === null && v.intake === 0 && !v.note) return;
+      && entryIntake(stored) === v.intake) return;
+    if (!stored && v.height === null && v.weight === null && v.intake === 0) return;
     saveToday(true);
   });
   document.getElementById('save-btn').addEventListener('click', () => saveToday(false));
