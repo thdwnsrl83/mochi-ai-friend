@@ -1,13 +1,32 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.9
+# 우리집 부모님 (SongiParentApp.apk) v1.10
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.9** (`versionCode 10`, `versionName 1.9`) — v1.8 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·타임라인 설치/삭제 배지·전체화면 동선 지도·키오스크 칩 배지 자동 줄바꿈(`FlowLayout`)·PC 기록 행 오른쪽 시각(`HH:mm` + `MM. dd.`) 그대로 + **🕒 PC `최근 사용 기록` 행 부제를 `사용 00:08:28 · 남은 04:13:34` 대신 이벤트 시각 중심 한 줄로 개편** (`컴퓨터 켜짐 · 12:55` · `로그인 시각 12:58` · `충전 시각 12:58` · `일시정지 시각 14:02` · `종료 시각 14:02` · `꺼진 시각 14:05` · 상태 행만 `현재 사용 중 · 남은 03:28:34`)
+- 버전: **v1.10** (`versionCode 11`, `versionName 1.10`) — v1.9 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·타임라인 설치/삭제 배지·전체화면 동선 지도·키오스크 칩 배지 자동 줄바꿈(`FlowLayout`)·PC 기록 행 오른쪽 시각(`HH:mm` + `MM. dd.`) 그대로 + **🕒 PC `최근 사용 기록` 의 `사용 시작·일시정지·종료` 행 시각 옆에 남은 시간만(`· 남은 HH:MM:SS`, 사용 시간 없음)** + **🪙 용돈기입장 내역 각 줄에 `제외` 체크박스(로컬 저장 · 통계 계산에서만 제외)**
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라·위치 없음 — 지도는 WebView 로만 표시)
 - 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 8** — list 15초 캐시+무효화 · saveSchedule 클라이언트 id 채택 · `Words` 탭/`?action=words` 60초 캐시 · 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.10 변경 (2027-01-01)
+
+- **🕒 `PC 사용시간` 탭 `최근 사용 기록` — 사용 시작 · 일시정지 · 종료 시각 옆에 「남은 시간만」 (Code.gs · pc-kiosk 무변경)**
+  - 사용자 요청: "사용시작, 일시정지, 종료시 컴터작동기록시간 옆에 남은시간만 표기해줘" — v1.9 에서 목록 부제의 `사용 · 남은` 을 둘 다 걷어 냈더니, 사용 시작·일시정지·종료 때 남은 시간이 보이지 않아 **사용 시간은 빼고 남은 시간만** 시각 옆에 붙입니다.
+  - **`ParentLogic.kt` 순수 로직**: `pcRowRemainSec(r)` (remainSec > 0 우선 → 없으면 remainingMinutes × 60 → 둘 다 없으면 0) · `pcRowRemainLabel(r) = "남은 ${fmtHms(pcRowRemainSec(r))}"`. `pcRowText` 부제:
+    - `사용 시작` / `이어하기` → `로그인 시각 17:13 · 남은 02:02:59` (남은 시간이 없으면 v1.9 그대로 `로그인 시각 17:13`; 시각이 없고 남은 시간만 있으면 `남은 02:02:59`)
+    - `일시정지` → `일시정지 시각 18:48 · 남은 00:28:24` (남은 시간 0이면 v1.9 그대로, 시각 없으면 `남은 …`)
+    - `바로 종료` · `대기 30분 종료` · `시간 만료` · `프로그램 종료` · `사용 종료` · `로그아웃` → `종료 시각 18:48 · 남은 00:28:24` — **0초(시간 만료)도 `남은 00:00:00` 으로 표시** (시각 없으면 `남은 00:00:00`)
+    - `전원 켜짐` · `전원 꺼짐` · `시간 충전 …` · 기타 · 상태 행(`pcNlive`)은 v1.9 그대로. **`usedSec`(사용 시간)은 어디에도 넣지 않는다.**
+    - 포맷은 v1.9 상태 행과 같은 `fmtHms` (HH:MM:SS) — 예: 실제 이산 데이터 12:58 → `로그인 시각 12:58 · 남은 04:13:34`, 17:13 → `로그인 시각 17:13 · 남은 02:02:59`, 18:48 일시정지/바로 종료 → `남은 00:28:24`, 14:18 시간 만료 → `종료 시각 14:18 · 남은 00:00:00`.
+- **🪙 `용돈기입장` 내역 각 줄 `제외` 체크박스 — 로컬 전용, 통계에서만 제외 (Code.gs · 시트 스키마 · 아이들 앱 무변경)**
+  - 사용자 확정 사양: 수입·지출 분류 목록(`EXPENSE_CATS` · `INCOME_CATS` · `지출 분류 비율` 칩)은 **기존 그대로** — `제외` 분류를 추가하지 않는다. 대신 **내역 목록 각 줄(수입·지출 모두)** 에 작은 `CheckBox("제외")` 하나를 둔다(기존 `수정` · `삭제` 버튼 그대로, `line3` 왼쪽에 배치).
+  - 체크 상태는 `ParentCacheStore` (`SharedPreferences` 키 `excluded_allowance_ids`, `StringSet`) 에 로컬 저장 → 앱을 다시 열어도 유지되고 서버·시트로 보내지 않는다. `ParentLogic` 순수 로직 `withoutExcludedAllow(list, ids)` · `toggleExcludedId(ids, id)`.
+  - **체크된 항목은 삭제되지 않고 목록에 그대로 보이며** 줄 내용이 살짝 흐려진다(`line1` · `meta` · `잔액` alpha 0.45, 체크박스·버튼은 또렷하게 유지).
+  - **통계 계산에서 해당 항목만 제외**: `periodSummary(..., excludedIds)` (이번 달 수입 합계 · 지출 합계) · `expenseView(monthList, enabled, excludedIds)` (수입 대비 지출 %, `선택한 지출 X원 / 수입 Y원`, 분류별 금액·비율 막대). 체크 해제하면 즉시 다시 포함. **누적 잔액 · 줄별 통장식 잔액은 실제 돈 그대로 유지**(제외 체크와 무관).
+  - v1.7 FlowLayout 칩 배지 줄바꿈 · v1.8 `pcRowStamp` 오른쪽 시각 · v1.9 시각 이벤트 라벨 · 7탭 전체 기능 100% 보존. UA `SongiParentApp/1.10`.
+- APK: `/workspace/downloads/SongiParentApp.apk` (== `SongiParentApp-v1.10.apk`) — `versionCode 11` / `versionName 1.10` / 7,079,546 bytes / 서명 SHA-256 `48953edf…2dcb06`(v1.9 와 동일 → 덮어쓰기 설치) / 파일 SHA-256 `109dfb92e00a6f429756cc0e4d2f505e9dae44a2760335e82e72f38061d749a2`.
+- 검증: `work/apk-parent-v110-verify/PcRowTextTest.kt` **116/116 OK**(실제 이산 데이터 행별 문자열 · 남은시간 0/대체(remainingMinutes) · 시각 없음 · usedSec 미표기 · 상태 행/전원/충전 회귀) · `AllowanceExcludeTest.kt` **45/45 OK**(제외 ON/OFF 시 수입·지출 합계·비율·분류 막대 재계산 · 목록·잔액 불변 · 분류 목록에 제외 없음) · `verify_apk_parent_v110.py` **92/92 OK**(aapt2 · apksigner · zip gap · dexdump · dex 문자열 · 소스 정적 · Code.gs/아이들 앱 무변경) · 회귀 `PcRowStampTest` 32/32 · `FlowLogicTest` 49/49 · v1.0 `ParentLogicTest` 171/171 OK. **실기기 렌더링은 검증 못 함** — 코드·계산·정적 검증만.
 
 ## v1.9 변경 (2027-01-01)
 

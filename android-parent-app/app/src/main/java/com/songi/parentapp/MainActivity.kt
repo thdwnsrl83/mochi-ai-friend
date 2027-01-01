@@ -135,6 +135,8 @@ class MainActivity : AppCompatActivity() {
     private var allowMonth = 12
     private var allowType = 0
     private val allowCatsOn = LinkedHashSet(K.EXPENSE_CATS)
+    // v1.10 — 내역 줄 '제외' 체크된 내역 id (로컬 SharedPreferences 전용 — 통계 계산에서만 빠짐)
+    private val excludedAllowIds = LinkedHashSet<String>()
     private lateinit var allowAvatarRow: LinearLayout
     private lateinit var allowBalTv: TextView
     private lateinit var allowMonthTv: TextView
@@ -264,6 +266,8 @@ class MainActivity : AppCompatActivity() {
             assets.open("words28.json").bufferedReader(Charsets.UTF_8).use { ParentsApi.parseWordsJson(it.readText()) }
         }.getOrElse { emptyList() }
         remoteWords = ParentCacheStore.loadWords(this)
+        // v1.10 — 용돈기입장 '제외' 체크(로컬 SharedPreferences) 불러오기
+        excludedAllowIds.addAll(ParentCacheStore.loadExcludedAllowIds(this))
         examWords = WordsLogic.merge(assetWords, remoteWords)
         val (fs, fe) = examQuickRange("전체 28개", phoneDate, examWords)
         examStart = fs
@@ -1452,6 +1456,7 @@ class MainActivity : AppCompatActivity() {
         // v1.9 — 부제 "사용 HH:MM:SS · 남은 HH:MM:SS"(사용/남은 시간은 위 상태 카드에서 확인) → 이벤트 종류별 시각 라벨 한 줄(pcRowText)
         //   예: 컴퓨터 켜짐 · 12:55 / 1컴 · 이산 로그인 (사용 시작) + 로그인 시각 12:58 / 종료 시각 14:02 / 꺼진 시각 14:03
         //   상태 행(하트비트)만 "현재 사용 중 · 남은 03:28:34" — 오프라인이면 "마지막 상태 · …"
+        // v1.10 — 사용 시작·일시정지·종료 행은 시각 옆에 남은 시간만: "로그인 시각 17:13 · 남은 02:02:59" / "일시정지 시각 18:48 · 남은 00:28:24" / "종료 시각 18:48 · 남은 00:28:24"
         val rowText = pcRowText(r, nowMs)
         mid.addView(Ui.text(this, rowText.title, 15.5f, R.color.text_primary, true))
         mid.addView(Ui.text(this, rowText.subtitle, 13f, R.color.text_secondary).apply { setPadding(0, dp(2), 0, 0) })
@@ -2390,12 +2395,12 @@ class MainActivity : AppCompatActivity() {
         allowBalTv.text = "${fmtNum(bal)}원"
         allowBalTv.setTextColor(color(if (bal < 0) R.color.red_600 else R.color.green_900))
 
-        val ps = periodSummary(pool, allowYear, allowMonth)
+        val ps = periodSummary(pool, allowYear, allowMonth, excludedAllowIds)
         allowInTv.text = "+${fmtNum(ps.totalIn)}원"
         allowOutTv.text = "−${fmtNum(ps.totalOut)}원"
 
-        // ── 지출 분류 비율 & 수입 대비 지출 비율 ──
-        val ev = expenseView(monthList, allowCatsOn)
+        // ── 지출 분류 비율 & 수입 대비 지출 비율 (v1.10: 내역 줄 '제외' 체크된 항목은 통계에서 빠짐) ──
+        val ev = expenseView(monthList, allowCatsOn, excludedAllowIds)
         allowRatioTv.text = if (ev.percent != null) String.format(Locale.KOREA, "%.1f%%", ev.percent) else "— (수입 없음)"
         allowRatioTv.setTextColor(color(if (ev.percent != null && ev.percent > 100.0) R.color.red_600 else R.color.green_900))
         allowRatioBar.removeAllViews()
@@ -2491,6 +2496,8 @@ class MainActivity : AppCompatActivity() {
     private fun buildAllowRow(e: AllowanceRec, runningBalance: Int): LinearLayout {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         col.setPadding(0, dp(10), 0, dp(10))
+        // v1.10 — 내역 줄 '제외' 체크: 목록·잔액에는 그대로 두고(체크된 줄은 살짝 흐리게) 통계 계산에서만 뺀다
+        val excluded = excludedAllowIds.contains(e.id)
 
         val line1 = hRow(Gravity.TOP)
         val catBadge = Ui.badge(
@@ -2515,17 +2522,43 @@ class MainActivity : AppCompatActivity() {
         col.addView(line1)
 
         val meta = (if (allowKid == K.ALL) "${e.kid} · " else "") + "${e.date} · 최초 입력: ${fmtIsoDateTime(e.createdAt)}"
-        col.addView(Ui.text(this, meta, 12.5f, R.color.text_muted).apply { setPadding(0, dp(3), 0, 0) })
+        val metaTv = Ui.text(this, meta, 12.5f, R.color.text_muted).apply { setPadding(0, dp(3), 0, 0) }
+        col.addView(metaTv)
 
         val line3 = hRow()
-        line3.addView(Ui.text(this, "잔액 ${fmtNum(runningBalance)}원", 13.5f, if (runningBalance < 0) R.color.red_600 else R.color.green_700, true),
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // v1.10 — 내역(수입·지출 모두) 각 줄에 작은 CheckBox("제외") 하나 — 상태는 로컬 SharedPreferences 에만 저장
+        val exCb = CheckBox(this).apply {
+            text = "제외"
+            textSize = 12.5f
+            isChecked = excluded
+            setTextColor(color(if (excluded) R.color.text_muted else R.color.text_secondary))
+            buttonTintList = ColorStateList.valueOf(color(R.color.green_600))
+            setPadding(0, 0, dp(4), 0)
+            minimumWidth = 0
+            minimumHeight = 0
+            setOnCheckedChangeListener { _, _ ->
+                val next = toggleExcludedId(excludedAllowIds, e.id)
+                excludedAllowIds.clear()
+                excludedAllowIds.addAll(next)
+                ParentCacheStore.saveExcludedAllowIds(this@MainActivity, excludedAllowIds)
+                renderAllowance()
+            }
+        }
+        line3.addView(exCb)
+        val balTv = Ui.text(this, "잔액 ${fmtNum(runningBalance)}원", 13.5f, if (runningBalance < 0) R.color.red_600 else R.color.green_700, true)
+        line3.addView(balTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         line3.addView(smallActionBtn("수정") { showAllowanceDialog(e) })
         val del = dangerActionBtn("삭제") { askDeleteAllowance(e) }
         val dlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         dlp.marginStart = dp(6)
         line3.addView(del, dlp)
         addV(col, line3, 6)
+        // 체크된 항목은 살짝 흐리게 (체크박스·수정·삭제는 그대로 보이게 둔다)
+        if (excluded) {
+            line1.alpha = 0.45f
+            metaTv.alpha = 0.45f
+            balTv.alpha = 0.45f
+        }
         return col
     }
 

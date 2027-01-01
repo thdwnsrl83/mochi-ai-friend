@@ -15,6 +15,8 @@ object ParentCacheStore {
     private const val KEY_SAVED_AT = "saved_at"
     private const val KEY_WORDS = "remote_words_v1"
     private const val KEY_LOC_PREFIX = "loc_v1_"
+    /** v1.10 — 용돈기입장 내역 줄 '제외' 체크된 내역 id 집합 (로컬 전용 · 서버/시트로 보내지 않음) */
+    private const val KEY_EXCLUDED_ALLOW = "excluded_allowance_ids"
 
     data class Loaded(val vacation: VacationData?, val kiosk: KioskData?, val savedAt: Long)
 
@@ -71,5 +73,19 @@ object ParentCacheStore {
         ParentCacheCodec.decodeLocation(sp(context).getString(locKey(date, kid), null))
     } catch (_: Throwable) {
         null
+    }
+
+    /** v1.10 — 용돈기입장 내역 줄 '제외' 체크된 id 들 (앱을 다시 열어도 유지) */
+    fun loadExcludedAllowIds(context: Context): Set<String> = try {
+        sp(context).getStringSet(KEY_EXCLUDED_ALLOW, null)?.filter { it.isNotBlank() }?.toSet() ?: emptySet()
+    } catch (_: Throwable) {
+        emptySet()
+    }
+
+    fun saveExcludedAllowIds(context: Context, ids: Set<String>) {
+        try {
+            sp(context).edit().putStringSet(KEY_EXCLUDED_ALLOW, ids.toSet()).apply()
+        } catch (_: Throwable) {
+        }
     }
 }

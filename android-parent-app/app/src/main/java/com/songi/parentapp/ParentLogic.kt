@@ -589,12 +589,29 @@ fun isPcLiveAlive(r: PcUsageRec, nowMs: Long): Boolean {
 }
 
 /**
+ * v1.10 — PC 기록 행에 표시할 남은 시간(초).
+ *  - remainSec 이 0보다 크면 remainSec 그대로, 아니면 remainingMinutes(분) × 60, 둘 다 없으면 0.
+ */
+fun pcRowRemainSec(r: PcUsageRec): Int {
+    if (r.remainSec > 0) return r.remainSec
+    if (r.remainingMinutes > 0) return r.remainingMinutes * 60
+    return 0
+}
+
+/** v1.10 — "남은 HH:MM:SS" (v1.9 상태 행의 `남은 ${fmtHms(r.remainSec)}` 와 같은 포맷) */
+fun pcRowRemainLabel(r: PcUsageRec): String = "남은 ${fmtHms(pcRowRemainSec(r))}"
+
+/**
  * v1.9 — PC '최근 사용 기록' 행 제목·부제.
  *  - v1.8 까지 부제는 "사용 00:08:28 · 남은 04:13:34" 였다. 사용/남은 시간은 위 1·2·3컴 상태 카드에 이미 보이므로,
  *    목록은 "컴퓨터 켜짐 · 12:55 / 로그인 시각 12:58 / 충전 시각 12:58 / 종료 시각 14:02 / 꺼진 시각 14:03" 같은
  *    시각 이벤트 중심의 짧은 한 줄로 바꾼다. (오른쪽 도장 HH:mm · MM. dd. 는 v1.8 pcRowStamp 그대로)
  *  - 상태 행(pcNlive 하트비트)은 지금 살아 있을 때만 "현재 사용 중 · 남은 03:28:34" 로 간단히 표시하고,
  *    오프라인이면 "마지막 상태 · …" 로 구분한다.
+ *  - v1.10: 사용 시작(로그인)·일시정지·종료 행의 시각 옆에 **남은 시간만** `· 남은 HH:MM:SS` 로 붙인다
+ *    (사용 시간 usedSec 은 넣지 않는다). 전원 켜짐/꺼짐·충전·기타 행은 v1.9 그대로.
+ *    로그인·일시정지는 남은 시간이 있을 때만 붙이고(없으면 v1.9 라벨 그대로), 종료 행은 시간 만료(0초)도
+ *    "남은 00:00:00" 으로 보여 준다.
  */
 fun pcRowText(r: PcUsageRec, nowMs: Long = 0L): PcRowText {
     val ev = r.event.trim()
@@ -602,16 +619,35 @@ fun pcRowText(r: PcUsageRec, nowMs: Long = 0L): PcRowText {
     val who = r.kid.trim()
     val time = pcRowStamp(r.updatedAt, r.date).time
     val base = pcRowTitle(r)
+    val remainSec = pcRowRemainSec(r)
+    // v1.10 — 시각 라벨 옆 `· 남은 HH:MM:SS`. 남은 시간이 0보다 클 때만 붙인다(종료 행은 0초도 표시).
+    val remainText = pcRowRemainLabel(r)
+    val remainSuffix = if (remainSec > 0) " · $remainText" else ""
     return when (pcRowKind(r)) {
         PcRowKind.POWER_ON -> PcRowText(base, if (time.isEmpty()) "컴퓨터 켜짐" else "컴퓨터 켜짐 · $time")
         PcRowKind.LOGIN -> {
             val evName = ev.ifEmpty { "사용 시작" }
             val title = if (who.isEmpty()) "$pc · 로그인 ($evName)" else "$pc · $who 로그인 ($evName)"
-            PcRowText(title, if (time.isEmpty()) "로그인" else "로그인 시각 $time")
+            val sub = when {
+                time.isNotEmpty() -> "로그인 시각 $time$remainSuffix"
+                remainSec > 0 -> remainText
+                else -> "로그인"
+            }
+            PcRowText(title, sub)
         }
         PcRowKind.CHARGE -> PcRowText(base, if (time.isEmpty()) "충전" else "충전 시각 $time")
-        PcRowKind.PAUSE -> PcRowText(base, if (time.isEmpty()) "일시정지" else "일시정지 시각 $time")
-        PcRowKind.END -> PcRowText(base, if (time.isEmpty()) "종료" else "종료 시각 $time")
+        PcRowKind.PAUSE -> {
+            val sub = when {
+                time.isNotEmpty() -> "일시정지 시각 $time$remainSuffix"
+                remainSec > 0 -> remainText
+                else -> "일시정지"
+            }
+            PcRowText(base, sub)
+        }
+        PcRowKind.END -> {
+            // 종료는 0초(시간 만료)도 "남은 00:00:00" 으로 분명히 보여 준다.
+            PcRowText(base, if (time.isEmpty()) remainText else "종료 시각 $time · $remainText")
+        }
         PcRowKind.POWER_OFF -> PcRowText("$pc · 전원 꺼짐", if (time.isEmpty()) "꺼짐" else "꺼진 시각 $time")
         PcRowKind.LIVE_ACTIVE -> {
             val alive = isPcLiveAlive(r, nowMs)
@@ -760,8 +796,22 @@ fun normalizeCategory(raw: String?, isIncome: Boolean): String {
     return if (c in cats) c else "기타"
 }
 
+/** 누적 잔액 — 내역 줄의 '제외' 체크와 관계없이 실제 입출금 그대로 잔액에 반영한다. */
 fun allowanceBalance(list: List<AllowanceRec>): Int =
     list.sumOf { if (it.isIncome) it.amount else -it.amount }
+
+/* ── v1.10: 용돈기입장 내역 줄 '제외' 체크 (로컬 SharedPreferences 전용 · Code.gs/시트 무변경) ── */
+
+/** '제외' 체크로 통계에서 빼는 id 를 걸러낸 목록 (수입·지출 모두) */
+fun withoutExcludedAllow(list: List<AllowanceRec>, excludedIds: Set<String>): List<AllowanceRec> =
+    if (excludedIds.isEmpty()) list else list.filter { it.id !in excludedIds }
+
+/** '제외' 체크 토글 — 체크된 id 집합을 돌려준다 (없으면 넣고, 있으면 뺀다) */
+fun toggleExcludedId(ids: Set<String>, id: String): Set<String> {
+    val out = LinkedHashSet(ids)
+    if (!out.add(id)) out.remove(id)
+    return out
+}
 
 fun monthRange(year: Int, month: Int): Pair<String, String> {
     val first = LocalDate.of(year, month, 1)
@@ -777,10 +827,12 @@ fun inMonth(list: List<AllowanceRec>, year: Int, month: Int): List<AllowanceRec>
 
 data class AllowSummary(val totalIn: Int, val totalOut: Int, val balance: Int)
 
-fun periodSummary(list: List<AllowanceRec>, year: Int, month: Int): AllowSummary {
+fun periodSummary(list: List<AllowanceRec>, year: Int, month: Int, excludedIds: Set<String> = emptySet()): AllowSummary {
     var tIn = 0
     var tOut = 0
     for (e in inMonth(list, year, month)) {
+        // v1.10 — 내역 줄 '제외' 체크된 항목은 이번 달 수입·지출 합계에서 뺀다
+        if (e.id in excludedIds) continue
         if (e.isIncome) tIn += e.amount else tOut += e.amount
     }
     return AllowSummary(tIn, tOut, tIn - tOut)
@@ -788,7 +840,7 @@ fun periodSummary(list: List<AllowanceRec>, year: Int, month: Int): AllowSummary
 
 /**
  * 통장식 누적 잔액 — 전체 내역을 오래된 순(date → createdAt → id)으로 합산해
- * 각 거래 직후의 잔액(running balance)을 id 별로 돌려준다.
+ * 각 거래 직후의 잔액(running balance)을 id 별로 돌려준다. ('제외' 체크 항목도 잔액에는 그대로 포함)
  */
 fun runningBalances(list: List<AllowanceRec>): Map<String, Int> {
     val out = HashMap<String, Int>()
@@ -832,13 +884,15 @@ data class ExpenseView(
  * 지출 분류 비율 & 수입 대비 지출 비율.
  *  - enabled 에 없는 분류는 지출 합계·비율·막대에서 모두 제외한다 (실시간 재계산).
  *  - cats 는 지출 6개 분류(간식·식사·학용품·취미·쇼핑·기타) 고정 순서, pct 는 '선택된 지출 합계' 기준.
+ *  - v1.10: excludedIds 에 있는 내역(내역 줄 '제외' 체크)은 수입 분모·지출 합계·분류별 금액/비율
+ *    계산에서 모두 뺀다. (목록·잔액에는 그대로 남는다)
  */
-fun expenseView(monthList: List<AllowanceRec>, enabled: Set<String>): ExpenseView {
-    val income = monthList.filter { it.isIncome }.sumOf { it.amount }
+fun expenseView(monthList: List<AllowanceRec>, enabled: Set<String>, excludedIds: Set<String> = emptySet()): ExpenseView {
+    val income = monthList.filter { it.isIncome && it.id !in excludedIds }.sumOf { it.amount }
     val sums = LinkedHashMap<String, Int>()
     for (c in K.EXPENSE_CATS) sums[c] = 0
     for (e in monthList) {
-        if (e.isIncome) continue
+        if (e.isIncome || e.id in excludedIds) continue
         val c = normalizeCategory(e.category, false)
         if (c !in enabled) continue
         sums[c] = (sums[c] ?: 0) + e.amount
