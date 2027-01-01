@@ -1,13 +1,23 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.7
+# 우리집 부모님 (SongiParentApp.apk) v1.8
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.7** (`versionCode 8`, `versionName 1.7`) — v1.6 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·타임라인 설치/삭제 배지·전체화면 동선 지도 그대로 + **🧩 키오스크 탭 칩 배지 자동 줄바꿈(`FlowLayout`)** — `총 구매내역 합계` 의 `낸 칩`/`거스름돈` 배지가 화면 밖으로 잘리던 문제 · `구매내역 목록` 의 4번째 배지(`● 빨강×2`)가 두 줄로 찌그러지던 문제 수정
+- 버전: **v1.8** (`versionCode 9`, `versionName 1.8`) — v1.7 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·타임라인 설치/삭제 배지·전체화면 동선 지도·키오스크 칩 배지 자동 줄바꿈(`FlowLayout`) 그대로 + **🕒 `PC 사용시간` 탭 `최근 사용 기록` 행 오른쪽에 시각(`HH:mm`, KST) 표시** — 기존 `01. 01.` 날짜만 보이던 곳에 **`10:52`(진한 초록 굵게) + `01. 01.`** 를 짧은 두 조각으로 분리 표시
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라·위치 없음 — 지도는 WebView 로만 표시)
 - 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 8** — list 15초 캐시+무효화 · saveSchedule 클라이언트 id 채택 · `Words` 탭/`?action=words` 60초 캐시 · 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.8 변경 (2027-01-01)
+
+- **🕒 `PC 사용시간` 탭 `최근 사용 기록` 각 행 오른쪽 시각 표시 (Code.gs 무변경)**
+  - 실기기에서 `1컴 · 전원 켜짐` / `1컴 · 이산 이어하기` / `1컴 · 이산 사용 중` 같은 이벤트 기록이 실시간으로 들어왔는데, 각 행 오른쪽에 `01. 01.` 날짜만 보이고 **몇 시에 켜졌는지·사용을 시작했는지 시각이 빠져** 있었습니다.
+  - **`ParentLogic.kt` 순수 로직 `pcRowStamp(updatedAt, date)` 신규** (`data class PcRowStamp(time, date)`): `updatedAt` ISO 시각을 `parseMillis` → `Asia/Seoul(KST)` 로 바꿔 **시각 `HH:mm`(24시간 · 예 `10:52`)** 과 **날짜 `MM. dd.`(예 `01. 01.`)** 를 돌려줍니다. `updatedAt` 이 없거나 해석 불가면 시각은 `""` 이고 `date`(`YYYY-MM-DD`)만 `MM. dd.` 로 표시합니다(날짜도 이상하면 원문 그대로).
+  - **`MainActivity.buildPcUsageRow` 오른쪽 칸**: 기존 한 줄 `fmtShortKor(ms)`(`01. 01. 오전 10:52`) 대신 **`10:52`(14.5sp · `green_700` 굵게) 위 + `01. 01.`(12sp · `text_secondary`) 아래** 로 짧은 두 조각을 쌓습니다. 둘 다 `maxLines = 1` + `setHorizontallyScrolling(true)` 라 **줄이 꺾이거나 옆 `수정` 버튼과 겹치지 않습니다**. 두 조각 폭(≈39dp)이 `수정` 버튼(≈44dp)보다 좁아 오른쪽 칸 너비·가운데 칸 너비는 v1.7 과 동일합니다.
+  - `fmtShortKor` 함수는 남겨 둠(호출 없음). v1.7 FlowLayout 칩 배지 줄바꿈·전 탭 기능 100% 보존. UA `SongiParentApp/1.8`.
+- APK: `/workspace/downloads/SongiParentApp.apk` (== `SongiParentApp-v1.8.apk`) — `versionCode 9` / `versionName 1.8` / 서명 SHA-256 `48953edf…2dcb06`(v1.7 과 동일 → 덮어쓰기 설치) / 파일 SHA-256 `f62019c14c95d53d92a00d4f97cd02adc0ddfd625a7fe0b16ab560cb892ac8a1`.
+- 검증: `work/apk-parent-v18-verify/PcRowStampTest.kt` **32/32 OK**(UTC→KST 자정 경계 · 24시간제 0채움 · +09:00/공백/숫자 ms 형식 · updatedAt 없음/오류 → 날짜만 · 스크린샷 4행 시각) · `verify_apk_parent_v18.py` **57/57 OK**(aapt2 · apksigner · dexdump pcRowStamp/FlowLayout/TextView.setHorizontallyScrolling · 소스 정적) · 회귀 `work/apk-parent-v17-verify` FlowLogic 49/49 OK. **실기기 렌더링은 검증 못 함** — 코드·계산·정적 검증만.
 
 ## v1.7 변경 (2027-01-01)
 

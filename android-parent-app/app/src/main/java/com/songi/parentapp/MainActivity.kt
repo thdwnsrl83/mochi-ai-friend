@@ -1453,9 +1453,22 @@ class MainActivity : AppCompatActivity() {
         mid.addView(Ui.text(this, pcUsedRemainLabel(r), 13f, R.color.text_secondary).apply { setPadding(0, dp(2), 0, 0) })
         row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
+        // v1.8 — 오른쪽 시각: KST "HH:mm"(예: 10:52, 진한 초록 굵게) + 아래 날짜 "01. 01." (짧은 두 조각 · 한 줄 고정)
         val right = vCol(Gravity.END)
-        val ms = parseMillis(r.updatedAt)
-        right.addView(Ui.text(this, if (ms > 0) fmtShortKor(ms) else r.date, 12.5f, R.color.text_secondary))
+        val stamp = pcRowStamp(r.updatedAt, r.date)
+        if (stamp.time.isNotEmpty()) {
+            right.addView(Ui.text(this, stamp.time, 14.5f, R.color.green_700, true).apply {
+                maxLines = 1
+                setHorizontallyScrolling(true)
+            })
+        }
+        if (stamp.date.isNotEmpty()) {
+            right.addView(Ui.text(this, stamp.date, 12f, R.color.text_secondary).apply {
+                maxLines = 1
+                setHorizontallyScrolling(true)
+                if (stamp.time.isNotEmpty()) setPadding(0, dp(1), 0, 0)
+            })
+        }
         val edit = smallActionBtn("수정") { showPcEditDialog(r) }
         val elp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         elp.topMargin = dp(6)

@@ -22,7 +22,7 @@ object ParentsApi {
     const val KIOSK_WEB_URL =
         "https://thdwnsrl83.github.io/mochi-ai-friend/chip-ledger/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbxWe_IBdDIw94ZghFTvZvk6YpR87PZhNLDjjA6CsXTWKUZgQnX9bwbTQewSvwl1LaXq%2Fexec"
 
-    private const val UA = "SongiParentApp/1.7"
+    private const val UA = "SongiParentApp/1.8"
 
     /** v1.4: GET ?action=words 결과 */
     data class WordsResult(val ok: Boolean, val words: List<RemoteWord>, val error: String)

@@ -151,6 +151,31 @@ fun fmtShortKor(ms: Long): String {
     return String.format(Locale.KOREA, "%02d. %02d. %s %02d:%02d", t.monthValue, t.dayOfMonth, ampm, h, t.minute)
 }
 
+/**
+ * PC 사용 기록 행 오른쪽 도장 — KST 시각 "HH:mm"(24시간) + 날짜 "MM. dd.".
+ *  - updatedAt ISO 시각을 우선 해석하고(한국 KST), 없거나 해석 불가면 date("YYYY-MM-DD")만 날짜로 표시한다(시각 "").
+ *  - v1.8: 기존 한 줄 "01. 01. 오전 10:52" 가 실기기에서 날짜만 보이던 문제 → 시각·날짜를 짧은 두 조각으로 분리.
+ */
+data class PcRowStamp(val time: String, val date: String)
+
+fun pcRowStamp(updatedAt: String?, date: String): PcRowStamp {
+    val ms = parseMillis(updatedAt)
+    if (ms > 0L) {
+        val t = Instant.ofEpochMilli(ms).atZone(K.KST)
+        return PcRowStamp(
+            time = String.format(Locale.KOREA, "%02d:%02d", t.hour, t.minute),
+            date = String.format(Locale.KOREA, "%02d. %02d.", t.monthValue, t.dayOfMonth)
+        )
+    }
+    val rawDate = date.trim()
+    val d = try {
+        LocalDate.parse(rawDate)
+    } catch (_: Throwable) {
+        null
+    } ?: return PcRowStamp("", rawDate)
+    return PcRowStamp("", String.format(Locale.KOREA, "%02d. %02d.", d.monthValue, d.dayOfMonth))
+}
+
 /** ISO 시각 → "2026-12-30 14:05" (KST) — 최초 입력·최근 수정 표시 */
 fun fmtIsoDateTime(iso: String?): String {
     val ms = parseMillis(iso)
