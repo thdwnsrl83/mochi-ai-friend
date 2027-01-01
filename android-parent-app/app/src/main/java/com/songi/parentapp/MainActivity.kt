@@ -1781,13 +1781,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** "낸 칩  ● 초록×1 500칩  ● 빨강×2 400칩" 배지 줄 */
+    /**
+     * "낸 칩  ● 초록×1 500칩  ● 빨강×2 400칩" 배지 줄.
+     * v1.7 — 가로 스크롤(화면 밖으로 잘림) 대신 줄바꿈 FlowLayout: 한 줄에 다 안 들어가면 통째로 다음 줄로 내려간다.
+     */
     private fun chipBadgeRow(label: String, counts: List<Int>): LinearLayout {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.addView(Ui.text(this, label, 12.5f, R.color.text_secondary, true))
-        val hs = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        hs.addView(row)
+        val flow = FlowLayout(this).apply {
+            hGap = dp(6)
+            vGap = dp(6)
+        }
         var any = false
         for (i in 0 until 5) {
             val n = counts.getOrNull(i) ?: 0
@@ -1801,18 +1805,15 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(9), dp(5), dp(11), dp(5))
             }
             pill.addView(Ui.dotView(this, Ui.chipColor(ct.value), 11))
-            pill.addView(Ui.text(this, " ${ct.name}×$n ", 13f, R.color.text_primary, true))
-            pill.addView(Ui.text(this, "${fmtNum(ct.value)}칩", 12f, R.color.text_secondary))
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            lp.marginEnd = dp(6)
-            lp.topMargin = dp(3)
-            row.addView(pill, lp)
+            pill.addView(Ui.text(this, " ${ct.name}×$n ", 13f, R.color.text_primary, true).apply { maxLines = 1 })
+            pill.addView(Ui.text(this, "${fmtNum(ct.value)}칩", 12f, R.color.text_secondary).apply { maxLines = 1 })
+            flow.addView(pill)
         }
         if (!any) {
-            row.addView(Ui.text(this, "없음", 13f, R.color.text_muted).apply { setPadding(0, dp(3), 0, 0) })
+            flow.addView(Ui.text(this, "없음", 13f, R.color.text_muted).apply { maxLines = 1 })
         }
-        box.addView(hs, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(3)
+        box.addView(flow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(6)
         })
         return box
     }
@@ -1844,9 +1845,12 @@ class MainActivity : AppCompatActivity() {
         val items = itemsSummary(r)
         lc.addView(Ui.text(this, items.ifEmpty { "내역 없음" }, 14f, R.color.text_primary, true).apply { setPadding(0, dp(3), 0, 0) })
 
-        // 낸 칩 배지
-        val chipsRow = hRow()
-        chipsRow.addView(Ui.text(this, "냄 ", 12.5f, R.color.text_secondary, true))
+        // 낸 칩 배지 — v1.7: 가로 LinearLayout(좁으면 글자가 두 줄로 찌그러짐) 대신 줄바꿈 FlowLayout
+        val chipsRow = FlowLayout(this).apply {
+            hGap = dp(5)
+            vGap = dp(5)
+        }
+        chipsRow.addView(Ui.text(this, "냄", 12.5f, R.color.text_secondary, true).apply { maxLines = 1 })
         var anyChip = false
         for (i in 0 until 5) {
             val n = r.chips.getOrNull(i) ?: 0
@@ -1860,19 +1864,19 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(7), dp(3), dp(9), dp(3))
             }
             p.addView(Ui.dotView(this, Ui.chipColor(ct.value), 9))
-            p.addView(Ui.text(this, " ${ct.name}×$n", 12.5f, R.color.text_primary, true))
-            val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            lp.marginEnd = dp(5)
-            lp.topMargin = dp(3)
-            chipsRow.addView(p, lp)
+            p.addView(Ui.text(this, " ${ct.name}×$n", 12.5f, R.color.text_primary, true).apply { maxLines = 1 })
+            chipsRow.addView(p)
         }
-        if (!anyChip) chipsRow.addView(Ui.text(this, "낸 칩 없음", 12.5f, R.color.text_muted))
+        if (!anyChip) chipsRow.addView(Ui.text(this, "낸 칩 없음", 12.5f, R.color.text_muted).apply { maxLines = 1 })
         addV(lc, chipsRow, 4)
 
-        // 거스름돈
+        // 거스름돈 — v1.7: 줄바꿈 FlowLayout
         if (r.change.isNotEmpty()) {
-            val chRow = hRow()
-            chRow.addView(Ui.text(this, "거스름 ", 12.5f, R.color.text_secondary, true))
+            val chRow = FlowLayout(this).apply {
+                hGap = dp(5)
+                vGap = dp(5)
+            }
+            chRow.addView(Ui.text(this, "거스름", 12.5f, R.color.text_secondary, true).apply { maxLines = 1 })
             for (ct in K.CHIP_TYPES) {
                 val n = r.change[ct.value] ?: 0
                 if (n <= 0) continue
@@ -1883,11 +1887,8 @@ class MainActivity : AppCompatActivity() {
                     setPadding(dp(7), dp(3), dp(9), dp(3))
                 }
                 p.addView(Ui.dotView(this, Ui.chipColor(ct.value), 9))
-                p.addView(Ui.text(this, " ${ct.name}×$n", 12.5f, R.color.warn_text, true))
-                val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                lp.marginEnd = dp(5)
-                lp.topMargin = dp(3)
-                chRow.addView(p, lp)
+                p.addView(Ui.text(this, " ${ct.name}×$n", 12.5f, R.color.warn_text, true).apply { maxLines = 1 })
+                chRow.addView(p)
             }
             addV(lc, chRow, 4)
         }

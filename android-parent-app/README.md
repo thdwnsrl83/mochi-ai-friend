@@ -1,13 +1,26 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.6
+# 우리집 부모님 (SongiParentApp.apk) v1.7
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.6** (`versionCode 7`, `versionName 1.6`) — v1.5 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·`TimePickerDialog`·단어장 접힘 그대로 + **🕒 타임라인 📲 설치 / 🗑️ 삭제 표시 · 📍 실시간 미니 핀 축소 · 🗺️ 전체화면 동선 지도(◎ 머묾 · 작은 이동점 · 말풍선) · 지도 성능 최적화 3종**
+- 버전: **v1.7** (`versionCode 8`, `versionName 1.7`) — v1.6 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·타임라인 설치/삭제 배지·전체화면 동선 지도 그대로 + **🧩 키오스크 탭 칩 배지 자동 줄바꿈(`FlowLayout`)** — `총 구매내역 합계` 의 `낸 칩`/`거스름돈` 배지가 화면 밖으로 잘리던 문제 · `구매내역 목록` 의 4번째 배지(`● 빨강×2`)가 두 줄로 찌그러지던 문제 수정
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라·위치 없음 — 지도는 WebView 로만 표시)
 - 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 8** — list 15초 캐시+무효화 · saveSchedule 클라이언트 id 채택 · `Words` 탭/`?action=words` 60초 캐시 · 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.7 변경 (2027-01-01)
+
+- **🧩 칩 배지 자동 줄바꿈 — `FlowLayout` (`FlowLayout.kt` 신규, `FlowLogic.kt` 순수 계산)**
+  - 기존: `총 구매내역 합계` 카드의 `낸 칩`/`거스름` 배지 줄이 **`HorizontalScrollView` + 가로 `LinearLayout`** 이라 4번째 배지가 **화면 오른쪽 밖으로 잘려** 사라졌고(스크롤할 줄 모르는 배지 줄), `구매내역 목록` 카드의 `냄`/`거스름` 배지 줄은 가로 `LinearLayout` 안에서 폭이 모자라 **알약 안 글자가 두 줄(`● 빨강` / `×2`)로 찌그러졌다**.
+  - 이제 칩 배지 행을 렌더링하는 **세 곳 모두**(`chipBadgeRow` = 합계 낸 칩·거스름, `buildKioskRecordRow` 의 `냄`, `거스름`)가 **`FlowLayout`**(커스텀 `ViewGroup`)을 쓴다: 자식을 **자연 크기**(`MeasureSpec.UNSPECIFIED`)로 재서 글자가 절대 줄바꿈되지 않게 하고(`maxLines = 1` 도 모든 알약 글자에 적용), 한 줄에 안 들어가면 **통째로 다음 줄**로 내린다(줄 안 세로 가운데 정렬 · `hGap`/`vGap`).
+  - `FlowLayout.onMeasure`: `FlowLogic.arrangeLines(widths, avail, hGap)` 그리디 줄 나누기 → `lineHeights` · `maxLineWidth` · `totalHeight` 로 크기 결정. 한 항목이 한 줄 폭보다 넓으면 그 줄 폭(`AT_MOST`)으로 다시 잰다. `GONE` 자식은 건너뛴다. 자식 margin 은 쓰지 않고 `hGap`(같은 줄 이웃, 합계 6dp · 목록 5dp) · `vGap`(줄 사이, 합계 6dp · 목록 5dp)을 쓴다.
+  - 360dp 폭 기준: 합계 카드(안쪽 300dp)에서 배지 4종 → 2줄, 5종 → 2~3줄로 모두 표시. 목록 카드 왼쪽 칸(~238dp)에서 `냄 ●검정×2 ●하양×2 ●파랑×2` + 둘째 줄 `●빨강×2` 로 자연스럽게 내려간다(320dp 폭에서도).
+  - `flow.addView(pill)` 은 `LayoutParams` 없이 붙여 `FlowLayout.generateDefaultLayoutParams`(WRAP_CONTENT)를 쓴다.
+- **키오스크 웹(`deploy/mochi-ai-friend/chip-ledger/`) — 확인만, 수정 없음**: `.kid-sum-chips`(아이 합계 카드 칩 배지) `display:flex; flex-wrap: wrap`, `.rec-line2`(구매내역 냄·거스름 줄) `flex-wrap: wrap`, `.sum-line` `flex-wrap: wrap`, `.pbadge` `white-space: nowrap` — 이미 줄바꿈 OK / 배지 안 글자 한 줄 고정.
+- v1.6 기능(타임라인 설치·삭제 배지 · 실시간 미니 핀 · 전체화면 동선 지도 · 지도 성능 최적화 3종) **100% 보존**. UA `SongiParentApp/1.7`.
+- APK: `/workspace/downloads/SongiParentApp.apk` (== `SongiParentApp-v1.7.apk`) — `versionCode 8` / `versionName 1.7` / 서명 SHA-256 `48953edf…2dcb06`(v1.6 과 동일 → 덮어쓰기 설치) / 파일 SHA-256 `153e6317f66fee332fbf18400991dbbcc1e560d626e853609af3e439210d4312`.
+- 검증: `work/apk-parent-v17-verify/FlowLogicTest.kt` **49/49 OK**(줄 나누기 경계값 · 360dp/320dp·density 2.0/2.75/3.5 실기기 폭 재현 · 글꼴 확대 · 무작위 2000조합) · `verify_apk_parent_v17.py` **67/67 OK**(aapt2 · apksigner · dexdump · dex 문자열/클래스 · 소스 정적) · 회귀 `work/apk-parent-v16-verify` 32+37 OK. **실기기/에뮬레이터 렌더링(실제 픽셀 줄바꿈)은 검증 못 함** — 코드·계산 검증만.
 
 ## v1.6 변경 (2027-01-01)
 
@@ -207,6 +220,8 @@ sh /workspace/work/android-parent-build/rebuild.sh
 - `ParentLogic.kt` — 순수 로직(합산·칩 계산·PC 상태·용돈 통계·스케줄 달력·**시험지 출제·힌트·어형 해설·영영풀이**) → 단위 테스트 대상
 - `ParentsApi.kt` — HTTP(리디렉션 처리) + JSON 파싱/전송 + `vacation-time`/`chip-ledger` API + `parseWordsJson`(assets/words28.json)
 - `Ui.kt` — 공통 뷰 도우미 · `DateBarView` · `PillStrip` · `SegTabs`
+- `FlowLayout.kt` — **v1.7** 칩 배지 줄바꿈 `ViewGroup`(자연 크기 측정 UNSPECIFIED · 남은 폭 초과 시 통째로 다음 줄 · 줄 안 세로 가운데 · hGap/vGap)
+- `FlowLogic.kt` — **v1.7** 줄 나누기 순수 계산(`arrangeLines` · `lineWidth` · `lineHeights` · `totalHeight` · `maxLineWidth`) → 단위 테스트 대상
 - `ExamPdf.kt` — **v1.1** A4 시험지 PDF 2쪽 그리기(PdfDocument) · MediaStore 저장 · FileProvider 공유 · PrintManager 인쇄
 - `MainActivity.kt` — 홈 + 6개 화면 + 다이얼로그 + 20초 자동 갱신 + 📄 시험지 PDF 카드 + **v1.3 📍 위치 · 동선 화면**
 - `LocationLogic.kt` — **v1.3** 위치·동선 순수 로직(필터·트랙·마커·표시 문자열·카카오 키/baseUrl) → 단위 테스트 대상
