@@ -6,7 +6,18 @@
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
-- 버전: **v2.9** (`versionCode 13`, `versionName 2.9`) — v1.0~v2.8과 같은 패키지명·같은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`)라서 위로 덮어쓰기 설치됨
+- 버전: **v2.10** (`versionCode 14`, `versionName 2.10`) — v1.0~v2.9는 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`), **v2.10부터는 정식 릴리스 키스토어(`CN=Songi Family Apps, O=Songi Family, C=KR`, 인증서 SHA-256 `71a95cbe…bb5f9e`)로 서명한 릴리스 빌드(`debuggable=false`, v1+v2+v3 서명)**
+  - ⚠️ 서명 키가 달라 v2.9 이하 위로 덮어쓰기 설치는 안 된다 — 먼저 기존 앱을 지우고 v2.10을 설치해야 한다.
+  - 릴리스 키스토어·비밀번호(`keystore.properties`)는 저장소에 넣지 않는다(gitignore). 로컬 `work/android-release-keystore/`에만 보관.
+
+## v2.10 변경 (2027-01-01)
+
+- **🔐 정식 릴리스 서명판** — 갤럭시 태블릿(One UI)이 `악성 앱 설치 차단됨`으로 debug 서명 APK 설치를 막아서, 정식 릴리스 키스토어(`songi-release.jks`, RSA 2048, 10000일)로 서명한 릴리스 빌드로 전환.
+  - `buildTypes.release`(`debuggable false`, `minifyEnabled false`, `signingConfig release`) + v1·v2·v3 서명 모두 켬(`enableV1Signing/enableV2Signing/enableV3Signing`). `signingConfigs.release`는 gitignore 된 `keystore.properties` 가 있을 때만 붙는다(없으면 GitHub Actions debug 빌드는 그대로).
+  - 릴리스 전용 lint(`lintVitalAnalyzeRelease`, 4GB 빌드 서버에서 JVM OOM) 끔 — `lint { checkReleaseBuilds false; abortOnError false }`.
+  - 기능·권한 변경 없음(같은 소스, 클래스 7518개 동일). UA만 `PhoneUsageTracker/2.10`.
+  - APK: `/workspace/downloads/PhoneUsageTracker-v2.10.apk` — `versionCode 14` / `versionName 2.10` / 서명 인증서 SHA-256 `71a95cbe…bb5f9e`(v1·v2·v3 모두 검증) / `application-debuggable` 없음 / SHA-256 `fac93670…d96096b2`.
+  - 기존 v2.9 APK(`PhoneUsageTracker-v2.9.apk` = `PhoneUsageTracker.apk`)는 다른 아이 폰의 덮어쓰기 업데이트용으로 그대로 보존.
 
 ## v2.9 변경 (2027-01-01)
 

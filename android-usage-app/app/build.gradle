@@ -3,6 +3,20 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+// v2.10 — 정식 릴리스 서명 설정.
+// 키스토어와 비밀번호는 저장소에 절대 넣지 않는다! 빌드하는 사람의 로컬(저장소 밖 또는 gitignore 된)
+// android-usage-app/keystore.properties 파일에서만 읽는다:
+//   storeFile=/절대/또는/상대/경로/songi-release.jks
+//   storePassword=...
+//   keyAlias=songi-release
+//   keyPassword=...
+// 파일이 없으면(예: GitHub Actions 의 debug 빌드) 서명 설정을 붙이지 않고 그대로 빌드된다.
+def keystorePropsFile = rootProject.file('keystore.properties')
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
 android {
     namespace 'com.songi.timetracker'
     compileSdk 34
@@ -11,8 +25,24 @@ android {
         applicationId "com.songi.timetracker"
         minSdk 26
         targetSdk 34
-        versionCode 13
-        versionName "2.9"
+        versionCode 14
+        versionName "2.10"
+    }
+
+    signingConfigs {
+        release {
+            if (keystorePropsFile.exists()) {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+                // v2.10 — v1(개별 파일) + v2(APK Signature Scheme v2) + v3 모두 켠다
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+                enableV4Signing false
+            }
+        }
     }
 
     buildTypes {
@@ -21,7 +51,11 @@ android {
         }
         release {
             minifyEnabled false
+            debuggable false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (keystorePropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
@@ -36,6 +70,13 @@ android {
 
     buildFeatures {
         viewBinding true
+    }
+
+    // v2.10 — 릴리스 빌드에서 무거운 lintVitalAnalyzeRelease 가 빌드 서버 메모리(4GB)를 넘겨 JVM 이 죽는 일이 있어
+    // 릴리스 전용 lint 검사를 끈다. 코드 검증은 별도 정적 검증 스크립트로 한다.
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
     }
 }
 
