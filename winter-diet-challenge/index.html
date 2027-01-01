@@ -875,21 +875,15 @@ body {
 .cmp-seg button { min-height: 32px; padding: 0 4px; font-size: 12px; }
 .hist-pct { font-size: 11px; font-weight: 700; white-space: nowrap; }
 
-/* ── 오늘 남은 칼로리: 섭취 한 줄 입력 + 3칸 지표 ── */
-.intake-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.intake-row label {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--quiet);
-  white-space: nowrap;
-}
-.intake-wrap { flex: 0 0 156px; max-width: 62%; }
-.intake-input { height: 46px; font-size: 18px; text-align: right; padding: 0 40px 0 12px; }
+/* ── 오늘 총 칼로리 소모량: 기초대사량 + 운동 소모 = 총 칼로리 소모량 3칸 지표 ── */
+#today-total-card .stat-grid { grid-template-columns: 1fr 1fr 1.28fr; gap: 6px; }
+#today-total-card .stat-box { padding: 12px 8px; }
+.stat-box.stat-total { background: var(--ok-bg); }
+.stat-box.stat-total .stat-lbl,
+.stat-box.stat-total .stat-num,
+.stat-box.stat-total .stat-sub { color: var(--ok); }
+.stat-box.stat-total .stat-lbl,
+.stat-box.stat-total .stat-num { white-space: nowrap; }
 .stat-box.stat-remain { transition: background 140ms ease-out; }
 .stat-box.stat-remain .stat-num { white-space: nowrap; }
 .stat-box.stat-remain[data-dir="left"] { background: var(--ok-bg); }
@@ -906,6 +900,13 @@ body {
   line-height: 1.45;
   color: var(--quiet);
 }
+.burn-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--quiet);
+}
+.burn-summary strong { color: var(--text); font-weight: 700; }
 .pt-meta { justify-content: flex-start; }
 
 /* 숫자 입력의 위·아래 화살표(스피너)는 모바일과 같은 깔끔한 모양으로 숨김 */
@@ -992,7 +993,7 @@ input[type="number"] { -moz-appearance: textfield; }
   <nav class="view-tabs" role="tablist" aria-label="화면 전환">
     <button type="button" role="tab" data-view="today" aria-selected="true">오늘</button>
     <button type="button" role="tab" data-view="ex" aria-selected="false">운동</button>
-    <button type="button" role="tab" data-view="trend" aria-selected="false">변화</button>
+    <button type="button" role="tab" data-view="trend" aria-selected="false">통계</button>
   </nav>
 
   <!-- TAB 1: 오늘 -->
@@ -1039,17 +1040,10 @@ input[type="number"] { -moz-appearance: textfield; }
       <button type="button" class="primary-btn" id="save-btn">저장</button>
     </section>
 
-    <!-- 오늘 남은 칼로리 = 기초대사량 + 운동 소모 − 섭취 칼로리 -->
-    <section class="card" aria-label="오늘 남은 칼로리">
+    <!-- 오늘 총 칼로리 소모량 = 기초대사량 + 운동 소모 -->
+    <section class="card" id="today-total-card" aria-label="오늘 총 칼로리 소모량">
       <div class="section-head">
-        <h2 class="section-title">오늘 남은 칼로리</h2>
-      </div>
-      <div class="intake-row">
-        <label for="in-intake">섭취 칼로리</label>
-        <div class="input-wrap intake-wrap">
-          <input class="num-input intake-input" id="in-intake" type="number" inputmode="numeric" min="0" max="20000" step="10" placeholder="0">
-          <span class="unit">kcal</span>
-        </div>
+        <h2 class="section-title">오늘 총 칼로리 소모량</h2>
       </div>
       <div class="stat-grid">
         <div class="stat-box">
@@ -1062,13 +1056,13 @@ input[type="number"] { -moz-appearance: textfield; }
           <span class="stat-num" id="today-stat-ex">0</span>
           <span class="stat-sub" id="today-stat-ex-sub">운동 없음</span>
         </div>
-        <div class="stat-box stat-remain" id="today-stat-remain-box" data-dir="none">
-          <span class="stat-lbl">남은 칼로리</span>
-          <span class="stat-num" id="today-stat-remain">-</span>
-          <span class="stat-sub" id="today-stat-remain-sub">kcal</span>
+        <div class="stat-box stat-total">
+          <span class="stat-lbl">총 칼로리 소모량</span>
+          <span class="stat-num" id="today-stat-total">-</span>
+          <span class="stat-sub">kcal</span>
         </div>
       </div>
-      <p class="remain-formula" id="today-remain-formula">키와 체중을 입력하면 오늘 남은 칼로리가 계산돼요.</p>
+      <p class="remain-formula" id="today-total-formula">키와 체중을 입력하면 오늘 총 칼로리 소모량이 계산돼요.</p>
     </section>
   </div>
 
@@ -1134,7 +1128,7 @@ input[type="number"] { -moz-appearance: textfield; }
     </section>
   </div>
 
-  <!-- TAB 3: 변화 -->
+  <!-- TAB 3: 통계 -->
   <div class="tab-panel" id="view-trend">
     <section class="card">
       <div class="section-head">
@@ -1175,6 +1169,15 @@ input[type="number"] { -moz-appearance: textfield; }
         </div>
       </div>
       <div class="chart-wrap" id="chart-wrap"></div>
+    </section>
+
+    <section class="card" id="burn-card">
+      <div class="section-head">
+        <h2 class="section-title">일일 총 칼로리 소모량</h2>
+        <span class="caption" id="burn-role-label">이서</span>
+      </div>
+      <p class="burn-summary" id="burn-summary">아직 기록이 없어요</p>
+      <div class="chart-wrap" id="burn-wrap"></div>
     </section>
 
     <section class="card">
@@ -1470,7 +1473,6 @@ input[type="number"] { -moz-appearance: textfield; }
 
   const inH = document.getElementById('in-height');
   const inW = document.getElementById('in-weight');
-  const inIntake = document.getElementById('in-intake');
 
   function renderSummaryTile(role) {
     const entry = readEntry(role, currentDate);
@@ -1526,14 +1528,9 @@ input[type="number"] { -moz-appearance: textfield; }
     return { age, cur, intake, exBurn, bmr, remaining };
   }
 
-  // 폼에 입력 중인 값(키·체중·섭취 칼로리)까지 바로 반영한 현재 화면용 계산
+  // 폼에 입력 중인 값(키·체중)까지 바로 반영한 현재 화면용 계산
   function getEnergy() {
-    const e = energyFor(currentRole, currentDate, inH.value, inW.value);
-    const raw = inIntake.value.trim();
-    const typed = raw === '' ? 0 : parseInt(raw, 10);
-    e.intake = Number.isFinite(typed) && typed > 0 ? Math.min(20000, Math.round(typed)) : 0;
-    e.remaining = e.bmr === null ? null : e.bmr + e.exBurn - e.intake;
-    return e;
+    return energyFor(currentRole, currentDate, inH.value, inW.value);
   }
 
   function workoutNames(e) {
@@ -1578,6 +1575,26 @@ input[type="number"] { -moz-appearance: textfield; }
     formulaEl.textContent = `남은 칼로리 = 기초대사량 ${e.bmr.toLocaleString()} + 운동 소모 ${e.exBurn.toLocaleString()} − 섭취 ${e.intake.toLocaleString()}`;
   }
 
+  // 오늘 총 칼로리 소모량 = 기초대사량 + 운동 소모
+  function renderTotalBurn(e) {
+    const setTxt = (id, txt) => { const el = document.getElementById(`today-${id}`); if (el) el.textContent = txt; };
+    setTxt('stat-bmr', e.bmr === null ? '-' : e.bmr.toLocaleString());
+    setTxt('stat-age', e.bmr === null ? '키·체중 입력' : `만 ${e.age}세 추정`);
+    setTxt('stat-ex', e.exBurn.toLocaleString());
+    const exNames = workoutNames(e);
+    setTxt('stat-ex-sub', exNames.length ? exNames.join(' · ') : '운동 없음');
+
+    const totalEl = document.getElementById('today-stat-total');
+    const formulaEl = document.getElementById('today-total-formula');
+    if (e.bmr === null) {
+      totalEl.textContent = '-';
+      formulaEl.textContent = '키와 체중을 입력하면 오늘 총 칼로리 소모량이 계산돼요.';
+      return;
+    }
+    totalEl.textContent = (e.bmr + e.exBurn).toLocaleString();
+    formulaEl.textContent = `총 칼로리 소모량 = 기초대사량 ${e.bmr.toLocaleString()} + 운동 소모 ${e.exBurn.toLocaleString()}`;
+  }
+
   function updateMetrics() {
     const bmi = calcBmi(inH.value, inW.value);
     const numEl = document.getElementById('bmi-num');
@@ -1617,7 +1634,7 @@ input[type="number"] { -moz-appearance: textfield; }
     }
 
     const e = getEnergy();
-    renderRemain('today', e);
+    renderTotalBurn(e);
     renderRemain('ex', e);
   }
 
@@ -1657,9 +1674,9 @@ input[type="number"] { -moz-appearance: textfield; }
       kcal = workoutKcal(t.key, next);
       cur.workouts.push({ name: t.key, mins: next, kcal });
     }
-    // 운동을 바꿔 저장할 때는 폼에 입력 중인 키·체중·섭취도 함께 저장됩니다.
+    // 운동을 바꿔 저장할 때는 폼에 입력 중인 키·체중도 함께 저장됩니다. (화면에서 뺀 섭취 칼로리는 기존 값 보존)
     const v = formValues();
-    cur.height = v.height; cur.weight = v.weight; cur.intake = v.intake;
+    cur.height = v.height; cur.weight = v.weight;
     writeEntry(currentRole, currentDate, cur);
     buzz(next > prevMins ? 14 : 8);
     if (next === 0) toast(`${t.label} 0분 (해제)`);
@@ -1787,6 +1804,132 @@ input[type="number"] { -moz-appearance: textfield; }
         vt.setAttribute('font-size', '10'); vt.setAttribute('font-weight', '700');
         vt.textContent = p.weight.toFixed(1);
         svg.append(vt);
+        const dt = document.createElementNS(ns, 'text');
+        dt.setAttribute('x', cx); dt.setAttribute('y', H - 12);
+        dt.setAttribute('text-anchor', 'middle');
+        dt.setAttribute('fill', 'var(--quiet)');
+        dt.setAttribute('font-size', '10');
+        dt.textContent = fmtShort(p.date);
+        svg.append(dt);
+      }
+    });
+    wrap.append(svg);
+  }
+
+  // ── 통계 탭: 일일 총 칼로리 소모량 변화 (총 칼로리 소모량 = 기초대사량 + 운동 소모) ──
+  // 오늘 탭·운동 탭과 같은 energyFor(기초대사량) · sumKcal(운동 소모) 계산을 그대로 써요.
+  function renderBurnChart() {
+    const role = currentRole;
+    document.getElementById('burn-role-label').textContent = roleLabel(role);
+    const sumEl = document.getElementById('burn-summary');
+    const wrap = document.getElementById('burn-wrap');
+    wrap.textContent = '';
+
+    const entries = getAllEntries(role);
+    const validH = entries.filter(x => Number.isFinite(x.height) && x.height > 0).map(x => x.height);
+    const fallbackH = validH.length ? validH[validH.length - 1] : null;
+    let lastH = null, lastW = null;
+    const pts = [];
+    entries.forEach(x => {
+      if (Number.isFinite(x.height) && x.height > 0) lastH = x.height;
+      if (typeof x.weight === 'number' && Number.isFinite(x.weight) && x.weight > 0) lastW = x.weight;
+      // 키·체중이 비어 있는 날은 같은 사람의 가장 가까운 이전(없으면 가장 최근) 값으로 기초대사량을 추정해요.
+      const h = (Number.isFinite(x.height) && x.height > 0) ? x.height : (lastH || fallbackH);
+      const w = (typeof x.weight === 'number' && Number.isFinite(x.weight) && x.weight > 0) ? x.weight : lastW;
+      const e = energyFor(role, x.date, h, w);
+      if (e.bmr === null) return;
+      pts.push({ date: x.date, bmr: e.bmr, ex: e.exBurn, total: e.bmr + e.exBurn });
+    });
+
+    if (!pts.length) {
+      sumEl.textContent = '아직 기록이 없어요';
+      const empty = document.createElement('div');
+      empty.className = 'chart-empty';
+      empty.textContent = '키·체중을 입력하면 일일 총 칼로리 소모량이 보여요';
+      wrap.append(empty);
+      return;
+    }
+
+    const totals = pts.map(p => p.total);
+    const latest = totals[totals.length - 1];
+    const avg = Math.round(totals.reduce((a, b) => a + b, 0) / totals.length);
+    const best = Math.max(...totals);
+    sumEl.textContent = '';
+    [['최근', latest], ['평균', avg], ['최고', best]].forEach(([label, val], i) => {
+      if (i) sumEl.append(document.createTextNode(' · '));
+      sumEl.append(document.createTextNode(`${label} `));
+      const b = document.createElement('strong');
+      b.textContent = val.toLocaleString();
+      sumEl.append(b);
+    });
+    sumEl.append(document.createTextNode(' kcal'));
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const W = 340, H = 184, padL = 42, padR = 16, padT = 22, padB = 38;
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('class', 'chart-svg');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `${roleLabel(role)} 일일 총 칼로리 소모량 그래프 — ` +
+      pts.map(p => `${fmtShort(p.date)} ${p.total.toLocaleString()} kcal`).join(', '));
+
+    const minT = Math.min(...totals), maxT = Math.max(...totals);
+    const pad = Math.max(40, (maxT - minT) * 0.25);
+    let minV = Math.max(0, minT - pad), maxV = maxT + pad;
+    if (maxV - minV < 200) { const add = (200 - (maxV - minV)) / 2; minV = Math.max(0, minV - add); maxV += add; }
+
+    const xOf = i => pts.length === 1 ? (padL + (W - padR)) / 2 : padL + (i / (pts.length - 1)) * (W - padL - padR);
+    const yOf = v => padT + (1 - (v - minV) / (maxV - minV)) * (H - padT - padB);
+    const color = role === 'daughter' ? 'var(--p-daughter)' : 'var(--p-dad)';
+
+    [maxV, minV].forEach(v => {
+      const gl = document.createElementNS(ns, 'line');
+      gl.setAttribute('x1', padL); gl.setAttribute('x2', W - padR);
+      gl.setAttribute('y1', yOf(v)); gl.setAttribute('y2', yOf(v));
+      gl.setAttribute('stroke', 'var(--quiet)');
+      gl.setAttribute('stroke-opacity', '0.18');
+      svg.append(gl);
+      const t = document.createElementNS(ns, 'text');
+      t.setAttribute('x', padL - 6); t.setAttribute('y', yOf(v) + 4);
+      t.setAttribute('text-anchor', 'end');
+      t.setAttribute('fill', 'var(--faint)');
+      t.setAttribute('font-size', '10');
+      t.textContent = Math.round(v).toLocaleString();
+      svg.append(t);
+    });
+
+    if (pts.length > 1) {
+      const poly = document.createElementNS(ns, 'polyline');
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke', color);
+      poly.setAttribute('stroke-width', '2.5');
+      poly.setAttribute('stroke-linecap', 'round');
+      poly.setAttribute('stroke-linejoin', 'round');
+      poly.setAttribute('points', pts.map((p, i) => `${xOf(i)},${yOf(p.total)}`).join(' '));
+      svg.append(poly);
+    }
+
+    const maxIdx = totals.indexOf(maxT);
+    const dateIdx = new Set();
+    if (pts.length <= 6) pts.forEach((_, i) => dateIdx.add(i));
+    else for (let k = 0; k < 6; k++) dateIdx.add(Math.round(k * (pts.length - 1) / 5));
+
+    pts.forEach((p, i) => {
+      const cx = xOf(i), cy = yOf(p.total);
+      const c = document.createElementNS(ns, 'circle');
+      c.setAttribute('cx', cx); c.setAttribute('cy', cy);
+      c.setAttribute('r', '4.5'); c.setAttribute('fill', color);
+      svg.append(c);
+      if (pts.length <= 7 || i === pts.length - 1 || i === maxIdx) {
+        const vt = document.createElementNS(ns, 'text');
+        vt.setAttribute('x', cx); vt.setAttribute('y', cy - 9);
+        vt.setAttribute('text-anchor', 'middle');
+        vt.setAttribute('fill', 'var(--text)');
+        vt.setAttribute('font-size', '10'); vt.setAttribute('font-weight', '700');
+        vt.textContent = p.total.toLocaleString();
+        svg.append(vt);
+      }
+      if (dateIdx.has(i)) {
         const dt = document.createElementNS(ns, 'text');
         dt.setAttribute('x', cx); dt.setAttribute('y', H - 12);
         dt.setAttribute('text-anchor', 'middle');
@@ -2102,14 +2245,11 @@ input[type="number"] { -moz-appearance: textfield; }
       if (entry) {
         inH.value = entry.height ?? '';
         inW.value = entry.weight ?? '';
-        const intakeNow = entryIntake(entry);
-        inIntake.value = intakeNow > 0 ? String(intakeNow) : '';
       } else {
         // 기록이 없는 날: 체중은 빈칸, 키는 전에 입력한 키가 있으면 그 값만 미리 보여 줍니다.
         const prev = getLatestBefore(currentRole, currentDate);
         inH.value = prev && prev.height ? prev.height : '';
         inW.value = '';
-        inIntake.value = '';
       }
     }
 
@@ -2119,17 +2259,16 @@ input[type="number"] { -moz-appearance: textfield; }
     updateMetrics();
     renderChart();
     renderCompareChart();
+    renderBurnChart();
     renderHistory();
   }
 
   function formValues() {
     const h = inH.value.trim() === '' ? null : parseFloat(inH.value);
     const w = inW.value.trim() === '' ? null : parseFloat(inW.value);
-    const it = inIntake.value.trim() === '' ? 0 : parseInt(inIntake.value, 10);
     return {
       height: (h !== null && !Number.isNaN(h)) ? Number(h.toFixed(1)) : null,
-      weight: (w !== null && !Number.isNaN(w)) ? Number(w.toFixed(1)) : null,
-      intake: (Number.isFinite(it) && it > 0) ? Math.min(20000, Math.round(it)) : 0
+      weight: (w !== null && !Number.isNaN(w)) ? Number(w.toFixed(1)) : null
     };
   }
 
@@ -2138,7 +2277,7 @@ input[type="number"] { -moz-appearance: textfield; }
     const v = formValues();
     cur.height = v.height;
     cur.weight = v.weight;
-    cur.intake = v.intake;
+    // 화면에서 뺀 '섭취 칼로리'는 기존에 저장된 값을 그대로 둡니다. (cur.intake 보존)
     // 몸무게 없이 담아 둔 운동(kcal 0)은 체중을 입력해 저장할 때 다시 계산합니다.
     if (cur.weight > 0) cur.workouts = cur.workouts.map(wk => (wk.kcal > 0 ? wk : { ...wk, kcal: workoutKcalAt(wk.name, wk.mins, cur.weight) }));
     writeEntry(currentRole, currentDate, cur);
@@ -2182,7 +2321,7 @@ input[type="number"] { -moz-appearance: textfield; }
       p.classList.toggle('active', p.id === `view-${view}`);
     });
     if (view === 'ex') { renderExerciseCards(); updateMetrics(); }
-    if (view === 'trend') { renderChart(); renderCompareChart(); renderHistory(); }
+    if (view === 'trend') { renderChart(); renderCompareChart(); renderBurnChart(); renderHistory(); }
   }
 
   WORKOUT_TYPES.forEach(t => {
@@ -2212,16 +2351,6 @@ input[type="number"] { -moz-appearance: textfield; }
 
   inH.addEventListener('input', updateMetrics);
   inW.addEventListener('input', updateMetrics);
-  inIntake.addEventListener('input', updateMetrics);
-  // 섭취 칼로리는 입력을 마치고 칸을 벗어나면(또는 Enter) 바로 저장합니다.
-  inIntake.addEventListener('change', () => {
-    const stored = readEntry(currentRole, currentDate);
-    const v = formValues();
-    if (stored && stored.height === v.height && stored.weight === v.weight
-      && entryIntake(stored) === v.intake) return;
-    if (!stored && v.height === null && v.weight === null && v.intake === 0) return;
-    saveToday(true);
-  });
   document.getElementById('save-btn').addEventListener('click', () => saveToday(false));
 
   document.querySelectorAll('[data-chart]').forEach(b => {
