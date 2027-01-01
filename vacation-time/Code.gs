@@ -24,13 +24,20 @@
  *      ※ 예전 8열(date~updatedAt)만 있던 시트는 'confirmed' 열을 9열(J)에 자동으로 덧붙입니다.
  *        기존 행은 confirmed 값이 비어 있으므로 '미확정'으로 읽힙니다(필요하면 아빠가 다시 확정).
  *  - Config  : key | value   (freeMin=180, chipPer30=500, payoutMode=round100)
- *  - DeviceUsage : date | kid | device | minutes | deviceId | model | appVersion | updatedAt | appsJson | timelineJson
+ *  - DeviceUsage : date | kid | device | minutes | deviceId | model | appVersion | updatedAt | appsJson | timelineJson | rawMinutes | manualOffset
  *      ※ 안드로이드 앱 「핸드폰 사용시간」이 기기(폰/태블릿)별 실제 사용시간을 보내는 별도 시트.
  *        정산표 Records 와 완전히 별개로 쌓입니다. (첫 saveDeviceUsage 때 자동 생성)
  *      ※ v6: appsJson = 앱별 합계 JSON([{app, sec, inst, del}] · 상위 40개) /
  *             timelineJson = 시간순 사용 세션 JSON([{s, e, app, sec}] · 최대 80개, 셀 50,000자 제한 안전).
  *             예전 8열 시트에는 9·10열 헤더를 자동으로 덧붙이고, 앱 v2.5 이전처럼 apps/timeline 이
  *             오지 않으면 기존 값을 그대로 유지합니다(100% 호환).
+ *      ※ v9 (부모님 수정이 기기 전송에 덮어써지던 버그 수정): 11열 rawMinutes · 12열 manualOffset 추가.
+ *             rawMinutes = 기기가 마지막으로 보낸 원본 분 · manualOffset = 부모님 보정값(수정 분 − 기기 원본 분).
+ *             표시용 minutes = max(0, rawMinutes + manualOffset). 예전 10열 시트에는 11·12열 헤더를 자동으로 덧붙이고,
+ *             비어 있던 행은 현재 minutes 를 rawMinutes · manualOffset 0 으로 취급합니다(기존 컬럼 순서·읽기 100% 호환).
+ *             - updateDeviceUsage(부모님 수정): minutes=target, manualOffset=target−raw (raw 는 기존 rawMinutes, 없으면 기존 minutes)
+ *             - saveDeviceUsage(기기 전송): rawMinutes=기기 원본, minutes=max(0, rawMin+manualOffset) → 부모님 수정 유지
+ *             - deleteDeviceUsage: 행 전체 삭제(다음 기기 전송은 새 행·offset 0 으로 새 출발)
  *
  * [동작]
  *  - saveDay(confirmed=true)  : 그 날짜 5명 기록을 '확정'으로 저장 → 태블릿에 공개
@@ -91,8 +98,11 @@ var DEFAULT_CONFIG = { freeMin: 180, chipPer30: 500, payoutMode: 'round100' };
 
 /* ── 안드로이드 앱 「핸드폰 사용시간」이 보내는 기기별 사용시간 시트 (정산표 Records 와 별개!) ── */
 var SHEET_DEVICE = 'DeviceUsage';
-var DEVICE_HEADERS = ['date', 'kid', 'device', 'minutes', 'deviceId', 'model', 'appVersion', 'updatedAt', 'appsJson', 'timelineJson'];
+var DEVICE_HEADERS = ['date', 'kid', 'device', 'minutes', 'deviceId', 'model', 'appVersion', 'updatedAt', 'appsJson', 'timelineJson', 'rawMinutes', 'manualOffset'];
 var DEVICE_LEGACY_HEADER_COUNT = 8;  // appsJson·timelineJson(v6) 이전 버전의 열 개수
+var DEVICE_BASE_HEADER_COUNT = 10;   // appsJson·timelineJson(v6)까지의 열 개수 (v9 rawMinutes·manualOffset 이전)
+var DEVICE_RAW_COL = 11;             // v9: rawMinutes (기기가 마지막으로 보낸 원본 분)
+var DEVICE_OFFSET_COL = 12;          // v9: manualOffset (부모님 보정값 = 수정 분 − 기기 원본 분)
 var DEVICE_TYPES = ['폰', '태블릿'];
 var DEVICE_APPS_MAX = 40;            // 앱별 합계 상위 N개
 var DEVICE_TIMELINE_MAX = 80;        // 타임라인 최대 N개 구간
@@ -381,11 +391,17 @@ function doPost(e) {
       if (!dd || !dk) return jsonOut_({ ok: false, error: 'date, kid 가 필요합니다.' });
       if (KIDS.indexOf(dk) < 0) return jsonOut_({ ok: false, error: 'unknown kid: ' + dk });
       if (DEVICE_TYPES.indexOf(dv) < 0) dv = '폰';
-      var dmin = Math.max(0, Math.round(Number(body.minutes) || 0));
+      var rawMin = Math.max(0, Math.round(Number(body.minutes) || 0));   // v9: 기기가 보낸 원본 분
       var dsh = getSheet_(SHEET_DEVICE, DEVICE_HEADERS);
       ensureDeviceHeaders_(dsh);
       dsh.getRange(1, 1, Math.max(dsh.getMaxRows(), 1000), 1).setNumberFormat('@');
       var hitDev = findDeviceUsageRow_(dsh, dd, dk, dv);
+      // v9: 부모님이 수정해 둔 보정값(manualOffset)을 유지한다.
+      //   기존 행의 manualOffset 이 숫자면 그것, 비어 있으면 0(예전 행은 현재 minutes=raw·offset 0 으로 취급).
+      //   표시용 minutes = max(0, 기기 원본 + manualOffset) → 부모님 수정값이 기기 전송에 덮어써지지 않는다.
+      var prevOffset = (hitDev.rowIndex > 0 && typeof hitDev.manualOffset === 'number' && isFinite(hitDev.manualOffset))
+        ? Math.round(hitDev.manualOffset) : 0;
+      var dmin = Math.max(0, rawMin + prevOffset);
       // v6: apps/timeline 이 함께 오면 정리해서 저장, 오지 않으면(구버전 앱) 기존 값 유지
       var hasApps = Object.prototype.toString.call(body.apps) === '[object Array]';
       var hasTimeline = Object.prototype.toString.call(body.timeline) === '[object Array]';
@@ -402,7 +418,9 @@ function doPost(e) {
         appVersion: String(body.appVersion || '').slice(0, 24),
         updatedAt: new Date().toISOString(),
         appsJson: appsJson,
-        timelineJson: timelineJson
+        timelineJson: timelineJson,
+        rawMinutes: rawMin,
+        manualOffset: prevOffset
       });
       var outRec = publicDeviceUsage_(rec);
       outRec.deviceId = rec.deviceId;
@@ -686,8 +704,20 @@ function deviceUsageRowToRecord_(v, rowIndex) {
     appVersion: String(v[6] || ''),
     updatedAt: v[7] instanceof Date ? v[7].toISOString() : String(v[7] || ''),
     appsJson: String(v[8] === undefined || v[8] === null ? '' : v[8]),
-    timelineJson: String(v[9] === undefined || v[9] === null ? '' : v[9])
+    timelineJson: String(v[9] === undefined || v[9] === null ? '' : v[9]),
+    rawMinutes: parseOptionalNum_(v[10]),      // v9: 빈칸 → null (숫자면 그 값)
+    manualOffset: parseOptionalNum_(v[11])     // v9: 빈칸 → null (숫자면 그 값, 음수 가능)
   };
+}
+
+/** v9 — 셀 값이 숫자(또는 숫자 문자열)면 Number, 빈칸·해석 불가 → null */
+function parseOptionalNum_(v) {
+  if (v === undefined || v === null) return null;
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  var s = String(v).trim();
+  if (!s) return null;
+  var n = Number(s);
+  return isFinite(n) ? n : null;
 }
 
 /** DeviceUsage 시트에서 읽을 수 있는 열 개수 (예전 8열 시트·10열 시트 모두 안전) */
@@ -713,8 +743,13 @@ function ensureDeviceHeaders_(sh) {
     }
   }
   var maxRows = Math.max(sh.getMaxRows(), 1000);
-  sh.getRange(1, DEVICE_LEGACY_HEADER_COUNT + 1, maxRows, DEVICE_HEADERS.length - DEVICE_LEGACY_HEADER_COUNT)
+  // 9~10열(appsJson·timelineJson)은 문자열(@), 11~12열(v9 rawMinutes·manualOffset)은 숫자(0) 서식
+  sh.getRange(1, DEVICE_LEGACY_HEADER_COUNT + 1, maxRows, DEVICE_BASE_HEADER_COUNT - DEVICE_LEGACY_HEADER_COUNT)
     .setNumberFormat('@');
+  if (DEVICE_HEADERS.length > DEVICE_BASE_HEADER_COUNT) {
+    sh.getRange(1, DEVICE_BASE_HEADER_COUNT + 1, maxRows, DEVICE_HEADERS.length - DEVICE_BASE_HEADER_COUNT)
+      .setNumberFormat('0');
+  }
 }
 
 /** 셀 값(JSON 문자열)을 배열로 안전하게 — 비어 있거나 배열이 아니면 [] */
@@ -902,6 +937,10 @@ function upsertDeviceUsage_(sh, rec) {
   // 9~10열: appsJson | timelineJson (문자열 서식 고정)
   sh.getRange(row, 9).setNumberFormat('@').setValue(String(rec.appsJson || ''));
   sh.getRange(row, 10).setNumberFormat('@').setValue(String(rec.timelineJson || ''));
+  // v9 11~12열: rawMinutes | manualOffset (숫자)
+  var rawOut = (typeof rec.rawMinutes === 'number' && isFinite(rec.rawMinutes)) ? Math.round(rec.rawMinutes) : (Number(rec.minutes) || 0);
+  var offOut = (typeof rec.manualOffset === 'number' && isFinite(rec.manualOffset)) ? Math.round(rec.manualOffset) : 0;
+  sh.getRange(row, DEVICE_RAW_COL, 1, 2).setValues([[rawOut, offOut]]);
   var out = {};
   for (var k in rec) if (k !== 'rowIndex') out[k] = rec[k];
   return out;
@@ -1296,8 +1335,17 @@ function updateDeviceUsage_(body) {
   if (!sh) return { ok: false, error: 'device usage not found' };
   var hit = findDeviceUsageRow_(sh, date, kid, device);
   if (!(hit.rowIndex > 0)) return { ok: false, error: 'device usage not found' };
+  ensureDeviceHeaders_(sh);   // v9: rawMinutes·manualOffset 헤더 보장(예전 10열 시트 포함)
+  // v9: 기기 원본(raw) 기준으로 부모님 보정값(manualOffset)을 계산해 저장한다.
+  //   기존 rawMinutes 가 숫자면 그것, 비어 있으면(예전 행) 현재 minutes 를 기기 원본으로 취급.
+  //   이후 기기가 원본을 다시 보내도 표시용 minutes = max(0, rawMinutes + manualOffset) 로 유지된다.
+  var raw = (typeof hit.rawMinutes === 'number' && isFinite(hit.rawMinutes))
+    ? Math.max(0, Math.round(hit.rawMinutes))
+    : Math.max(0, Math.round(Number(hit.minutes) || 0));
+  var manualOffset = minutes - raw;
   var updatedAt = new Date().toISOString();
   sh.getRange(hit.rowIndex, 4).setValue(minutes);
+  sh.getRange(hit.rowIndex, DEVICE_RAW_COL, 1, 2).setValues([[raw, manualOffset]]);
   sh.getRange(hit.rowIndex, 8).setNumberFormat('@').setValue(updatedAt);
   var rec = {
     date: hit.date, kid: hit.kid, device: device, minutes: minutes,
