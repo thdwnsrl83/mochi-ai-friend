@@ -1397,7 +1397,7 @@ class MainActivity : AppCompatActivity() {
             pcRowsBox.addView(empty)
         } else {
             for (r in rows) {
-                pcRowsBox.addView(buildPcUsageRow(r))
+                pcRowsBox.addView(buildPcUsageRow(r, now))
                 addDivider(pcRowsBox, 0, 0)
             }
         }
@@ -1432,7 +1432,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildPcUsageRow(r: PcUsageRec): LinearLayout {
+    private fun buildPcUsageRow(r: PcUsageRec, nowMs: Long = System.currentTimeMillis()): LinearLayout {
         val row = hRow()
         row.setPadding(0, dp(9), 0, dp(9))
 
@@ -1449,8 +1449,12 @@ class MainActivity : AppCompatActivity() {
 
         val mid = vCol()
         mid.setPadding(dp(2), 0, dp(6), 0)
-        mid.addView(Ui.text(this, pcRowTitle(r), 15.5f, R.color.text_primary, true))
-        mid.addView(Ui.text(this, pcUsedRemainLabel(r), 13f, R.color.text_secondary).apply { setPadding(0, dp(2), 0, 0) })
+        // v1.9 — 부제 "사용 HH:MM:SS · 남은 HH:MM:SS"(사용/남은 시간은 위 상태 카드에서 확인) → 이벤트 종류별 시각 라벨 한 줄(pcRowText)
+        //   예: 컴퓨터 켜짐 · 12:55 / 1컴 · 이산 로그인 (사용 시작) + 로그인 시각 12:58 / 종료 시각 14:02 / 꺼진 시각 14:03
+        //   상태 행(하트비트)만 "현재 사용 중 · 남은 03:28:34" — 오프라인이면 "마지막 상태 · …"
+        val rowText = pcRowText(r, nowMs)
+        mid.addView(Ui.text(this, rowText.title, 15.5f, R.color.text_primary, true))
+        mid.addView(Ui.text(this, rowText.subtitle, 13f, R.color.text_secondary).apply { setPadding(0, dp(2), 0, 0) })
         row.addView(mid, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         // v1.8 — 오른쪽 시각: KST "HH:mm"(예: 10:52, 진한 초록 굵게) + 아래 날짜 "01. 01." (짧은 두 조각 · 한 줄 고정)

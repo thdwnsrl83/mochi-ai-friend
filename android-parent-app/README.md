@@ -1,13 +1,32 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.8
+# 우리집 부모님 (SongiParentApp.apk) v1.9
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.8** (`versionCode 9`, `versionName 1.8`) — v1.7 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·타임라인 설치/삭제 배지·전체화면 동선 지도·키오스크 칩 배지 자동 줄바꿈(`FlowLayout`) 그대로 + **🕒 `PC 사용시간` 탭 `최근 사용 기록` 행 오른쪽에 시각(`HH:mm`, KST) 표시** — 기존 `01. 01.` 날짜만 보이던 곳에 **`10:52`(진한 초록 굵게) + `01. 01.`** 를 짧은 두 조각으로 분리 표시
+- 버전: **v1.9** (`versionCode 10`, `versionName 1.9`) — v1.8 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·타임라인 설치/삭제 배지·전체화면 동선 지도·키오스크 칩 배지 자동 줄바꿈(`FlowLayout`)·PC 기록 행 오른쪽 시각(`HH:mm` + `MM. dd.`) 그대로 + **🕒 PC `최근 사용 기록` 행 부제를 `사용 00:08:28 · 남은 04:13:34` 대신 이벤트 시각 중심 한 줄로 개편** (`컴퓨터 켜짐 · 12:55` · `로그인 시각 12:58` · `충전 시각 12:58` · `일시정지 시각 14:02` · `종료 시각 14:02` · `꺼진 시각 14:05` · 상태 행만 `현재 사용 중 · 남은 03:28:34`)
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라·위치 없음 — 지도는 WebView 로만 표시)
 - 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 8** — list 15초 캐시+무효화 · saveSchedule 클라이언트 id 채택 · `Words` 탭/`?action=words` 60초 캐시 · 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.9 변경 (2027-01-01)
+
+- **🕒 `PC 사용시간` 탭 `최근 사용 기록` 행 — 시각 이벤트 중심 부제 (Code.gs · pc-kiosk 무변경)**
+  - 사용자 피드백: "목록에 사용 남은시간은 위에서 확인할수있잖아 / 내가 원한건 컴퓨터 켜진시간, 로그인한시간 / 종료한시간, 컴퓨터 꺼진시간 표시야". 사용·남은 시간은 위 1·2·3컴 상태 카드에 이미 실시간으로 보이므로, 목록 각 행의 부제에서 `사용 00:08:28 · 남은 04:13:34` 를 빼고 **이벤트가 일어난 시각과 그 의미**를 한 줄로 보여 줍니다. 오른쪽 v1.8 도장(`HH:mm` 초록 굵게 + `MM. dd.`)은 그대로입니다.
+  - **`ParentLogic.kt` 순수 로직 신규** (`data class PcRowText(title, subtitle)` · `enum class PcRowKind` · `pcRowKind(r)` · `isPcLiveRow(r)` · `isPcLiveAlive(r, nowMs)` · `pcRowText(r, nowMs = 0L)`):
+    - `전원 켜짐` → 제목 `1컴 · 전원 켜짐`, 부제 `컴퓨터 켜짐 · 12:55`
+    - `사용 시작` / `이어하기` → 제목 `1컴 · 이산 로그인 (사용 시작)` / `1컴 · 이산 로그인 (이어하기)`, 부제 `로그인 시각 12:58`
+    - `시간 충전 4시간` → 제목 그대로 `1컴 · 이산 시간 충전 4시간`, 부제 `충전 시각 12:58`
+    - `일시정지` → 제목 그대로, 부제 `일시정지 시각 14:02`
+    - `바로 종료` · `대기 30분 종료` · `시간 만료` · `프로그램 종료` · `사용 종료` · `로그아웃` → 제목 그대로, 부제 `종료 시각 14:02`
+    - `전원 끄기`(실제 pc-kiosk 문구) · `전원 꺼짐` → 제목 `1컴 · 전원 꺼짐`, 부제 `꺼진 시각 14:05`
+    - 상태 행(고정 id `pcNlive` · 60초 하트비트): `이산 사용 중` → 부제 `현재 사용 중 · 남은 03:28:34`(5분 넘게 수신이 없으면 `마지막 상태 · 사용 중 · 남은 …`), `대기 중` → `현재 대기 중`, `이산 일시정지` → `현재 일시정지 · 남은 …`, `이산 시간 충전 중` · `이산 시간 확인 중` · `부모님 모드` → `현재 …`
+    - 그 밖의 수동 기록 → 제목 그대로, 부제 `기록 시각 HH:mm`. `updatedAt` 이 없거나 해석 불가면 시각 없는 짧은 라벨(`컴퓨터 켜짐` · `로그인` · `충전` · `종료` · `꺼짐` · `기록`).
+  - **`MainActivity.buildPcUsageRow(r, nowMs)`**: `pcRowTitle` + `pcUsedRemainLabel` 대신 `pcRowText(r, nowMs)` 의 `title`·`subtitle` 을 그립니다. `renderPc` 가 `now` 를 넘겨 줍니다. `pcUsedRemainLabel` 함수는 호환용으로 남겨 두고 호출은 없앴습니다.
+  - **pc-kiosk 확인만(재설치 불필요)** — `pc-kiosk.ps1.in` · 드라이브의 `pc-kiosk-1~3com.zip` 이 이미 `전원 켜짐` · `사용 시작` · `이어하기` · `시간 충전 …` · `일시정지` · `바로 종료` · `대기 30분 종료` · `시간 만료` · `전원 끄기` · `프로그램 종료` · 상태 행(`… 사용 중` · `일시정지` · `대기 중` · `시간 충전 중` · `시간 확인 중` · `부모님 모드` · `전원 끄기` · `프로그램 종료`)을 보내고 있습니다 — v1.9 앱 라벨이 이 실제 문구를 모두 처리합니다.
+  - v1.7 FlowLayout 칩 배지 줄바꿈 · v1.8 `pcRowStamp` 오른쪽 시각 · 7탭 전체 기능 100% 보존. UA `SongiParentApp/1.9`.
+- APK: `/workspace/downloads/SongiParentApp.apk` (== `SongiParentApp-v1.9.apk`) — `versionCode 10` / `versionName 1.9` / 7,077,906 bytes / 서명 SHA-256 `48953edf…2dcb06`(v1.8 과 동일 → 덮어쓰기 설치) / 파일 SHA-256 `4284a98a4e000933d0b6cc2da0ed0f65b9076d01efd7a1dfd1d9995144700b2e`.
+- 검증: `work/apk-parent-v19-verify/PcRowTextTest.kt` **90/90 OK**(실제 pc-kiosk 이벤트 13종 · 상태 행 10종 · 오프라인/생존 경계 · KST 자정 · 시각 없음 · 이벤트 행 부제에 사용/남은 없음) · `verify_apk_parent_v19.py` **83/83 OK**(aapt2 · apksigner · dexdump `pcRowText`/`PcRowText`/`PcRowKind` · dex 문자열 · 소스 정적) · 회귀 `PcRowStampTest` 32/32 · `FlowLogicTest` 49/49 OK. **실기기 렌더링은 검증 못 함** — 코드·계산·정적 검증만.
 
 ## v1.8 변경 (2027-01-01)
 

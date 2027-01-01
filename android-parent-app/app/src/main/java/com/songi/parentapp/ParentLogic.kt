@@ -526,8 +526,114 @@ fun pcRowTitle(r: PcUsageRec): String {
     return if (r.kid.isEmpty()) "${r.pc} · $ev" else "${r.pc} · ${r.kid} $ev"
 }
 
-/** "사용 00:30:00 · 남은 00:00:00" */
+/** "사용 00:30:00 · 남은 00:00:00" — v1.8 까지 목록 부제로 썼음. v1.9 부터 목록은 pcRowText 를 쓴다(함수는 호환용으로 남김). */
 fun pcUsedRemainLabel(r: PcUsageRec): String = "사용 ${fmtHms(r.usedSec)} · 남은 ${fmtHms(r.remainSec)}"
+
+/* ── v1.9: PC '최근 사용 기록' 행 — 시각 이벤트 중심 제목·부제 ── */
+
+/** v1.9 — PC 기록 행 제목·부제 (제목 한 줄 + 부제 한 줄) */
+data class PcRowText(val title: String, val subtitle: String)
+
+/** v1.9 — PC 기록 행 이벤트 종류 */
+enum class PcRowKind {
+    POWER_ON,     // 전원 켜짐
+    LOGIN,        // 사용 시작 · 이어하기 (로그인)
+    CHARGE,       // 시간 충전 …
+    PAUSE,        // 일시정지
+    END,          // 바로 종료 · 대기 30분 종료 · 시간 만료 · 프로그램 종료 · 사용 종료 · 로그아웃
+    POWER_OFF,    // 전원 꺼짐 · 전원 끄기
+    LIVE_ACTIVE,  // 상태 행(하트비트) — 사용 중
+    LIVE_STATE,   // 상태 행(하트비트) — 대기 중 · 일시정지 · 시간 충전 중 · 부모님 모드 …
+    OTHER
+}
+
+private val PC_LIVE_ID_RE = Regex("^pc\\d+live$")
+
+/** pc-kiosk 상태 행(고정 id `pcNlive` · 60초 하트비트로 덮어쓰기)인지 */
+fun isPcLiveRow(r: PcUsageRec): Boolean = PC_LIVE_ID_RE.matches(r.id.trim())
+
+/** 이벤트 문자열 분류 — pc-kiosk 가 보내는 실제 이벤트 이름 기준 (전원 켜짐 · 사용 시작 · 이어하기 · 시간 충전 X · 일시정지 · 바로 종료/대기 30분 종료/시간 만료/전원 끄기/프로그램 종료 · 상태 행) */
+fun pcRowKind(r: PcUsageRec): PcRowKind {
+    val ev = r.event.trim().ifEmpty { r.status.trim() }
+    val compact = ev.replace(" ", "")
+    // 상태 행(고정 id pcNlive)은 이벤트가 "이산 시간 충전 중"·"이산 일시정지" 처럼 이벤트 행과 겹쳐 보이므로 먼저 구분한다.
+    if (isPcLiveRow(r)) {
+        return when {
+            compact.contains("사용중") -> PcRowKind.LIVE_ACTIVE
+            ev.contains("전원") && (ev.contains("꺼") || ev.contains("끄")) -> PcRowKind.POWER_OFF
+            ev.contains("꺼짐") -> PcRowKind.POWER_OFF
+            ev.contains("프로그램 종료") -> PcRowKind.END
+            else -> PcRowKind.LIVE_STATE
+        }
+    }
+    return when {
+        ev.contains("전원") && (ev.contains("꺼") || ev.contains("끄")) -> PcRowKind.POWER_OFF
+        ev.contains("꺼짐") -> PcRowKind.POWER_OFF
+        ev.contains("전원") && ev.contains("켜") -> PcRowKind.POWER_ON
+        compact.contains("사용중") -> PcRowKind.LIVE_ACTIVE
+        ev.contains("프로그램 종료") -> PcRowKind.END
+        ev.contains("사용 시작") || ev.contains("이어하기") || ev.contains("로그인") -> PcRowKind.LOGIN
+        ev.contains("시간 충전") -> PcRowKind.CHARGE
+        ev.contains("일시정지") -> PcRowKind.PAUSE
+        ev.contains("종료") || ev.contains("만료") || ev.contains("로그아웃") -> PcRowKind.END
+        else -> PcRowKind.OTHER
+    }
+}
+
+/** 상태 행이 아직 살아 있는지 — nowMs 기준 PC_ONLINE_MS(5분) 이내 수신. nowMs <= 0 이면 살아 있는 것으로 본다. */
+fun isPcLiveAlive(r: PcUsageRec, nowMs: Long): Boolean {
+    if (nowMs <= 0L) return true
+    val ms = parseMillis(r.updatedAt)
+    if (ms <= 0L) return true
+    return Math.abs(nowMs - ms) <= K.PC_ONLINE_MS
+}
+
+/**
+ * v1.9 — PC '최근 사용 기록' 행 제목·부제.
+ *  - v1.8 까지 부제는 "사용 00:08:28 · 남은 04:13:34" 였다. 사용/남은 시간은 위 1·2·3컴 상태 카드에 이미 보이므로,
+ *    목록은 "컴퓨터 켜짐 · 12:55 / 로그인 시각 12:58 / 충전 시각 12:58 / 종료 시각 14:02 / 꺼진 시각 14:03" 같은
+ *    시각 이벤트 중심의 짧은 한 줄로 바꾼다. (오른쪽 도장 HH:mm · MM. dd. 는 v1.8 pcRowStamp 그대로)
+ *  - 상태 행(pcNlive 하트비트)은 지금 살아 있을 때만 "현재 사용 중 · 남은 03:28:34" 로 간단히 표시하고,
+ *    오프라인이면 "마지막 상태 · …" 로 구분한다.
+ */
+fun pcRowText(r: PcUsageRec, nowMs: Long = 0L): PcRowText {
+    val ev = r.event.trim()
+    val pc = r.pc.trim().ifEmpty { "PC" }
+    val who = r.kid.trim()
+    val time = pcRowStamp(r.updatedAt, r.date).time
+    val base = pcRowTitle(r)
+    return when (pcRowKind(r)) {
+        PcRowKind.POWER_ON -> PcRowText(base, if (time.isEmpty()) "컴퓨터 켜짐" else "컴퓨터 켜짐 · $time")
+        PcRowKind.LOGIN -> {
+            val evName = ev.ifEmpty { "사용 시작" }
+            val title = if (who.isEmpty()) "$pc · 로그인 ($evName)" else "$pc · $who 로그인 ($evName)"
+            PcRowText(title, if (time.isEmpty()) "로그인" else "로그인 시각 $time")
+        }
+        PcRowKind.CHARGE -> PcRowText(base, if (time.isEmpty()) "충전" else "충전 시각 $time")
+        PcRowKind.PAUSE -> PcRowText(base, if (time.isEmpty()) "일시정지" else "일시정지 시각 $time")
+        PcRowKind.END -> PcRowText(base, if (time.isEmpty()) "종료" else "종료 시각 $time")
+        PcRowKind.POWER_OFF -> PcRowText("$pc · 전원 꺼짐", if (time.isEmpty()) "꺼짐" else "꺼진 시각 $time")
+        PcRowKind.LIVE_ACTIVE -> {
+            val alive = isPcLiveAlive(r, nowMs)
+            val remain = "남은 ${fmtHms(r.remainSec)}"
+            PcRowText(base, if (alive) "현재 사용 중 · $remain" else "마지막 상태 · 사용 중 · $remain")
+        }
+        PcRowKind.LIVE_STATE -> {
+            val alive = isPcLiveAlive(r, nowMs)
+            val state = when {
+                ev.contains("일시정지") -> "일시정지 · 남은 ${fmtHms(r.remainSec)}"
+                ev.contains("대기") -> "대기 중"
+                ev.contains("시간 충전") -> "시간 충전 중"
+                ev.contains("시간 확인") -> "시간 확인 중"
+                ev.contains("부모님") -> "부모님 모드"
+                ev.isEmpty() -> "상태"
+                else -> ev
+            }
+            PcRowText(base, (if (alive) "현재 " else "마지막 상태 · ") + state)
+        }
+        PcRowKind.OTHER -> PcRowText(base, if (time.isEmpty()) "기록" else "기록 시각 $time")
+    }
+}
 
 /** 키오스크(chip-ledger) 기록 중 PC 시간(minutes[0])이 있는 'PC 구매 내역' */
 fun pcPurchases(records: List<ChipRecord>, date: String, kid: String): List<ChipRecord> {
