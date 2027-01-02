@@ -107,6 +107,20 @@
  *   - Records 에 기존 행이 있으면(아빠가 paid:false 로 둔 경우 포함) 그대로 둔다 — 기존 records[] 는 무변경.
  *   - Records 시트에는 쓰지 않는다(읽기 전용 합성). 기존 kioskSync·DeviceUsage·PCUsage·Words·FamilySchedule·Allowances 무변경.
  *
+ *  v13 Android 시스템 자동 제외 (2027-01-02) — 앱 재설치 없이 서버에서 처리 · 시트 구조 무변경(12열 그대로)
+ *   - 아이들 앱 v2.11 의 pending/USER_INTERACTION 복구가 OS 팝업·시스템 다이얼로그를 장시간 세션으로 잘못 잡아
+ *     'Android 시스템' 이 가짜 사용시간(예: 2027-01-02 이솔 폰 8,748초 = 146분)으로 올라온다.
+ *     서버가 이 항목만 정확히 골라 appsJson·timelineJson 에서 지우고, 그 초만큼 사용 분에서 뺀다.
+ *     · 대상: 앱 이름이 정확히 'Android 시스템' 또는 'Android System'(대소문자 무시 · trim 후) 또는 패키지명 'android'.
+ *       YouTube·Roblox·Instagram·Chrome·Minecraft·카카오톡·'시스템 자녀 보호 기능' 등 나머지 앱은 절대 건드리지 않는다.
+ *   - saveDeviceUsage: appsJson·timelineJson 에서 Android 시스템 제거 · rawMinutes = max(0, 기기 원본 − round(excludedSec/60))
+ *       · v9 공식 유지: minutes = max(0, rawMinutes + manualOffset) → 수동 보정이 없는 날은 필터된 원본이 그대로 minutes.
+ *       · 부모님이 이미 수동 보정한 행(manualOffset !== 0)은 기존 표시 분이 흔들리지 않도록 첫 필터 적용 때 보정값에 제외 분을 더해 상쇄.
+ *   - GET ?action=list: deviceUsage[] 의 apps·timeline 에서 Android 시스템을 제거하고, 제외된 초가 있으면
+ *       minutes = max(0, minutes − round(excludedSec/60)) (manualOffset !== 0 인 행은 보정값 보호를 위해 차감하지 않음).
+ *       → 배포 즉시(v13 이전에 저장된 행도 기기 재전송 없이) 정확한 분으로 보인다.
+ *   - Records 시트 값·기존 v9(rawMinutes/manualOffset)·v10(kioskSync)·v12(autoZeroPaid)·PCUsage·Words·FamilySchedule·Allowances 무변경.
+ *
  * ※ 코드를 고친 뒤에는 [배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포] 로 다시 배포해야 반영됩니다.
  *   (이렇게 하면 배포 URL/ID가 바뀌지 않습니다!)
  */
@@ -133,6 +147,12 @@ var DEVICE_APPS_MAX = 40;            // 앱별 합계 상위 N개
 var DEVICE_TIMELINE_MAX = 80;        // 타임라인 최대 N개 구간
 var DEVICE_CELL_MAX_CHARS = 45000;   // 구글 시트 셀 한도 50,000자 — 안전 여유를 둔 상한
 var DEVICE_MAX_SEC = 86400;          // 하루(초)
+
+/* ── v13: Android 시스템 자동 제외 ──
+ * OS 팝업·시스템 다이얼로그를 장시간 세션으로 잘못 잡은 'Android 시스템'/'Android System'(패키지 android) 만 정확히 골라
+ * appsJson·timelineJson 에서 지우고 그 초만큼 사용 분에서 뺀다. 다른 앱은 그대로. */
+var EXCLUDED_SYSTEM_APP_NAMES = ['android 시스템', 'android system'];   // trim + 소문자 비교
+var EXCLUDED_SYSTEM_APP_PKGS = ['android'];
 
 /* ── 안드로이드 앱 「우리집 부모님」(com.songi.parentapp) 전용 시트 3종 (기존 Records·Config·DeviceUsage 는 그대로!) ── */
 var SHEET_ALLOWANCE = 'Allowance';
@@ -448,16 +468,43 @@ function doPost(e) {
       //   표시용 minutes = max(0, 기기 원본 + manualOffset) → 부모님 수정값이 기기 전송에 덮어써지지 않는다.
       var prevOffset = (hitDev.rowIndex > 0 && typeof hitDev.manualOffset === 'number' && isFinite(hitDev.manualOffset))
         ? Math.round(hitDev.manualOffset) : 0;
-      var dmin = Math.max(0, rawMin + prevOffset);
       // v6: apps/timeline 이 함께 오면 정리해서 저장, 오지 않으면(구버전 앱) 기존 값 유지
       var hasApps = Object.prototype.toString.call(body.apps) === '[object Array]';
       var hasTimeline = Object.prototype.toString.call(body.timeline) === '[object Array]';
-      var appsJson = hasApps
-        ? encodeDeviceApps_(body.apps)
-        : (hitDev.rowIndex > 0 ? String(hitDev.appsJson || '') : '');
-      var timelineJson = hasTimeline
-        ? encodeDeviceTimeline_(body.timeline)
-        : (hitDev.rowIndex > 0 ? String(hitDev.timelineJson || '') : '');
+      var prevAppsJson = hitDev.rowIndex > 0 ? String(hitDev.appsJson || '') : '';
+      var prevTimelineJson = hitDev.rowIndex > 0 ? String(hitDev.timelineJson || '') : '';
+      var prevAppsArr = parseJsonArray_(prevAppsJson);
+      var prevTimelineArr = parseJsonArray_(prevTimelineJson);
+      // v13: 저장돼 있던 앱/타임라인에 아직 Android 시스템이 남아 있는지(첫 필터 적용 여부)
+      var prevAppsF = filterExcludedApps_(prevAppsArr);
+      var prevTimelineF = filterExcludedTimeline_(prevTimelineArr);
+      var prevHadExcluded = (prevAppsF.list.length !== prevAppsArr.length) || (prevTimelineF.list.length !== prevTimelineArr.length);
+      var appsJson, timelineJson, filteredRaw, offsetOut;
+      if (hasApps || hasTimeline) {
+        // v13: Android 시스템(OS 팝업) 가짜 사용시간을 서버에서 제외 —
+        //   appsJson·timelineJson 에서 Android 시스템 항목을 지우고 그 초(exclSec)만큼 rawMinutes 에서 뺀다(최소 0).
+        //   · v9 공식 유지: minutes = max(0, rawMinutes + manualOffset) → 수동 보정이 없는 날은 필터된 원본이 그대로 minutes.
+        //   · 부모님이 이미 수동 보정한 행(manualOffset !== 0)은 기존 표시 분이 흔들리지 않도록,
+        //     저장돼 있던 앱/타임라인에 아직 Android 시스템이 남아 있는 첫 필터 적용 때만 보정값에 제외 분을 더해 상쇄한다.
+        var exclSec = excludedSystemSec_(hasApps ? body.apps : null, hasTimeline ? body.timeline : null);
+        var exclMin = Math.round(exclSec / 60);
+        filteredRaw = Math.max(0, rawMin - exclMin);
+        offsetOut = (prevOffset !== 0 && prevHadExcluded) ? (prevOffset + exclMin) : prevOffset;
+        appsJson = hasApps
+          ? encodeDeviceApps_(body.apps)
+          : (hitDev.rowIndex > 0 && prevAppsF.list.length !== prevAppsArr.length ? encodeDeviceApps_(prevAppsArr) : prevAppsJson);
+        timelineJson = hasTimeline
+          ? encodeDeviceTimeline_(body.timeline)
+          : (hitDev.rowIndex > 0 && prevTimelineF.list.length !== prevTimelineArr.length ? encodeDeviceTimeline_(prevTimelineArr) : prevTimelineJson);
+      } else {
+        // 구버전 앱(apps·timeline 없이 minutes 만) — 저장돼 있던 앱/타임라인은 그대로 두고 v9 공식 그대로.
+        //   (Android 시스템이 남아 있는 행의 표시 분 차감은 list 응답의 publicDeviceUsage_ 가 맡는다)
+        filteredRaw = rawMin;
+        offsetOut = prevOffset;
+        appsJson = prevAppsJson;
+        timelineJson = prevTimelineJson;
+      }
+      var dmin = Math.max(0, filteredRaw + offsetOut);
       var rec = upsertDeviceUsage_(dsh, {
         date: dd, kid: dk, device: dv, minutes: dmin,
         deviceId: String(body.deviceId || '').slice(0, 64),
@@ -466,8 +513,8 @@ function doPost(e) {
         updatedAt: new Date().toISOString(),
         appsJson: appsJson,
         timelineJson: timelineJson,
-        rawMinutes: rawMin,
-        manualOffset: prevOffset
+        rawMinutes: filteredRaw,
+        manualOffset: offsetOut
       });
       var outRec = publicDeviceUsage_(rec);
       outRec.deviceId = rec.deviceId;
@@ -907,6 +954,67 @@ function cleanAppName_(v, maxLen) {
   return s.slice(0, maxLen || 60);
 }
 
+/* ── v13: Android 시스템 자동 제외 필터 ── */
+
+/** 비교용 앱 이름 키(trim + 소문자) */
+function appKey_(v) {
+  return String(v === undefined || v === null ? '' : v).trim().toLowerCase();
+}
+
+/**
+ * v13 — 제외 대상(Android 시스템)인가?
+ *  앱 이름이 정확히 'Android 시스템' · 'Android System'(대소문자 무시 · trim 후) 이거나 패키지명(pkg)이 'android' 이면 true.
+ *  '시스템 자녀 보호 기능' · '자녀 보호 기능' · '보안 위험 자동 차단' · '소프트웨어 업데이트' 등은 false.
+ */
+function isExcludedSystemApp_(v) {
+  var name = '', pkg = '';
+  if (v && typeof v === 'object') { name = v.app; pkg = v.pkg; }
+  else { name = v; }
+  if (EXCLUDED_SYSTEM_APP_PKGS.indexOf(appKey_(pkg)) >= 0) return true;
+  return EXCLUDED_SYSTEM_APP_NAMES.indexOf(appKey_(name)) >= 0;
+}
+
+/** v13 — apps 배열에서 제외 대상 항목을 뺀 목록과, 제외된 초 합계 */
+function filterExcludedApps_(arr) {
+  var list = (Object.prototype.toString.call(arr) === '[object Array]') ? arr : [];
+  var kept = [], sec = 0;
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i];
+    if (it && typeof it === 'object' && isExcludedSystemApp_(it)) {
+      sec += Math.max(0, Math.round(Number(it.sec) || 0));
+      continue;
+    }
+    kept.push(it);
+  }
+  return { list: kept, sec: sec };
+}
+
+/** v13 — timeline 세션 배열에서 제외 대상 항목을 뺀 목록과, 제외된 초 합계 */
+function filterExcludedTimeline_(arr) {
+  var list = (Object.prototype.toString.call(arr) === '[object Array]') ? arr : [];
+  var kept = [], sec = 0;
+  for (var i = 0; i < list.length; i++) {
+    var it = list[i];
+    if (it && typeof it === 'object' && isExcludedSystemApp_(it)) {
+      sec += Math.max(0, Math.round(Number(it.sec) || 0));
+      continue;
+    }
+    kept.push(it);
+  }
+  return { list: kept, sec: sec };
+}
+
+/**
+ * v13 — apps 와 timeline 각각의 제외 초 중 큰 값(둘은 같은 시간을 다르게 묶은 것 · 이중 계산 방지).
+ *  배열이 아니거나 없으면(null/undefined) 그쪽은 0 으로 본다.
+ */
+function excludedSystemSec_(apps, timeline) {
+  var a = 0, t = 0;
+  if (Object.prototype.toString.call(apps) === '[object Array]') a = filterExcludedApps_(apps).sec;
+  if (Object.prototype.toString.call(timeline) === '[object Array]') t = filterExcludedTimeline_(timeline).sec;
+  return Math.max(a, t);
+}
+
 /**
  * v6 — 앱별 합계 배열 정리.
  *  입력: [{ app, sec, inst, del }] (문자열 불리언도 허용)
@@ -914,7 +1022,7 @@ function cleanAppName_(v, maxLen) {
  *  - 합계 시간(sec) 내림차순, 같으면 이름순 · 최대 DEVICE_APPS_MAX(40)개
  */
 function sanitizeDeviceApps_(arr) {
-  var list = (Object.prototype.toString.call(arr) === '[object Array]') ? arr : [];
+  var list = filterExcludedApps_(arr).list;   // v13: Android 시스템 항목은 저장하지 않는다
   var merged = {};
   var order = [];
   for (var i = 0; i < list.length; i++) {
@@ -961,7 +1069,7 @@ function normHhmm_(v) {
  *  - 최대 DEVICE_TIMELINE_MAX(80)개가 넘으면 최근(늦은) 80개를 남김
  */
 function sanitizeDeviceTimeline_(arr) {
-  var list = (Object.prototype.toString.call(arr) === '[object Array]') ? arr : [];
+  var list = filterExcludedTimeline_(arr).list;   // v13: Android 시스템 세션은 저장하지 않는다
   var out = [];
   for (var i = 0; i < list.length; i++) {
     var it = list[i];
@@ -1005,16 +1113,27 @@ function encodeDeviceTimeline_(arr) {
   return encodeLimitedJson_(sanitizeDeviceTimeline_(arr), true, DEVICE_CELL_MAX_CHARS);
 }
 
-/** list 응답용 DeviceUsage 항목 — apps·timeline 배열 포함 */
+/** list 응답용 DeviceUsage 항목 — apps·timeline 배열 포함 (v13: Android 시스템 자동 제외) */
 function publicDeviceUsage_(r) {
+  var off = (typeof r.manualOffset === 'number' && isFinite(r.manualOffset)) ? Math.round(r.manualOffset) : 0;
+  var appsAll = parseJsonArray_(r.appsJson);
+  var timelineAll = parseJsonArray_(r.timelineJson);
+  var appsF = filterExcludedApps_(appsAll);
+  var timelineF = filterExcludedTimeline_(timelineAll);
+  var exclSec = Math.max(appsF.sec, timelineF.sec);
+  var minutes = Math.max(0, Math.round(Number(r.minutes) || 0));
+  // v13: 저장된 앱/타임라인에 Android 시스템이 있어 제외된 경우에만 그 분만큼 차감(최소 0).
+  //   · v13 이후 저장된 행은 이미 제외된 값이라 exclSec 0 → 그대로.
+  //   · 부모님이 수동 보정한 행(manualOffset !== 0)은 보정값을 보호하기 위해 차감하지 않는다.
+  if (exclSec > 0 && off === 0) minutes = Math.max(0, minutes - Math.round(exclSec / 60));
   return {
     date: r.date,
     kid: r.kid,
     device: (r.device === '태블릿') ? '태블릿' : '폰',
-    minutes: r.minutes,
+    minutes: minutes,
     updatedAt: r.updatedAt,
-    apps: parseJsonArray_(r.appsJson),
-    timeline: parseJsonArray_(r.timelineJson)
+    apps: appsF.list,
+    timeline: timelineF.list
   };
 }
 
@@ -1475,7 +1594,7 @@ function updateDeviceUsage_(body) {
   var rec = {
     date: hit.date, kid: hit.kid, device: device, minutes: minutes,
     deviceId: hit.deviceId || '', model: hit.model || '', appVersion: hit.appVersion || '', updatedAt: updatedAt,
-    apps: parseJsonArray_(hit.appsJson), timeline: parseJsonArray_(hit.timelineJson)
+    apps: filterExcludedApps_(parseJsonArray_(hit.appsJson)).list, timeline: filterExcludedTimeline_(parseJsonArray_(hit.timelineJson)).list
   };
   return { ok: true, action: 'updateDeviceUsage', record: rec, serverTime: updatedAt };
 }
