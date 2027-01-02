@@ -2402,9 +2402,13 @@ h1, h2, h3, p { margin: 0; }
     var ts = Number(r.ts) || Date.parse(r.updatedAt || '') || Date.now();
     var date = /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) ? String(r.date) : ymd(new Date(ts));
     var who = String(r.who == null ? '' : r.who).slice(0, 20);
+    /* 정산일(settleDate) — 아이앱 정산 화면에서 넘어온 그 날짜. 없으면 서버가 결제일 전날로 계산 */
+    var sdRaw = String(r.settleDate == null ? '' : r.settleDate);
+    var settleDate = (/^\d{4}-\d{2}-\d{2}$/.test(sdRaw) && sdRaw <= date) ? sdRaw : '';
     return {
       id: String(r.id || ''),
       date: date,
+      settleDate: settleDate,
       ts: ts,
       who: who,
       minutes: minutes,
@@ -3504,6 +3508,8 @@ h1, h2, h3, p { margin: 0; }
     var rec = normRecord({
       id: 'r' + now.toString(36) + Math.random().toString(36).slice(2, 6),
       date: ymd(new Date(now)),
+      /* 정산 화면(kidApp settleDate)에서 들어온 결제면 그 정산일을 기록에 남긴다 — 정산표 자동 연동(vacation-time kioskSync)이 이 날짜로 Records 를 갱신 */
+      settleDate: (KID_APP && kidSettleActive && KID_SETTLE.date) ? KID_SETTLE.date : '',
       ts: now,
       who: draft.who,
       minutes: draft.minutes.slice(),

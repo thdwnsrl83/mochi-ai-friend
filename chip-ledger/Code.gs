@@ -36,6 +36,13 @@
  *  POST { action:'deleteSnack', code }     → 메뉴판 삭제
  *  POST { action:'savePCBalance', balance } → 아이별 남은 시간 저장 (최신 updatedAt만 반영, 예전 요청은 skipped)
  *
+ *  🔗 정산표 자동 연동 (2027-01-02) — 「핸드폰&태블릿」 결제(ptChips>0) 저장 시:
+ *    · 정산 날짜 = 기록의 settleDate(아이앱 정산일)와 유효하면 그 날짜, 없으면 결제일 전날
+ *      (itemsJson.settleDate 에 저장하고, readRecords_ 결과에 settleDate 키로 돌려줍니다)
+ *    · 저장 직후 vacation-time 배포에 POST { action:'kioskSync', date:<정산 날짜>, kid:<who> } 를 보내
+ *      Records 의 paid · kioskPaid · shortage · kioskAt 을 자동으로 갱신합니다(실패해도 기록 저장은 성공).
+ *    · 응답에 kioskSync:{ ok, date, kid, result } 가 추가됩니다. 기존 필드·동작은 그대로입니다.
+ *
  * ※ 코드를 고친 뒤에는 [배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포] 로 다시 배포해야 반영됩니다.
  */
 
@@ -52,6 +59,11 @@ var TZ = 'Asia/Seoul';
 var CHIP_NAMES = { '100': '검정', '200': '하양', '300': '파랑', '400': '빨강', '500': '초록' };
 var MAX_PHOTO_BYTES = 400 * 1024;   // 320px JPEG(~20KB)의 넉넉한 상한
 var SCHEMA_VERSION = '1';
+
+/* ── 정산표(핸드폰사용시간 정산기 · vacation-time) 자동 연동 ──
+ * 「핸드폰&태블릿」 결제(ptChips > 0)를 저장하면 그 정산 날짜로 kioskSync 를 보내 Records 를 갱신합니다. */
+var VACATION_API_URL = 'https://script.google.com/macros/s/AKfycbw_p1zPCKOoIur41IWCtdn_pHqg8jIwzX6GdRLKE2XQZkvxO3okWrXbck1w-YwNGBKfcQ/exec';
+var KIOSK_SYNC_TRIES = 2;
 
 /* ───────────────────────────── GET ───────────────────────────── */
 
@@ -284,18 +296,28 @@ function saveRecord_(rec) {
     }
   }
   var items = { ts: ts, minutes: minutes, ptChips: ptChips, snacks: snacks, chips: chips, change: change };
+  // settleDate: 아이앱 정산 화면에서 넘어온 정산일(없으면 비움 → 결제일 전날로 계산). 예전 기록·다른 앱 저장은 기존 값 유지
+  var settleDate = String(rec.settleDate || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(settleDate) || settleDate > date) settleDate = '';
   var totalChips = Math.max(0, Math.round(Number(rec.needed) || 0));
   var paidChips = Math.max(0, Math.round(Number(rec.paid) || 0));
   var updatedAt = typeof rec.updatedAt === 'string' && rec.updatedAt ? rec.updatedAt : new Date(ts).toISOString();
 
   var sh = getSheet_(SHEET_RECORDS, REC_HEADERS);
   var row = findRowByCol_(sh, 1, id);
-  var oldPhotoId = '', oldPhotoUrl = '';
+  var oldPhotoId = '', oldPhotoUrl = '', oldSettleDate = '';
   if (row > 0) {
     var old = sh.getRange(row, 10, 1, 2).getValues()[0];
     oldPhotoId = String(old[0] || '');
     oldPhotoUrl = String(old[1] || '');
+    try {
+      var oldItems = JSON.parse(String(sh.getRange(row, 5).getValue() || '{}'));
+      var osd = String(oldItems && oldItems.settleDate || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(osd) && osd <= date) oldSettleDate = osd;
+    } catch (eOld) {}
   }
+  if (!settleDate) settleDate = oldSettleDate;   // 부모님 앱 수정(settleDate 미전송)에서도 기존 정산일 보존
+  if (settleDate) items.settleDate = settleDate;
   var photoId = String(rec.photoId || oldPhotoId || '');
   var photoUrl = String(rec.photoUrl || oldPhotoUrl || '');
 
@@ -304,7 +326,10 @@ function saveRecord_(rec) {
   var target = row > 0 ? row : sh.getLastRow() + 1;
   sh.getRange(target, 2, 1, 2).setNumberFormat('@');           // date·time 열은 항상 문자열로 고정
   sh.getRange(target, 1, 1, REC_HEADERS.length).setValues([vals]);
-  return { ok: true, id: id, row: target, new: row < 0, photoId: photoId, serverTime: new Date().toISOString() };
+  // 🔗 핸드폰&태블릿 결제면 정산표 자동 연동 — 실패해도 기록 저장은 성공
+  var kioskSync = null;
+  if (ptChips > 0) kioskSync = syncKioskSettlement_(kioskTargetDateOf_(date, settleDate), who, id);
+  return { ok: true, id: id, row: target, new: row < 0, photoId: photoId, kioskSync: kioskSync, serverTime: new Date().toISOString() };
 }
 
 function deleteRecord_(id) {
@@ -342,6 +367,7 @@ function readRecords_() {
       who: String(v[3] || '').trim(),
       minutes: normMinutes_(items.minutes),
       ptChips: Math.max(0, Math.round(Number(items.ptChips) || 0)),
+      settleDate: (/^\d{4}-\d{2}-\d{2}$/.test(String(items.settleDate || '')) ? String(items.settleDate) : ''),
       snacks: Array.isArray(items.snacks) ? items.snacks : [],
       chips: Array.isArray(items.chips) ? items.chips : [0, 0, 0, 0, 0],
       change: (items.change && typeof items.change === 'object') ? items.change : {},
@@ -356,6 +382,78 @@ function readRecords_() {
   }
   out.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); });
   return out;
+}
+
+/* ───────────────────────────── 정산표 자동 연동 (vacation-time kioskSync) ─────────────────────────────
+ * 「핸드폰&태블릿」 결제(ptChips > 0)가 저장되면 그 정산 날짜의 정산표 Records 를 갱신해 달라고
+ * vacation-time 배포로 kioskSync 를 보냅니다. (vacation-time 이 chip-ledger ?action=pull 로 장부를 직접 읽어 계산)
+ *   · 정산 날짜: settleDate(아이앱 정산일)가 결제일과 같거나 이전이면 그 날짜, 없으면 결제일 전날
+ *   · 실패해도 기록 저장은 성공하며 응답의 kioskSync.ok=false 로 알려 줍니다(2회까지 재시도).
+ *   · UrlFetchApp 은 POST 의 302 리다이렉트를 GET 으로 바꿔 버리므로 followRedirects:false 로 받아
+ *     Location 을 GET 으로 한 번 더 읽는다.
+ */
+function addDaysStr_(date, delta) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
+  if (!m) return '';
+  var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.getUTCFullYear() + '-' + ('0' + (d.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + d.getUTCDate()).slice(-2);
+}
+
+function kioskTargetDateOf_(date, settleDate) {
+  var d = String(date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return '';
+  var sd = String(settleDate || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(sd) && sd <= d) return sd;
+  return addDaysStr_(d, -1);
+}
+
+/** vacation-time 으로 JSON POST → 응답 JSON (302 리다이렉트는 Location 을 GET 으로 따라가 읽는다) */
+function postToVacation_(payload) {
+  var res = UrlFetchApp.fetch(VACATION_API_URL, {
+    method: 'post',
+    contentType: 'text/plain;charset=utf-8',
+    payload: JSON.stringify(payload),
+    followRedirects: false,
+    muteHttpExceptions: true
+  });
+  var code = res.getResponseCode();
+  if (code >= 300 && code < 400) {
+    var headers = res.getHeaders() || {};
+    var loc = headers['Location'] || headers['location'] || '';
+    if (!loc) return { ok: false, error: 'redirect ' + code + ' without Location' };
+    res = UrlFetchApp.fetch(loc, { method: 'get', muteHttpExceptions: true });
+    code = res.getResponseCode();
+  }
+  if (code !== 200) return { ok: false, error: 'HTTP ' + code };
+  try {
+    return JSON.parse(res.getContentText());
+  } catch (e) {
+    return { ok: false, error: 'invalid json response' };
+  }
+}
+
+function syncKioskSettlement_(targetDate, kid, recordId) {
+  if (!targetDate) return { ok: false, skipped: true, error: 'no target date' };
+  var payload = { action: 'kioskSync', date: targetDate, kid: kid, source: 'chip-ledger', recordId: recordId || '' };
+  var last = null;
+  for (var attempt = 0; attempt < KIOSK_SYNC_TRIES; attempt++) {
+    try {
+      var j = postToVacation_(payload);
+      if (j && j.ok === true) {
+        var mine = null;
+        var ups = j.updated || [];
+        for (var i = 0; i < ups.length; i++) {
+          if (ups[i] && ups[i].kid === kid) { mine = ups[i]; break; }
+        }
+        return { ok: true, date: targetDate, kid: kid, result: mine, attempts: attempt + 1 };
+      }
+      last = j || { ok: false, error: 'empty response' };
+    } catch (e) {
+      last = { ok: false, error: String(e && e.message ? e.message : e) };
+    }
+  }
+  return { ok: false, date: targetDate, kid: kid, error: (last && last.error) || 'kiosk sync failed', attempts: KIOSK_SYNC_TRIES };
 }
 
 /* ───────────────────────────── 드라이브 CCTV 사진 ───────────────────────────── */

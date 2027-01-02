@@ -20,9 +20,12 @@
  *     (또는 주소 끝에 ?api=<웹 앱 URL> 을 붙여 열면 자동 연결됩니다.)
  *
  * [시트 구성 — 코드가 자동으로 만듭니다]
- *  - Records : date | kid | minutes | overMin | exactChips | payoutChips | paid | updatedAt | confirmed
+ *  - Records : date | kid | minutes | overMin | exactChips | payoutChips | paid | updatedAt | confirmed | kioskPaid | shortage | kioskAt
  *      ※ 예전 8열(date~updatedAt)만 있던 시트는 'confirmed' 열을 9열(J)에 자동으로 덧붙입니다.
  *        기존 행은 confirmed 값이 비어 있으므로 '미확정'으로 읽힙니다(필요하면 아빠가 다시 확정).
+ *      ※ v10: 10열 kioskPaid · 11열 shortage · 12열 kioskAt — 키오스크 「핸드폰&태블릿」 결제 자동 연동 정보.
+ *             예전 9열 시트에는 헤더만 자동으로 덧붙이고, 기존 행은 kioskPaid 0 · shortage 0 · kioskAt '' 로 읽힙니다.
+ *             saveDay · updateRecord 처럼 kiosk* 없이 저장하는 action 은 기존 10~12열 값을 보존합니다.
  *  - Config  : key | value   (freeMin=180, chipPer30=500, payoutMode=round100)
  *  - DeviceUsage : date | kid | device | minutes | deviceId | model | appVersion | updatedAt | appsJson | timelineJson | rawMinutes | manualOffset
  *      ※ 안드로이드 앱 「핸드폰 사용시간」이 기기(폰/태블릿)별 실제 사용시간을 보내는 별도 시트.
@@ -84,14 +87,27 @@
  *   - saveWord · deleteWord 가 ok:true 로 성공하면 words_v1 캐시를 즉시 무효화한다 (list_v1 캐시와 별개).
  *   ※ 단어는 list 에 섞지 않습니다 — 앱은 assets 의 28단어(fallback)를 먼저 보여 주고 ?action=words 로 합칩니다.
  *
+ *  v10 키오스크 결제 ↔ 정산표 자동 연동 (2027-01-02) — Additive ONLY
+ *   - POST kioskSync { date?(정산 날짜 YYYY-MM-DD), kid?(선택) } : chip-ledger 가 「핸드폰&태블릿」 결제(ptChips>0)를
+ *     저장할 때 호출. chip-ledger GET ?action=pull 로 장부를 읽어(UrlFetchApp) 그 정산 날짜의 Records 를 갱신한다.
+ *     정산 날짜 = 결제 기록의 settleDate(아이앱 정산일)가 유효하면 그 날짜, 없으면 결제일 전날.
+ *     · 인정 금액 = 결제 1건당 min(ptChips, paid). 같은 아이·같은 정산 날짜에 ptChips·paid 가 같은 결제가
+ *       10분 안에 겹치면(중복 저장·재시도) 1건만 센다 — 중복 기록은 지우지 않는다.
+ *     · Records 행이 없으면 DeviceUsage(폰+태블릿 합계 분) + calcChips_ 로 새 행을 만든다(confirmed=true).
+ *     · paid = 이미 true 였으면 true 유지, 아니면 (인정 금액 >= payoutChips). shortage = max(0, payoutChips − 인정 금액).
+ *     · list 응답 records[] 에 kioskPaid · shortage · kioskAt 키가 추가된다(예전 앱들은 모르는 키라 무시).
+ *     · kioskSync 가 ok:true 로 성공하면 list 캐시를 즉시 무효화한다. 다른 시트·action 은 무변경.
+ *
  * ※ 코드를 고친 뒤에는 [배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포] 로 다시 배포해야 반영됩니다.
  *   (이렇게 하면 배포 URL/ID가 바뀌지 않습니다!)
  */
 
 var SHEET_RECORDS = 'Records';
 var SHEET_CONFIG = 'Config';
-var REC_HEADERS = ['date', 'kid', 'minutes', 'overMin', 'exactChips', 'payoutChips', 'paid', 'updatedAt', 'confirmed'];
+/* v10: 10~12열 kioskPaid · shortage · kioskAt 추가(키오스크 「핸드폰&태블릿」 결제 자동 연동). 기존 1~9열은 그대로! */
+var REC_HEADERS = ['date', 'kid', 'minutes', 'overMin', 'exactChips', 'payoutChips', 'paid', 'updatedAt', 'confirmed', 'kioskPaid', 'shortage', 'kioskAt'];
 var LEGACY_REC_HEADER_COUNT = 8; // confirmed 이전 버전의 열 개수
+var REC_KIOSK_HEADER_COUNT = 9;  // kioskPaid·shortage·kioskAt(v10) 이전 버전의 열 개수
 var CONFIG_HEADERS = ['key', 'value'];
 var KIDS = ['이산', '이서', '이설', '이수', '이솔'];
 var DEFAULT_CONFIG = { freeMin: 180, chipPer30: 500, payoutMode: 'round100' };
@@ -138,8 +154,23 @@ var LIST_CACHE_WRITE_ACTIONS = {
   saveDay: true, togglePaid: true, markPaid: true, deleteRecord: true, updateRecord: true,
   saveConfig: true, saveDeviceUsage: true, updateDeviceUsage: true, deleteDeviceUsage: true,
   saveAllowance: true, deleteAllowance: true, saveStudyLog: true, deleteStudyLog: true,
-  savePCUsage: true, deletePCUsage: true, saveSchedule: true, deleteSchedule: true
+  savePCUsage: true, deletePCUsage: true, saveSchedule: true, deleteSchedule: true,
+  kioskSync: true
 };
+
+/* ── v10: 송이네 키오스크(chip-ledger) 「핸드폰&태블릿」 결제 ↔ 정산표 Records 자동 연동 ──
+ *   POST { action:'kioskSync', date?:'YYYY-MM-DD'(정산 대상 날짜), kid?:'이솔'(선택) }
+ *     · chip-ledger 가 「핸드폰&태블릿」 결제(ptChips > 0)를 저장할 때 그 정산 날짜로 불러 줍니다.
+ *     · date 가 없으면 키오스크 결제 전체가 가리키는 정산 날짜를 한 번에 다시 계산합니다(수동 복구용).
+ *   · 정산 날짜(kioskTargetDate_): 기록의 settleDate(아이앱 정산일)가 유효하면 그 날짜, 없으면 결제일 전날.
+ *   · 인정 금액: 결제 1건당 min(ptChips, paid) — 실제로 낸 칩까지만. 같은 아이·같은 정산 날짜에
+ *     '같은 ptChips · 같은 paid' 결제가 10분 안에 겹치면(중복 저장·재시도) 1건만 셉니다(기록은 지우지 않음).
+ *   · Records 행이 없으면 DeviceUsage(그 날짜 폰+태블릿 분)로 calcChips_ 를 계산해 새 행을 만듭니다(confirmed=true).
+ *   · paid = 이미 paid=true 였으면 그대로 true, 아니면 (인정 금액 >= payoutChips).
+ *   · 부족분은 shortage = max(0, payoutChips − 인정 금액), 키오스크로 낸 칩 합계는 kioskPaid(10열), 시각은 kioskAt(12열).
+ */
+var KIOSK_API_URL = 'https://script.google.com/macros/s/AKfycbxWe_IBdDIw94ZghFTvZvk6YpR87PZhNLDjjA6CsXTWKUZgQnX9bwbTQewSvwl1LaXq/exec';
+var KIOSK_DUP_WINDOW_MS = 10 * 60 * 1000;   // 같은 금액 결제 중복 판정 시간 창(10분)
 
 /* ── v8: 단어장 Words 시트 + ?action=words 60초 캐시 (list 와 별개 — Additive ONLY) ── */
 var SHEET_WORDS = 'Words';
@@ -329,6 +360,9 @@ function doPost(e) {
     if (action === 'saveLocation') return postOut_(action, saveLocation_(body));
     if (action === 'deleteLocationDate') return postOut_(action, deleteLocationDate_(body));
     if (action === 'deleteLocationCurrent') return postOut_(action, deleteLocationCurrent_(body));
+
+    // v10: 키오스크 「핸드폰&태블릿」 결제 → 정산표 Records 자동 반영 (chip-ledger 가 결제 저장 직후 호출)
+    if (action === 'kioskSync') return postOut_(action, kioskSync_(body));
 
     var sh = getSheet_(SHEET_RECORDS, REC_HEADERS);
 
@@ -527,7 +561,7 @@ function parseBool_(x) {
   return x === true || String(x === undefined || x === null ? '' : x).trim().toLowerCase() === 'true';
 }
 
-/** 예전 8열(date~updatedAt) 시트에 confirmed 헤더(9열)를 자동으로 덧붙입니다. */
+/** 예전 8열(date~updatedAt) 시트에 confirmed 헤더(9열)를, v10 이전 9열 시트에 kioskPaid·shortage·kioskAt 헤더(10~12열)를 자동으로 덧붙입니다. */
 function ensureRecordHeaders_(sh) {
   var have = sh.getRange(1, 1, 1, REC_HEADERS.length).getValues()[0];
   for (var i = 0; i < LEGACY_REC_HEADER_COUNT; i++) {
@@ -535,6 +569,11 @@ function ensureRecordHeaders_(sh) {
   }
   if (String(have[8] === undefined || have[8] === null ? '' : have[8]).trim() !== REC_HEADERS[8]) {
     sh.getRange(1, 9).setValue(REC_HEADERS[8]).setFontWeight('bold');
+  }
+  // v10: 기존 1~9열은 그대로 두고 10~12열 헤더만 덧붙인다
+  for (var c = REC_KIOSK_HEADER_COUNT; c < REC_HEADERS.length; c++) {
+    var cur = String(have[c] === undefined || have[c] === null ? '' : have[c]).trim();
+    if (cur !== REC_HEADERS[c]) sh.getRange(1, c + 1).setValue(REC_HEADERS[c]).setFontWeight('bold');
   }
 }
 
@@ -581,7 +620,11 @@ function rowToRecord_(v, rowIndex) {
     payoutChips: Number(v[5]) || 0,
     paid: parseBool_(v[6]),
     updatedAt: v[7] instanceof Date ? v[7].toISOString() : String(v[7] || ''),
-    confirmed: parseBool_(v[8])
+    confirmed: parseBool_(v[8]),
+    // v10: 키오스크 자동 연동 정보 — 예전 9열 시트의 빈 칸은 0 · '' 로 읽힌다
+    kioskPaid: Number(v[9]) || 0,
+    shortage: Number(v[10]) || 0,
+    kioskAt: isDateCell_(v[11]) ? new Date(v[11].getTime()).toISOString() : String(v[11] === undefined || v[11] === null ? '' : v[11])
   };
 }
 
@@ -602,7 +645,9 @@ function publicRecord_(r) {
   return {
     date: r.date, kid: r.kid, minutes: r.minutes, overMin: r.overMin,
     exactChips: r.exactChips, payoutChips: r.payoutChips, paid: r.paid,
-    confirmed: r.confirmed, updatedAt: r.updatedAt
+    confirmed: r.confirmed, updatedAt: r.updatedAt,
+    // v10: 키오스크 「핸드폰&태블릿」 결제 자동 연동(부분 납부면 shortage > 0) — 예전 앱들은 모르는 키라 그대로 무시
+    kioskPaid: Number(r.kioskPaid) || 0, shortage: Number(r.shortage) || 0, kioskAt: r.kioskAt || ''
   };
 }
 
@@ -633,11 +678,23 @@ function findRecordRow_(sh, date, kid) {
 
 /** (date, kid) 행이 있으면 덮어쓰고, 없으면 마지막 줄 아래에 추가 */
 function upsertRecord_(sh, rec) {
-  var vals = [rec.date, rec.kid, rec.minutes, rec.overMin, rec.exactChips, rec.payoutChips, rec.paid, rec.updatedAt, rec.confirmed];
   var hit = findRecordRow_(sh, rec.date, rec.kid);
-  var row = hit.rowIndex > 0 ? hit.rowIndex : sh.getLastRow() + 1;
-  // 날짜 셀만 문자열(@) 서식으로 고정하고 나머지 열은 원래 타입(숫자·불리언) 그대로 저장
+  var has = hit.rowIndex > 0;
+  var row = has ? hit.rowIndex : sh.getLastRow() + 1;
+  // v10: kiosk* 값이 안 넘어온 저장(saveDay · updateRecord · togglePaid 등)은 기존 10~12열 값을 그대로 보존한다
+  var kioskPaid = (rec.kioskPaid === undefined || rec.kioskPaid === null)
+    ? (has ? (Number(hit.kioskPaid) || 0) : 0)
+    : Math.max(0, Math.round(Number(rec.kioskPaid) || 0));
+  var shortage = (rec.shortage === undefined || rec.shortage === null)
+    ? (has ? (Number(hit.shortage) || 0) : 0)
+    : Math.max(0, Math.round(Number(rec.shortage) || 0));
+  var kioskAt = (rec.kioskAt === undefined || rec.kioskAt === null)
+    ? (has ? String(hit.kioskAt || '') : '')
+    : String(rec.kioskAt || '');
+  var vals = [rec.date, rec.kid, rec.minutes, rec.overMin, rec.exactChips, rec.payoutChips, rec.paid, rec.updatedAt, rec.confirmed, kioskPaid, shortage, kioskAt];
+  // 날짜 셀만 문자열(@) 서식으로 고정하고 나머지 열은 원래 타입(숫자·불리언) 그대로 저장 (kioskAt 도 ISO 글자 그대로)
   sh.getRange(row, 1).setNumberFormat('@').setValue(String(rec.date));
+  sh.getRange(row, 12).setNumberFormat('@');
   sh.getRange(row, 2, 1, REC_HEADERS.length - 1).setValues([vals.slice(1)]);
 }
 
@@ -1414,6 +1471,176 @@ function updateRecord_(body) {
     payoutChips: c.payoutChips, paid: paid, confirmed: confirmed, updatedAt: nowIso
   };
   return { ok: true, action: 'updateRecord', new: isNew, record: rec, serverTime: nowIso };
+}
+
+/* ─────────────────────────── v10: 키오스크 결제 ↔ 정산표 자동 연동 ───────────────────────────
+ * 송이네 키오스크(chip-ledger)에서 「핸드폰&태블릿」 결제(ptChips > 0)가 저장되면 chip-ledger 가 이 action 을 불러
+ * 그 결제가 정산하려는 날짜의 Records(paid · kioskPaid · shortage · kioskAt)를 자동으로 갱신합니다.
+ *   POST { action:'kioskSync', date?:'YYYY-MM-DD'(정산 날짜), kid?:'이솔'(선택) }
+ *   ※ 기록을 지우지는 않습니다(중복 결제 기록도 그대로 보존 — 계산에서만 한 번 셈).
+ *   ※ Records · DeviceUsage · PCBalance 등 기존 데이터의 다른 열·다른 action 은 그대로입니다.
+ */
+
+/** 'YYYY-MM-DD' 에 delta 일을 더한 날짜 문자열 (형식이 아니면 '') */
+function addDaysStr_(date, delta) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || ''));
+  if (!m) return '';
+  var d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  d.setUTCDate(d.getUTCDate() + delta);
+  var mm = ('0' + (d.getUTCMonth() + 1)).slice(-2);
+  var dd = ('0' + d.getUTCDate()).slice(-2);
+  return d.getUTCFullYear() + '-' + mm + '-' + dd;
+}
+
+/**
+ * 키오스크 결제 1건이 정산 대상으로 삼는 날짜.
+ *  - settleDate(아이앱 정산 화면에서 넘어온 정산일)가 있고 결제일과 같거나 이전이면 그 날짜
+ *  - 없으면 결제일 전날 (아침에 어제 사용분을 정산하는 기본 흐름)
+ */
+function kioskTargetDate_(rec) {
+  if (!rec) return '';
+  var d = normDate_(rec.date);
+  if (!d) return '';
+  var sd = normDate_(rec.settleDate);
+  if (sd && sd <= d) return sd;
+  return addDaysStr_(d, -1);
+}
+
+/** chip-ledger GET ?action=pull → records[] (실패면 throw) */
+function fetchKioskRecords_() {
+  var url = KIOSK_API_URL + (KIOSK_API_URL.indexOf('?') >= 0 ? '&' : '?') + 'action=pull&t=' + Date.now();
+  var res = UrlFetchApp.fetch(url, { method: 'get', muteHttpExceptions: true, followRedirects: true });
+  var code = res.getResponseCode();
+  if (code !== 200) throw new Error('HTTP ' + code);
+  var j = JSON.parse(res.getContentText());
+  if (!j || j.ok !== true || Object.prototype.toString.call(j.records) !== '[object Array]') throw new Error('응답 형식이 달라요');
+  return j.records;
+}
+
+/**
+ * 키오스크 「핸드폰&태블릿」 결제 목록 → 실제 인정 금액.
+ *  · 결제 1건당 min(ptChips, paid) — 낸 칩까지만 인정한다.
+ *  · 같은 아이 · 같은 정산 날짜에 ptChips·paid 가 똑같은 결제가 10분 안에 겹치면 중복 저장·재시도로 보고 1건만 센다.
+ */
+function kioskSumPayments_(pays) {
+  var list = (pays || []).slice().sort(function (a, b) {
+    return (a.ts - b.ts) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
+  });
+  var kept = [];
+  for (var i = 0; i < list.length; i++) {
+    var p = list[i];
+    var dup = false;
+    for (var k = kept.length - 1; k >= 0; k--) {
+      var q = kept[k];
+      if (p.ts - q.ts > KIOSK_DUP_WINDOW_MS) break;   // kept 는 시각순 — 이보다 오래된 것과는 비교 끝
+      if (q.pt === p.pt && q.paid === p.paid) { dup = true; break; }
+    }
+    if (!dup) kept.push(p);
+  }
+  var credited = 0, ids = [];
+  for (var j = 0; j < kept.length; j++) {
+    credited += Math.max(0, Math.min(kept[j].pt, kept[j].paid));
+    ids.push(kept[j].id);
+  }
+  return { credited: credited, ids: ids, count: kept.length, rawCount: list.length };
+}
+
+/** 그 날짜 · 아이의 DeviceUsage(폰+태블릿) 합계 분 — 시트 전체에서 읽는다(최근 400행 제한 없이) */
+function kioskDeviceMinutes_(date, kid) {
+  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_DEVICE);
+  if (!sh) return 0;
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var vals = sh.getRange(2, 1, last - 1, 4).getValues();   // date | kid | device | minutes
+  var total = 0;
+  for (var i = 0; i < vals.length; i++) {
+    if (normDate_(vals[i][0]) === date && String(vals[i][1] || '').trim() === kid) total += Math.max(0, Math.round(Number(vals[i][3]) || 0));
+  }
+  return total;
+}
+
+function kioskSync_(body) {
+  body = (body && typeof body === 'object') ? body : {};
+  var nowIso = new Date().toISOString();
+  var onlyDate = normDate_(body.date);
+  var onlyKid = String(body.kid === undefined || body.kid === null ? '' : body.kid).replace(/\s+/g, '');
+  if (onlyKid && onlyKid !== 'ALL' && onlyKid !== '전체' && KIDS.indexOf(onlyKid) < 0) {
+    return { ok: false, action: 'kioskSync', error: 'unknown kid: ' + onlyKid, serverTime: nowIso };
+  }
+
+  var all;
+  try {
+    all = fetchKioskRecords_();
+  } catch (eFetch) {
+    return { ok: false, action: 'kioskSync', error: '키오스크 장부를 불러오지 못했습니다: ' + String(eFetch && eFetch.message ? eFetch.message : eFetch), serverTime: nowIso };
+  }
+
+  // 정산 날짜 → 아이 → [핸드폰&태블릿 결제] 로 모은다 (PC·TV·간식 기록은 제외)
+  var groups = {};
+  for (var i = 0; i < all.length; i++) {
+    var r = all[i] || {};
+    var pt = Math.max(0, Math.round(Number(r.ptChips) || 0));
+    if (pt <= 0) continue;
+    var kid = String(r.who === undefined || r.who === null ? '' : r.who).trim();
+    if (KIDS.indexOf(kid) < 0) continue;
+    var tDate = kioskTargetDate_(r);
+    if (!tDate) continue;
+    if (onlyDate && tDate !== onlyDate) continue;
+    if (onlyKid && onlyKid !== 'ALL' && onlyKid !== '전체' && kid !== onlyKid) continue;
+    if (!groups[tDate]) groups[tDate] = {};
+    if (!groups[tDate][kid]) groups[tDate][kid] = [];
+    groups[tDate][kid].push({
+      id: String(r.id || ''),
+      pt: pt,
+      paid: Math.max(0, Math.round(Number(r.paid) || 0)),
+      ts: Number(r.ts) || Date.parse(r.updatedAt || '') || 0
+    });
+  }
+
+  var dates = Object.keys(groups).sort();
+  if (!dates.length) {
+    return { ok: true, action: 'kioskSync', date: onlyDate || '', updated: [], serverTime: nowIso };
+  }
+
+  var sh = getSheet_(SHEET_RECORDS, REC_HEADERS);
+  var cfg = readConfig_();
+  var updated = [];
+  for (var di = 0; di < dates.length; di++) {
+    var date = dates[di];
+    var kids = groups[date];
+    var kidNames = Object.keys(kids);
+    for (var ki = 0; ki < kidNames.length; ki++) {
+      var kd = kidNames[ki];
+      var sum = kioskSumPayments_(kids[kd]);
+      var hit = findRecordRow_(sh, date, kd);
+      var hasRec = hit.rowIndex > 0;
+      var minutes, overMin, exactChips, payoutChips, confirmed;
+      if (hasRec) {
+        minutes = hit.minutes; overMin = hit.overMin; exactChips = hit.exactChips; payoutChips = hit.payoutChips; confirmed = hit.confirmed;
+      } else {
+        var devMin = kioskDeviceMinutes_(date, kd);
+        if (devMin <= 0) {
+          updated.push({ date: date, kid: kd, skipped: true, reason: 'no usage', kioskPaid: sum.credited });
+          continue;
+        }
+        var c = calcChips_(devMin, cfg);
+        minutes = devMin; overMin = c.overMin; exactChips = c.exactChips; payoutChips = c.payoutChips; confirmed = true;
+      }
+      var wasPaid = hasRec ? (hit.paid === true) : false;
+      var shortage = Math.max(0, payoutChips - sum.credited);
+      var paidNow = wasPaid || (sum.credited >= payoutChips);   // 한 번 정산완료가 되면 키오스크 동기화가 되돌리지 않는다
+      upsertRecord_(sh, {
+        date: date, kid: kd, minutes: minutes, overMin: overMin, exactChips: exactChips, payoutChips: payoutChips,
+        paid: paidNow, updatedAt: nowIso, confirmed: confirmed,
+        kioskPaid: sum.credited, shortage: shortage, kioskAt: nowIso
+      });
+      updated.push({
+        date: date, kid: kd, created: !hasRec, paid: paidNow, minutes: minutes, payoutChips: payoutChips,
+        kioskPaid: sum.credited, shortage: shortage, payments: sum.count, duplicatesIgnored: sum.rawCount - sum.count, recordIds: sum.ids
+      });
+    }
+  }
+  return { ok: true, action: 'kioskSync', date: onlyDate || '', updated: updated, serverTime: nowIso };
 }
 
 /* ─────────────────────────── FamilySchedule (가족 스케줄) ─────────────────────────── */

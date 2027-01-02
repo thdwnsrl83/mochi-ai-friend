@@ -667,7 +667,11 @@ function normalizeRec(r) {
     exactChips: Number(r.exactChips) || 0, payoutChips: Number(r.payoutChips) || 0,
     paid: r.paid === true || String(r.paid).toLowerCase() === 'true',
     confirmed: r.confirmed === true || String(r.confirmed).toLowerCase() === 'true',
-    updatedAt: r.updatedAt ? String(r.updatedAt) : ''
+    updatedAt: r.updatedAt ? String(r.updatedAt) : '',
+    /* v10: 키오스크 「핸드폰&태블릿」 결제 자동 연동 — 부분 납부면 shortage > 0 */
+    kioskPaid: Number(r.kioskPaid) || 0,
+    shortage: Number(r.shortage) || 0,
+    kioskAt: r.kioskAt ? String(r.kioskAt) : ''
   };
 }
 function setSync(state) {
@@ -1082,6 +1086,7 @@ function renderHistory() {
         '<span class="badge sm" style="background:' + color + '">' + r.kid + '</span>' +
         '<span class="rec-date">' + r.date.slice(5) + '(' + weekdayOf(r.date) + ') → ' + payDate.slice(5) + '(' + weekdayOf(payDate) + ')</span>' +
         '<span class="cf-tag ' + (r.confirmed ? 'on' : 'off') + '">' + (r.confirmed ? '확정됨 ✓' : '미확정') + '</span>' +
+        ((!r.paid && r.shortage > 0) ? '<span class="cf-tag off" title="키오스크에서 일부만 냈어요">부분 납부 · ' + fmtNum(r.shortage) + '칩 부족</span>' : '') +
         '<button type="button" class="paid-btn' + (r.paid ? ' on' : '') + '" data-act="paid" aria-pressed="' + (r.paid ? 'true' : 'false') + '">' + (r.paid ? '정산완료 ✓' : '미지급') + '</button>' +
       '</div>' +
       '<div class="rec-l2">' +
