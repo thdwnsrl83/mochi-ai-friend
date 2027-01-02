@@ -20,6 +20,7 @@
  *  - Records : id | date | time | kid | itemsJson | totalChips | paidChips | changeChips | changeBreakdown | photoId | photoUrl | updatedAt
  *  - Snacks  : code | name | origPrice | chipPrice | updatedAt      (우리집 간식 메뉴판 — 1~3자리 간편 번호 포함)
  *  - Config  : key | value
+ *  - PCBalance : kid | remainingSec | updatedAt | pc   (PC방 컨트롤러 남은 시간 공유 — 첫 조회/저장 때 자동 생성)
  *  - Google 드라이브 폴더 「송이네 키오스크 CCTV」 자동 생성 → 인증샷(≤20KB JPEG) 저장.
  *    ※ 사진 파일은 공개 공유하지 않습니다. 앱은 doGet?action=photo&id=… 로만 읽습니다.
  *
@@ -27,11 +28,13 @@
  *  GET  ?action=ping                       → { ok, pong, serverTime }
  *  GET  ?action=pull                       → { ok, records:[…], snacks:[…], config:{…} }
  *  GET  ?action=photo&id=<Drive file id>   → { ok, id, dataUrl:'data:image/jpeg;base64,…' }
+ *  GET  ?action=pcBalances                 → { ok, balances:{ '이산':{ remainingSec, updatedAt, pc }, … } }
  *  POST { action:'add'|'update', record }  → 기록 upsert (같은 id면 덮어씀)
  *  POST { action:'delete', id }            → 기록 삭제 (+ 연결된 드라이브 사진 휴지통)
  *  POST { action:'uploadPhoto', id, data } → 사진(dataURL) 드라이브 저장 → 그 기록에 photoId 연결
  *  POST { action:'saveSnack', snack }      → 메뉴판 upsert ({ code, name, origPrice, chipPrice, updatedAt })
  *  POST { action:'deleteSnack', code }     → 메뉴판 삭제
+ *  POST { action:'savePCBalance', balance } → 아이별 남은 시간 저장 (최신 updatedAt만 반영, 예전 요청은 skipped)
  *
  * ※ 코드를 고친 뒤에는 [배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포] 로 다시 배포해야 반영됩니다.
  */
@@ -42,6 +45,8 @@ var SHEET_CONFIG = 'Config';
 var REC_HEADERS = ['id', 'date', 'time', 'kid', 'itemsJson', 'totalChips', 'paidChips', 'changeChips', 'changeBreakdown', 'photoId', 'photoUrl', 'updatedAt'];
 var SNACK_HEADERS = ['code', 'name', 'origPrice', 'chipPrice', 'updatedAt'];
 var CONFIG_HEADERS = ['key', 'value'];
+var SHEET_PC_BALANCE = 'PCBalance';
+var PCBAL_HEADERS = ['kid', 'remainingSec', 'updatedAt', 'pc'];
 var DRIVE_FOLDER_NAME = '송이네 키오스크 CCTV';
 var TZ = 'Asia/Seoul';
 var CHIP_NAMES = { '100': '검정', '200': '하양', '300': '파랑', '400': '빨강', '500': '초록' };
@@ -58,6 +63,9 @@ function doGet(e) {
     }
     if (action === 'photo') {
       return jsonOut_(readPhoto_(String((e && e.parameter && e.parameter.id) || '').trim()));
+    }
+    if (action === 'pcBalances') {
+      return jsonOut_({ ok: true, balances: readPcBalances_(), serverTime: new Date().toISOString() });
     }
     if (action === 'pull') {
       return jsonOut_({
@@ -102,6 +110,9 @@ function doPost(e) {
     }
     if (action === 'deleteSnack') {
       return jsonOut_(deleteSnack_(String(body.code || '')));
+    }
+    if (action === 'savePCBalance') {
+      return jsonOut_(savePcBalance_(body.balance || {}));
     }
     return jsonOut_({ ok: false, error: 'unknown action: ' + action });
   } catch (err) {
@@ -464,4 +475,80 @@ function readSnacks_() {
     });
   }
   return out;
+}
+
+/* ───────────────────────────── PCBalance (PC방 컨트롤러 남은 시간 공유) ─────────────────────────────
+ * PC 1~3대가 「아이별 남은 시간(초)」을 한 칸에 모아 주고받습니다. 기존 장부·간식·CCTV 로직은 그대로입니다.
+ *
+ *  GET  ?action=pcBalances
+ *        → { ok:true, balances:{ '이산': { remainingSec, updatedAt, pc }, … }, serverTime }
+ *  POST { action:'savePCBalance', balance:{ kid, remainingSec, updatedAt, pc } }
+ *        → 더 최신 updatedAt 이면 { ok:true, balance:{ kid, remainingSec, updatedAt, pc }, serverTime }
+ *        → 같거나 오래된 updatedAt 이면 덮어쓰지 않고 { ok:true, skipped:true, balance:<기존 값>, serverTime }
+ *
+ * 시트 PCBalance — kid | remainingSec | updatedAt | pc   (첫 조회/저장 때 헤더만 자동 생성, 더미 행 없음)
+ * 저장은 doPost 가 이미 잡은 LockService 스크립트 잠금 안에서 실행됩니다.
+ */
+
+function pcbMs_(v) {
+  if (isDate_(v)) return v.getTime();
+  var s = String(v == null ? '' : v).trim();
+  if (!s) return 0;
+  var t = Date.parse(s);
+  return isNaN(t) ? 0 : t;
+}
+
+function pcbRowToBalance_(v) {
+  var sec = Number(v[1]);
+  if (!isFinite(sec)) sec = 0;
+  return {
+    kid: String(v[0] == null ? '' : v[0]).trim(),
+    remainingSec: Math.max(0, Math.round(sec)),
+    updatedAt: cellIso_(v[2]),
+    pc: String(v[3] == null ? '' : v[3]).trim()
+  };
+}
+
+function readPcBalances_() {
+  var sh = getSheet_(SHEET_PC_BALANCE, PCBAL_HEADERS);
+  var last = sh.getLastRow();
+  var out = {};
+  if (last < 2) return out;
+  var vals = sh.getRange(2, 1, last - 1, PCBAL_HEADERS.length).getValues();
+  for (var i = 0; i < vals.length; i++) {
+    var b = pcbRowToBalance_(vals[i]);
+    if (!b.kid) continue;
+    out[b.kid] = { remainingSec: b.remainingSec, updatedAt: b.updatedAt, pc: b.pc };
+  }
+  return out;
+}
+
+function savePcBalance_(bal) {
+  bal = (bal && typeof bal === 'object') ? bal : {};
+  var kid = String(bal.kid == null ? '' : bal.kid).replace(/\s+/g, ' ').trim().slice(0, 20);
+  if (!kid) return { ok: false, error: 'kid(이름)가 필요해요' };
+  var secNum = Number(bal.remainingSec);
+  if (!isFinite(secNum)) secNum = 0;
+  var remainingSec = Math.max(0, Math.round(secNum));
+  var nowIso = new Date().toISOString();
+  var rawUpd = (typeof bal.updatedAt === 'string') ? bal.updatedAt.trim() : '';
+  var inMs = pcbMs_(rawUpd);
+  var updatedAt = inMs > 0 ? new Date(inMs).toISOString() : nowIso;
+  inMs = pcbMs_(updatedAt) || inMs;
+  var pc = String(bal.pc == null ? '' : bal.pc).trim().slice(0, 20);
+
+  var sh = getSheet_(SHEET_PC_BALANCE, PCBAL_HEADERS);
+  var row = findRowByCol_(sh, 1, kid);
+  if (row > 0) {
+    var existing = pcbRowToBalance_(sh.getRange(row, 1, 1, PCBAL_HEADERS.length).getValues()[0]);
+    if (pcbMs_(existing.updatedAt) >= inMs) {
+      return { ok: true, skipped: true, balance: existing, serverTime: nowIso };   // 예전 요청은 최신 값을 덮어쓰지 않음
+    }
+  }
+  var saved = { kid: kid, remainingSec: remainingSec, updatedAt: updatedAt, pc: pc };
+  var target = row > 0 ? row : sh.getLastRow() + 1;
+  sh.getRange(target, 1).setNumberFormat('@');        // kid
+  sh.getRange(target, 3, 1, 2).setNumberFormat('@');  // updatedAt · pc 는 글자 그대로
+  sh.getRange(target, 1, 1, PCBAL_HEADERS.length).setValues([[kid, remainingSec, updatedAt, pc]]);
+  return { ok: true, balance: saved, serverTime: nowIso };
 }
