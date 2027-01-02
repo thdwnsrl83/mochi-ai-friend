@@ -39,8 +39,9 @@
  *  🔗 정산표 자동 연동 (2027-01-02) — 「핸드폰&태블릿」 결제(ptChips>0) 저장 시:
  *    · 정산 날짜 = 기록의 settleDate(아이앱 정산일)와 유효하면 그 날짜, 없으면 결제일 전날
  *      (itemsJson.settleDate 에 저장하고, readRecords_ 결과에 settleDate 키로 돌려줍니다)
- *    · 저장 직후 vacation-time 배포에 POST { action:'kioskSync', date:<정산 날짜>, kid:<who> } 를 보내
+ *    · 저장 직후 vacation-time 배포에 POST { action:'kioskSync', date:<정산 날짜>, kid:<who>, record:<방금 저장한 기록> } 를 보내
  *      Records 의 paid · kioskPaid · shortage · kioskAt 을 자동으로 갱신합니다(실패해도 기록 저장은 성공).
+ *      ※ 방금 저장한 기록은 같은 실행의 쓰기가 다른 실행에 바로 안 보일 수 있어 record 로 함께 넘깁니다.
  *    · 응답에 kioskSync:{ ok, date, kid, result } 가 추가됩니다. 기존 필드·동작은 그대로입니다.
  *
  * ※ 코드를 고친 뒤에는 [배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포] 로 다시 배포해야 반영됩니다.
@@ -327,8 +328,13 @@ function saveRecord_(rec) {
   sh.getRange(target, 2, 1, 2).setNumberFormat('@');           // date·time 열은 항상 문자열로 고정
   sh.getRange(target, 1, 1, REC_HEADERS.length).setValues([vals]);
   // 🔗 핸드폰&태블릿 결제면 정산표 자동 연동 — 실패해도 기록 저장은 성공
+  //    ※ 방금 저장한 이 기록은 같은 실행 안의 쓰기가 아직 다른 실행(pull)에 안 보일 수 있어서, 기록 내용을 함께 넘긴다.
   var kioskSync = null;
-  if (ptChips > 0) kioskSync = syncKioskSettlement_(kioskTargetDateOf_(date, settleDate), who, id);
+  if (ptChips > 0) {
+    kioskSync = syncKioskSettlement_(kioskTargetDateOf_(date, settleDate), who, id, {
+      id: id, date: date, who: who, ptChips: ptChips, paid: paidChips, settleDate: settleDate, ts: ts, updatedAt: updatedAt
+    });
+  }
   return { ok: true, id: id, row: target, new: row < 0, photoId: photoId, kioskSync: kioskSync, serverTime: new Date().toISOString() };
 }
 
@@ -433,9 +439,9 @@ function postToVacation_(payload) {
   }
 }
 
-function syncKioskSettlement_(targetDate, kid, recordId) {
+function syncKioskSettlement_(targetDate, kid, recordId, recordLite) {
   if (!targetDate) return { ok: false, skipped: true, error: 'no target date' };
-  var payload = { action: 'kioskSync', date: targetDate, kid: kid, source: 'chip-ledger', recordId: recordId || '' };
+  var payload = { action: 'kioskSync', date: targetDate, kid: kid, source: 'chip-ledger', recordId: recordId || '', record: recordLite || null };
   var last = null;
   for (var attempt = 0; attempt < KIOSK_SYNC_TRIES; attempt++) {
     try {

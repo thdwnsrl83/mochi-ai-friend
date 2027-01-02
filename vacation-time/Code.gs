@@ -88,8 +88,9 @@
  *   ※ 단어는 list 에 섞지 않습니다 — 앱은 assets 의 28단어(fallback)를 먼저 보여 주고 ?action=words 로 합칩니다.
  *
  *  v10 키오스크 결제 ↔ 정산표 자동 연동 (2027-01-02) — Additive ONLY
- *   - POST kioskSync { date?(정산 날짜 YYYY-MM-DD), kid?(선택) } : chip-ledger 가 「핸드폰&태블릿」 결제(ptChips>0)를
+ *   - POST kioskSync { date?(정산 날짜 YYYY-MM-DD), kid?(선택), record?(방금 저장한 기록) } : chip-ledger 가 「핸드폰&태블릿」 결제(ptChips>0)를
  *     저장할 때 호출. chip-ledger GET ?action=pull 로 장부를 읽어(UrlFetchApp) 그 정산 날짜의 Records 를 갱신한다.
+ *     방금 저장한 기록은 pull 에 바로 안 보일 수 있어 body.record 로 받아 목록에 합친다(같은 id 면 교체).
  *     정산 날짜 = 결제 기록의 settleDate(아이앱 정산일)가 유효하면 그 날짜, 없으면 결제일 전날.
  *     · 인정 금액 = 결제 1건당 min(ptChips, paid). 같은 아이·같은 정산 날짜에 ptChips·paid 가 같은 결제가
  *       10분 안에 겹치면(중복 저장·재시도) 1건만 센다 — 중복 기록은 지우지 않는다.
@@ -159,8 +160,9 @@ var LIST_CACHE_WRITE_ACTIONS = {
 };
 
 /* ── v10: 송이네 키오스크(chip-ledger) 「핸드폰&태블릿」 결제 ↔ 정산표 Records 자동 연동 ──
- *   POST { action:'kioskSync', date?:'YYYY-MM-DD'(정산 대상 날짜), kid?:'이솔'(선택) }
+ *   POST { action:'kioskSync', date?:'YYYY-MM-DD'(정산 대상 날짜), kid?:'이솔'(선택), record?:방금 저장한 결제 1건 }
  *     · chip-ledger 가 「핸드폰&태블릿」 결제(ptChips > 0)를 저장할 때 그 정산 날짜로 불러 줍니다.
+ *     · record 로 방금 저장한 기록을 함께 받으면 pull 목록에 합쳐 계산합니다(같은 실행의 쓰기가 pull 에 바로 안 보일 수 있음).
  *     · date 가 없으면 키오스크 결제 전체가 가리키는 정산 날짜를 한 번에 다시 계산합니다(수동 복구용).
  *   · 정산 날짜(kioskTargetDate_): 기록의 settleDate(아이앱 정산일)가 유효하면 그 날짜, 없으면 결제일 전날.
  *   · 인정 금액: 결제 1건당 min(ptChips, paid) — 실제로 낸 칩까지만. 같은 아이·같은 정산 날짜에
@@ -1573,6 +1575,28 @@ function kioskSync_(body) {
     all = fetchKioskRecords_();
   } catch (eFetch) {
     return { ok: false, action: 'kioskSync', error: '키오스크 장부를 불러오지 못했습니다: ' + String(eFetch && eFetch.message ? eFetch.message : eFetch), serverTime: nowIso };
+  }
+
+  // v10: 호출한 쪽(chip-ledger)이 방금 저장한 기록(body.record)을 함께 넘기면 목록에 합친다.
+  //   ※ 같은 실행에서 쓴 시트 행은 건너온 pull 에 아직 안 보일 수 있어서(읽기 지연) 그 기록은 body 로 받는다.
+  //     이미 목록에 있으면(같은 id) 건너온 값으로 교체해 새로 저장된 값(ptChips·paid)을 따른다.
+  if (body.record && typeof body.record === 'object' && body.record.id) {
+    var inId = String(body.record.id);
+    var inRec = {
+      id: inId,
+      date: normDate_(body.record.date),
+      who: String(body.record.who === undefined || body.record.who === null ? '' : body.record.who).trim(),
+      ptChips: Math.max(0, Math.round(Number(body.record.ptChips) || 0)),
+      paid: Math.max(0, Math.round(Number(body.record.paid) || 0)),
+      settleDate: normDate_(body.record.settleDate),
+      ts: Number(body.record.ts) || Date.parse(body.record.updatedAt || '') || 0,
+      updatedAt: String(body.record.updatedAt || '')
+    };
+    var replacedIn = false;
+    for (var mi = 0; mi < all.length; mi++) {
+      if (all[mi] && String(all[mi].id) === inId) { all[mi] = inRec; replacedIn = true; break; }
+    }
+    if (!replacedIn) all.push(inRec);
   }
 
   // 정산 날짜 → 아이 → [핸드폰&태블릿 결제] 로 모은다 (PC·TV·간식 기록은 제외)
