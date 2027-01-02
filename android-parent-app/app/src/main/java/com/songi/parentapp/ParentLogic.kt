@@ -273,6 +273,96 @@ fun phoneSettleState(date: String, rec: SettleRec?, nowMs: Long): PhoneSettle {
     return PhoneSettle.WAITING
 }
 
+/* ─────────────────────────── 1탭 v1.11: 미정산 내역 ─────────────────────────── */
+
+/** 미정산 1건 — date < 오늘(KST) · !paid · payoutChips > 0 */
+data class UnpaidItem(
+    val date: String,
+    val kid: String,
+    val minutes: Int,
+    val overMin: Int,
+    val payoutChips: Int
+)
+
+data class UnpaidSummary(val count: Int, val totalChips: Int)
+
+/**
+ * 미정산 내역만 추린다 (정산완료 · 0칩 자동완료 · 오늘·미래 · 0칩 초과 없음은 제외).
+ *  - Records 행이 있으면 그 행의 minutes · overMin · payoutChips 를 쓰고 paid == true 면 뺸다.
+ *  - Records 행이 없고 deviceUsage 만 있는 지난 날은 핸드폰+태블릿 합산 분으로 calcChips 계산해 넣는다.
+ *  - 정렬: 날짜 최신순 → 아이 순서(이산·이서·이설·이수·이솔)
+ */
+fun unpaidSettleItems(
+    records: List<SettleRec>,
+    usage: List<DeviceUse>,
+    config: VacationConfig,
+    kidFilter: String,
+    today: String
+): List<UnpaidItem> {
+    val t = today.trim()
+    if (!YMD_RE.matches(t) || !validDateStr(t)) return emptyList()
+    data class Key(val date: String, val kid: String)
+    val recByKey = HashMap<Key, SettleRec>()
+    for (r in records) recByKey[Key(r.date.trim(), r.kid.trim())] = r
+    val usageMin = HashMap<Key, Int>()
+    for (u in usage) {
+        val k = u.kid.trim()
+        if (k !in K.KIDS) continue
+        val key = Key(u.date.trim(), k)
+        usageMin[key] = (usageMin[key] ?: 0) + Math.max(0, u.minutes)
+    }
+    val keys = LinkedHashSet<Key>()
+    keys.addAll(recByKey.keys)
+    keys.addAll(usageMin.keys)
+    val out = ArrayList<UnpaidItem>()
+    for (key in keys) {
+        val d = key.date
+        val kid = key.kid
+        if (!YMD_RE.matches(d) || !validDateStr(d)) continue
+        if (!(d < t)) continue                           // 오늘·미래는 제외
+        if (kid !in K.KIDS) continue
+        if (kidFilter != K.ALL && kid != kidFilter) continue
+        val rec = recByKey[key]
+        if (rec != null) {
+            if (rec.paid) continue
+            if (rec.payoutChips <= 0) continue
+            out.add(UnpaidItem(d, kid, rec.minutes, rec.overMin, rec.payoutChips))
+        } else {
+            val min = usageMin[key] ?: 0
+            if (min <= 0) continue
+            val c = calcChips(min, config)
+            if (c.payoutChips <= 0) continue
+            out.add(UnpaidItem(d, kid, min, c.overMin, c.payoutChips))
+        }
+    }
+    out.sortWith(compareByDescending<UnpaidItem> { it.date }.thenBy { K.KIDS.indexOf(it.kid).let { i -> if (i < 0) 99 else i } })
+    return out
+}
+
+fun unpaidSummary(items: List<UnpaidItem>): UnpaidSummary =
+    UnpaidSummary(items.size, items.sumOf { Math.max(0, it.payoutChips) })
+
+/** "2027-01-01" → "1월 1일 (금)" (미정산 내역 날짜 · 잘못된 날짜면 원문) */
+fun unpaidDateLabel(date: String): String {
+    val d = try {
+        LocalDate.parse(date.trim())
+    } catch (_: Throwable) {
+        return date
+    }
+    val w = arrayOf("월", "화", "수", "목", "금", "토", "일")[d.dayOfWeek.value - 1]
+    return "${d.monthValue}월 ${d.dayOfMonth}일 ($w)"
+}
+
+/** "1월 1일 (금) · 이솔" */
+fun unpaidItemTitle(it: UnpaidItem): String = "${unpaidDateLabel(it.date)} · ${it.kid}"
+
+/** "6시간 55분 (초과 235분)" */
+fun unpaidItemDetail(it: UnpaidItem): String = "${fmtMin(it.minutes)} (초과 ${it.overMin}분)"
+
+/** 한 줄 요약 예: "1월 1일 (금) · 이솔 · 6시간 55분 (초과 235분) · 3,900칩 · 미정산" */
+fun unpaidItemText(it: UnpaidItem): String =
+    "${unpaidItemTitle(it)} · ${unpaidItemDetail(it)} · ${fmtNum(it.payoutChips)}칩 · 미정산"
+
 /* ─────────────────────────── 1탭 v1.2: 앱별 사용시간 · 타임라인 ─────────────────────────── */
 
 object DeviceFilter {
@@ -756,7 +846,45 @@ fun kioskSummary(records: List<ChipRecord>): KioskSummary {
     return KioskSummary(records.size, need, paid, inCnt.toList(), chCnt.toList())
 }
 
-/** chip-ledger itemsSummary 와 같은 내역 한 줄 */
+/**
+ * v1.11 — 「핸드폰&태블릿」 정산 대상 날짜.
+ *  - settleDate(아이앱 정산일)가 YYYY-MM-DD 로 유효하고 결제일 이하이면 그 날짜
+ *  - 없거나 유효하지 않으면 결제일 전날 (chip-ledger ptSettleDateOf · vacation-time kioskTargetDate_ 와 같은 규칙)
+ *  - 결제일이 YYYY-MM-DD 로 유효하지 않으면 ''
+ */
+private val YMD_RE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
+fun ptSettleDateOf(date: String, settleDate: String?): String {
+    val d = date.trim()
+    if (!YMD_RE.matches(d) || !validDateStr(d)) return ""
+    val sd = (settleDate ?: "").trim()
+    if (YMD_RE.matches(sd) && validDateStr(sd) && sd <= d) return sd
+    return plusDays(d, -1)
+}
+
+/** "2027-01-01" → "1월1일" (칩 구매내역 요약 날짜 · 잘못된 날짜면 "") */
+fun fmtSettleDateCompact(date: String): String {
+    val d = try {
+        LocalDate.parse(date.trim())
+    } catch (_: Throwable) {
+        return ""
+    }
+    return "${d.monthValue}월${d.dayOfMonth}일"
+}
+
+/**
+ * v1.11 — 키오스크 「핸드폰&태블릿」 내역 문구.
+ *  예: "1월1일 핸드폰 초과시간 (1시간 36분 · 1,600칩)"
+ *  날짜를 만들 수 없으면 예전 문구 "핸드폰&태블릿 (…)" 로 보여 준다.
+ */
+fun ptSummaryText(r: ChipRecord): String {
+    val c = Math.max(0, r.ptChips)
+    val sd = fmtSettleDateCompact(ptSettleDateOf(r.date, r.settleDate))
+    val head = if (sd.isNotEmpty()) "$sd 핸드폰 초과시간" else "핸드폰&태블릿"
+    return "$head (${fmtMin(chipsToMinutes(c))} · ${fmtNum(c)}칩)"
+}
+
+/** chip-ledger itemsSummary 와 같은 내역 한 줄 (PC·TV·간식은 기존 그대로, 핸드폰&태블릿은 v1.11 날짜 문구) */
 fun itemsSummary(r: ChipRecord): String {
     val parts = ArrayList<String>()
     val m = r.minutes
@@ -765,7 +893,7 @@ fun itemsSummary(r: ChipRecord): String {
     val tb = m.getOrNull(2) ?: 0
     val tv = m.getOrNull(3) ?: 0
     if (pc > 0) parts.add("PC ${pc}분")
-    if (r.ptChips > 0) parts.add("핸드폰&태블릿 (${fmtMin(chipsToMinutes(r.ptChips))} · ${fmtNum(r.ptChips)}칩)")
+    if (r.ptChips > 0) parts.add(ptSummaryText(r))
     if (ph > 0) parts.add("핸드폰 ${ph}분")
     if (tb > 0) parts.add("태블릿 ${tb}분")
     if (tv > 0) parts.add("TV ${tv}분")

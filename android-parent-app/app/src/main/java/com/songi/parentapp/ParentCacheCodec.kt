@@ -55,7 +55,8 @@ object ParentCacheCodec {
             lines.add(
                 line(
                     "REC", r.date, r.kid, r.minutes.toString(), r.overMin.toString(), r.exactChips.toString(),
-                    r.payoutChips.toString(), r.paid.toString(), r.confirmed.toString(), r.updatedAt
+                    r.payoutChips.toString(), r.paid.toString(), r.confirmed.toString(), r.updatedAt,
+                    r.kioskPaid.toString(), r.shortage.toString(), r.kioskAt, r.autoZeroPaid.toString()
                 )
             )
         }
@@ -108,7 +109,7 @@ object ParentCacheCodec {
                     joinNested(r.snacks.map { listOf(it.label, it.chips.toString()) }),
                     r.chips.joinToString(","), change,
                     r.needed.toString(), r.paid.toString(), r.changeChips.toString(), r.changeBreakdown,
-                    r.photoId, r.photoUrl, r.updatedAt
+                    r.photoId, r.photoUrl, r.updatedAt, r.settleDate
                 )
             )
         }
@@ -166,7 +167,11 @@ object ParentCacheCodec {
                         SettleRec(
                             date = f[1], kid = f[2], minutes = f[3].toIntOrNull() ?: 0, overMin = f[4].toIntOrNull() ?: 0,
                             exactChips = f[5].toIntOrNull() ?: 0, payoutChips = f[6].toIntOrNull() ?: 0,
-                            paid = f[7].toBoolean(), confirmed = f[8].toBoolean(), updatedAt = f.getOrElse(9) { "" }
+                            paid = f[7].toBoolean(), confirmed = f[8].toBoolean(), updatedAt = f.getOrElse(9) { "" },
+                            kioskPaid = f.getOrElse(10) { "0" }.toIntOrNull() ?: 0,
+                            shortage = f.getOrElse(11) { "0" }.toIntOrNull() ?: 0,
+                            kioskAt = f.getOrElse(12) { "" },
+                            autoZeroPaid = f.getOrElse(13) { "false" }.toBoolean()
                         )
                     )
                     "DEV" -> deviceUsage.add(
@@ -234,7 +239,8 @@ object ParentCacheCodec {
                                 chips = chips, change = change,
                                 needed = f.getOrElse(11) { "0" }.toIntOrNull() ?: 0, paid = f.getOrElse(12) { "0" }.toIntOrNull() ?: 0,
                                 changeChips = f.getOrElse(13) { "0" }.toIntOrNull() ?: 0, changeBreakdown = f.getOrElse(14) { "" },
-                                photoId = f.getOrElse(15) { "" }, photoUrl = f.getOrElse(16) { "" }, updatedAt = f.getOrElse(17) { "" }
+                                photoId = f.getOrElse(15) { "" }, photoUrl = f.getOrElse(16) { "" }, updatedAt = f.getOrElse(17) { "" },
+                                settleDate = f.getOrElse(18) { "" }
                             )
                         )
                     }

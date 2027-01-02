@@ -22,7 +22,7 @@ object ParentsApi {
     const val KIOSK_WEB_URL =
         "https://thdwnsrl83.github.io/mochi-ai-friend/chip-ledger/?api=https%3A%2F%2Fscript.google.com%2Fmacros%2Fs%2FAKfycbxWe_IBdDIw94ZghFTvZvk6YpR87PZhNLDjjA6CsXTWKUZgQnX9bwbTQewSvwl1LaXq%2Fexec"
 
-    private const val UA = "SongiParentApp/1.10"
+    private const val UA = "SongiParentApp/1.11"
 
     /** v1.4: GET ?action=words 결과 */
     data class WordsResult(val ok: Boolean, val words: List<RemoteWord>, val error: String)
@@ -111,7 +111,11 @@ object ParentsApi {
                         payoutChips = o.optInt("payoutChips", 0),
                         paid = optBool(o, "paid"),
                         confirmed = optBool(o, "confirmed"),
-                        updatedAt = o.optString("updatedAt", "")
+                        updatedAt = o.optString("updatedAt", ""),
+                        kioskPaid = o.optInt("kioskPaid", 0),
+                        shortage = o.optInt("shortage", 0),
+                        kioskAt = o.optString("kioskAt", ""),
+                        autoZeroPaid = optBool(o, "autoZeroPaid")
                     )
                 )
             }
@@ -415,11 +419,27 @@ object ParentsApi {
                     changeBreakdown = o.optString("changeBreakdown", ""),
                     photoId = o.optString("photoId", ""),
                     photoUrl = o.optString("photoUrl", ""),
-                    updatedAt = o.optString("updatedAt", "")
+                    updatedAt = o.optString("updatedAt", ""),
+                    settleDate = extractSettleDate(o)
                 )
             )
         }
         return out
+    }
+
+    /** v1.11 — 기록의 정산 대상 날짜: 최상위 settleDate 우선, 없으면 itemsJson(또는 items).settleDate */
+    private fun extractSettleDate(o: JSONObject): String {
+        val direct = o.optString("settleDate", "").trim()
+        if (direct.isNotEmpty()) return direct
+        val raw = o.opt("itemsJson")
+        val jo: JSONObject? = when (raw) {
+            is JSONObject -> raw
+            is String -> if (raw.trim().startsWith("{")) runCatching { JSONObject(raw) }.getOrNull() else null
+            else -> null
+        }
+        val fromItems = jo?.optString("settleDate", "")?.trim() ?: ""
+        if (fromItems.isNotEmpty()) return fromItems
+        return o.optJSONObject("items")?.optString("settleDate", "")?.trim() ?: ""
     }
 
     private fun parseSnacks(arr: JSONArray?): List<SnackMenu> {

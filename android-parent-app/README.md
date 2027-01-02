@@ -1,13 +1,33 @@
-# 우리집 부모님 (SongiParentApp.apk) v1.10
+# 우리집 부모님 (SongiParentApp.apk) v1.11
 
 다섯 아이(이산·이서·이설·이수·이솔)의 **가족 현황을 한눈에 보고 고치는 부모님 전용 안드로이드 앱**.
 애들용 「우리집 통합어플」(`com.songi.timetracker`)과 **별도 패키지**(`com.songi.parentapp`)라서
 같은 폰에 동시에 설치할 수 있고, 같은 debug 키스토어(`/workspace/.android/debug.keystore`, SHA-256 `48953edf…`)로 서명한다.
 
 - 패키지: `com.songi.parentapp` · 앱 이름: `우리집 부모님` · minSdk 26 / targetSdk 34
-- 버전: **v1.10** (`versionCode 11`, `versionName 1.10`) — v1.9 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·타임라인 설치/삭제 배지·전체화면 동선 지도·키오스크 칩 배지 자동 줄바꿈(`FlowLayout`)·PC 기록 행 오른쪽 시각(`HH:mm` + `MM. dd.`) 그대로 + **🕒 PC `최근 사용 기록` 의 `사용 시작·일시정지·종료` 행 시각 옆에 남은 시간만(`· 남은 HH:MM:SS`, 사용 시간 없음)** + **🪙 용돈기입장 내역 각 줄에 `제외` 체크박스(로컬 저장 · 통계 계산에서만 제외)**
+- 버전: **v1.11** (`versionCode 12`, `versionName 1.11`) — v1.10 의 7탭·Optimistic UI·캐시·Words·시험지 PDF·타임라인 설치/삭제 배지·전체화면 동선 지도·키오스크 칩 배지 자동 줄바꿈(`FlowLayout`)·PC 기록 행 오른쪽 시각·PC 최근 기록 남은 시간만·용돈기입장 `제외` 체크박스 그대로 + **🛒 키오스크 구매내역 「핸드폰&태블릿」 문구를 `{M}월{d}일 핸드폰 초과시간 (시간 · 칩칩)` 으로(settleDate 규칙)** + **📱 `핸드폰 사용시간` 탭 상단 전환 탭 `일별 사용시간` | `미정산 내역`(정말 미정산인 지난 날만 · 아이 필터 · `미정산 N건 · 합계 X,XXX칩`)**
 - 권한: **INTERNET 만** (사용정보 접근·시스템 설정 수정·카메라·위치 없음 — 지도는 WebView 로만 표시)
 - 실시간 백엔드: `vacation-time` Apps Script(배포 ID `AKfycbw_p1zPCKO…`, **버전 8** — list 15초 캐시+무효화 · saveSchedule 클라이언트 id 채택 · `Words` 탭/`?action=words` 60초 캐시 · 위치 전용 경량 `?action=locations`) + `chip-ledger` Apps Script(`AKfycbxWe_IBdDIw9…`, 변경 없음)
+
+## v1.11 변경 (2027-01-02)
+
+- **🛒 키오스크 구매내역 「핸드폰&태블릿」 정산 대상 날짜 표시 (Code.gs · chip-ledger 웹 무변경)**
+  - 사용자 지정 문구: `1월1일 핸드폰 초과시간 (1시간 36분 · 1,600칩)` — 일반 형식 `{M}월{d}일 핸드폰 초과시간 ({시간} · {칩}칩)`.
+  - 날짜 규칙은 `chip-ledger ptSettleDateOf` · `vacation-time kioskTargetDate_` 와 1:1 동일: 기록의 `settleDate`(최상위 우선, 없으면 `itemsJson.settleDate`)가 `YYYY-MM-DD` 로 유효하고 결제일 `date` 이하이면 그 날짜, 없거나 유효하지 않으면 결제일 전날. 예) `2027-01-02` → `2027-01-01` → `1월1일`. 연도 경계 `2027-01-01` → `2026-12-31` → `12월31일`.
+  - **PC / TV / 간식 / 과거 핸드폰·태블릿 분** 표시 문구는 기존 그대로. 날짜가 깨진 기록만 예전 문구 `핸드폰&태블릿 (…)` 로 폴백.
+  - `Models.ChipRecord.settleDate: String = ""` 추가 · `ParentsApi.parseRecords` 가 `settleDate` → `itemsJson.settleDate` → `items.settleDate` 순으로 추출 · `ParentCacheCodec` KREC 18번 칸에 저장(옛 17칸 캐시는 `""`). 편집(`update`)은 `settleDate` 를 보내지 않아 Code.gs 가 기존 값을 보존.
+  - 순수 로직: `ptSettleDateOf(date, settleDate)` · `fmtSettleDateCompact(date)` · `ptSummaryText(r)` — `itemsSummary(r)` 의 `ptChips > 0` 부분만 교체.
+- **📱 `핸드폰 사용시간` 탭 상단 전환 탭 — `일별 사용시간` | `미정산 내역`**
+  - `미정산 내역` 에는 **정말 미정산인 것만**: `date < 오늘(KST)` 이면서 `!paid && payoutChips > 0`. (정산완료 ✓ · 0칩 자동완료 ✓ · 부분 납부 배지 등은 모두 제외 — 별도 상태 배지 없이 `미정산` 하나)
+  - **기록(`records[]`) 행이 없고 `deviceUsage` 만 있는 지난 날도 포함** — 핸드폰+태블릿 분을 합산해 `calcChips` 로 `overMin · payoutChips` 계산. 예) 2027-01-02 기준 1/1 이서 296분 → 1,900칩 · 이솔 415분 → 3,900칩, 12/31 이산 기록 1,900칩 → 3건 합계 7,700칩.
+  - 필터는 기존 상단 `전체 | 이산·이서·이설·이수·이솔` 알약 그대로. 상단 요약 1줄 `미정산 N건 · 합계 X,XXX칩`, 0건이면 `미정산 내역이 없어요! 🎉`.
+  - 각 항목: `1월 1일 (금) · 이솔`(제목) / `6시간 55분 (초과 235분)`(상세) / `3,900칩` / 빨간 `미정산` 배지.
+  - **추가 네트워크 조회 없음** — 기존 `refreshAll` 의 `vacation-time ?action=list` 응답(`records` · `deviceUsage` · `config`)만 사용. `SettleRec` 에 `kioskPaid · shortage · kioskAt · autoZeroPaid`(기본값) 파싱 · `ParentCacheCodec` REC 10~13번 칸 추가(옛 9칸 캐시는 기본값).
+  - 순수 로직: `UnpaidItem` · `UnpaidSummary` · `unpaidSettleItems(records, usage, config, kidFilter, today)` · `unpaidSummary(items)` · `unpaidDateLabel` · `unpaidItemTitle` · `unpaidItemDetail` · `unpaidItemText`. `renderPhone` 은 `phoneMode == "unpaid"` 일 때 `DateBar` 를 숨기고 `renderUnpaid(v)` 를 그린다.
+  - `일별 사용시간` · 수정/삭제 · 정산완료 체크 · PC · 용돈기입장 제외 · 영단어 · 카카오맵 등 기존 기능 100% 보존. UA `SongiParentApp/1.11`.
+- APK: `/workspace/downloads/SongiParentApp.apk` (== `SongiParentApp-v1.11.apk`) — `versionCode 12` / `versionName 1.11` / 7,085,562 bytes / 서명 SHA-256 `48953edf…2dcb06`(v1.10 과 동일 → 덮어쓰기 설치) / 파일 SHA-256 `c2bb3e27f5a2b5d84bb11e41ce8c2a73fb6f50ea6ad12e62c9020f381f756fed`.
+- Drive: `우리집 PC방 컨트롤러`(`1oENjzOwkddBN943Nc-tBTsxonuxeufO9`) 에 `SongiParentApp-v1.11.apk`(`1fa7qhmSZVcnq51FfaADzI-XYalQyHNHx`) 업로드 · 재다운로드 SHA-256 일치 · 구버전 `SongiParentApp-v1.10.apk`(`1b6ARJcXh07i5q3X3pIRRiIplAwwtzN0A`) 휴지통 이동.
+- 검증: `work/apk-parent-v111-verify/ParentV111LogicTest.kt` **56/56 OK**(settleDate 있음/없음/미래 무시/연도 경계/형식 오류 · 문구 정확 일치 · PC·TV·간식 무영향 · 미정산 조건/기록 없는 날 deviceUsage 합산/아이 필터/라이브 모양 3건 7,700칩/0건/exact 모드 · 캐시 왕복·옛 캐시 호환) · 회귀 `PcRowTextTest` 116/116 · `AllowanceExcludeTest` 45/45 · `FlowLogicTest` 49/49 · `PcRowStampTest` 32/32 · `verify_apk_parent_v111.py` **60/60 OK**(aapt2 · apksigner 서명 일치 · 빌드 소스 diff 없음 · 소스 정적 · dex 문자열). **실기기 렌더링은 검증 못 함** — 코드·계산·정적 검증만.
 
 ## v1.10 변경 (2027-01-01)
 

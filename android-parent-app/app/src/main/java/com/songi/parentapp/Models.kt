@@ -17,7 +17,13 @@ data class SettleRec(
     val payoutChips: Int,
     val paid: Boolean,
     val confirmed: Boolean,
-    val updatedAt: String
+    val updatedAt: String,
+    /** v1.11 — 키오스크 「핸드폰&태블릿」 결제 자동 연동 정보 (vacation-time list records[]) */
+    val kioskPaid: Int = 0,
+    val shortage: Int = 0,
+    val kioskAt: String = "",
+    /** v1.11 — 지난 날 0칩 자동 정산완료 합성 행 여부 */
+    val autoZeroPaid: Boolean = false
 )
 
 /** v1.2 — 기기(DeviceUsage)가 함께 보내온 앱별 사용시간 합계 한 줄 [{app, sec, inst, del}] */
@@ -132,7 +138,9 @@ data class ChipRecord(
     val changeBreakdown: String,
     val photoId: String,
     val photoUrl: String,
-    val updatedAt: String
+    val updatedAt: String,
+    /** v1.11 — 「핸드폰&태블릿」 정산 대상 날짜(아이앱 정산일, YYYY-MM-DD). 없으면 '' → 결제일 전날 */
+    val settleDate: String = ""
 )
 
 data class SnackMenu(

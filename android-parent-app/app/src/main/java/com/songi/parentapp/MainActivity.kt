@@ -95,6 +95,8 @@ class MainActivity : AppCompatActivity() {
     /* ── 1탭 핸드폰 사용시간 ── */
     private var phoneDate = Ui.todayStr()
     private var phoneKid = K.ALL
+    /** v1.11 — 1탭 상단 전환 탭: "days"(일별 사용시간) | "unpaid"(미정산 내역) */
+    private var phoneMode = "days"
     /** v1.2 — 아이를 선택했을 때만 보이는 세부 카드 상태 */
     private var phoneDetailTab = "apps"        // "apps"(📊 앱별 사용시간) | "timeline"(🕒 타임라인)
     private var phoneNewest = false            // 타임라인: false=시간순, true=최신순
@@ -886,6 +888,18 @@ class MainActivity : AppCompatActivity() {
         }
         addV(col, phonePill.root, 8)
 
+        // v1.11 — 일별 사용시간 | 미정산 내역 전환 탭
+        val modeSeg = SegTabs(
+            this,
+            listOf("일별 사용시간", "미정산 내역"),
+            listOf("days", "unpaid"),
+            phoneMode
+        ) { v ->
+            phoneMode = v
+            renderPhone()
+        }
+        addV(col, modeSeg.root, 6)
+
         phoneBar = DateBarView(this, phoneDate, Ui.todayStr()) { d ->
             phoneDate = d
             renderPhone()
@@ -900,6 +914,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderPhone() {
+        phoneBar.root.visibility = if (phoneMode == "days") View.VISIBLE else View.GONE
         val v = vac ?: run {
             phoneBox.removeAllViews()
             phoneBox.addView(Ui.text(this, "불러오는 중…", 14f, R.color.text_secondary).apply { setPadding(0, dp(20), 0, 0) })
@@ -907,6 +922,11 @@ class MainActivity : AppCompatActivity() {
         }
         val cfg = v.config
         phoneRule.text = "무료 ${cfg.freeMin}분 · 초과 30분당 ${cfg.chipPer30}칩 · ${if (cfg.payoutMode == "exact") "정확 칩" else "100칩 단위 반올림"} · 매일 밤 9시 정산"
+
+        if (phoneMode == "unpaid") {
+            renderUnpaid(v)
+            return
+        }
 
         val now = System.currentTimeMillis()
         val days = phoneDays(phoneDate, v.deviceUsage, phoneKid, onlyWithData = true)
@@ -984,6 +1004,57 @@ class MainActivity : AppCompatActivity() {
                 dlp.topMargin = dp(10)
                 phoneBox.addView(buildPhoneDetailCard(day, v), dlp)
             }
+        }
+    }
+
+    /* ── 1탭 v1.11 — 미정산 내역 (date < 오늘 KST · !paid · payoutChips > 0 만) ── */
+
+    private fun renderUnpaid(v: VacationData) {
+        phoneBox.removeAllViews()
+        val items = unpaidSettleItems(v.records, v.deviceUsage, v.config, phoneKid, Ui.todayStr())
+        val sum = unpaidSummary(items)
+
+        val sc = card(18, 14)
+        sc.addView(Ui.text(this, "미정산 내역", 13f, R.color.text_secondary, true))
+        sc.addView(
+            Ui.text(this, "미정산 ${sum.count}건 · 합계 ${fmtNum(sum.totalChips)}칩", 19f, if (sum.count > 0) R.color.warn_text else R.color.green_900, true).apply {
+                setPadding(0, dp(3), 0, 0)
+            }
+        )
+        sc.addView(Ui.text(this, "지난 날 기록 중 아직 정산하지 않은 내역만 보여요", 12f, R.color.text_muted).apply {
+            setPadding(0, dp(4), 0, 0)
+        })
+        phoneBox.addView(sc)
+
+        if (items.isEmpty()) {
+            val c = card(18, 18)
+            c.addView(Ui.text(this, "미정산 내역이 없어요! 🎉", 16f, R.color.green_900, true))
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = dp(10)
+            phoneBox.addView(c, lp)
+            return
+        }
+
+        for (it in items) {
+            val c = card(18, 14)
+            val top = hRow()
+            top.addView(
+                Ui.text(this, unpaidItemTitle(it), 15.5f, R.color.text_primary, true),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+            val badge = Ui.badge(this, R.color.red_100, R.color.red_600)
+            badge.text = "미정산"
+            top.addView(badge)
+            c.addView(top)
+            c.addView(Ui.text(this, unpaidItemDetail(it), 14f, R.color.text_secondary).apply {
+                setPadding(0, dp(6), 0, 0)
+            })
+            c.addView(Ui.text(this, "${fmtNum(it.payoutChips)}칩", 18f, R.color.green_900, true).apply {
+                setPadding(0, dp(4), 0, 0)
+            })
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = dp(10)
+            phoneBox.addView(c, lp)
         }
     }
 
