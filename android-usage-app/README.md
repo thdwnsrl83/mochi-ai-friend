@@ -6,9 +6,25 @@
 v1.2 부터는 하단 탭 3개로 **정산 확인**(확정된 내 정산 내역·`칩 내고 정산완료`)과 **키오스크**(chip-ledger WebView)까지 한 앱에 들어 있다.
 
 - 패키지: `com.songi.timetracker` · 앱 이름: `우리집 통합어플` · minSdk 26 / targetSdk 34
-- 버전: **v2.10** (`versionCode 14`, `versionName 2.10`) — v1.0~v2.9는 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`), **v2.10부터는 정식 릴리스 키스토어(`CN=Songi Family Apps, O=Songi Family, C=KR`, 인증서 SHA-256 `71a95cbe…bb5f9e`)로 서명한 릴리스 빌드(`debuggable=false`, v1+v2+v3 서명)**
-  - ⚠️ 서명 키가 달라 v2.9 이하 위로 덮어쓰기 설치는 안 된다 — 먼저 기존 앱을 지우고 v2.10을 설치해야 한다.
+- 버전: **v2.11** (`versionCode 15`, `versionName 2.11`) — v1.0~v2.9, v2.11은 debug 키스토어(인증서 SHA-256 `48953edf…2dcb06`), **v2.10만** 정식 릴리스 키스토어(`CN=Songi Family Apps, O=Songi Family, C=KR`, 인증서 SHA-256 `71a95cbe…bb5f9e`)로 서명한 릴리스 빌드(`debuggable=false`, v1+v2+v3 서명)
+  - ⚠️ v2.10은 정식 키라 v2.9 이하 위로 덮어쓰기 설치가 안 된다 — **아이들 폰에 깔린 v2.9 를 덮어쓰는 업데이트용은 v2.11**(v2.9와 같은 debug 키, `versionCode 15` → 덮어쓰기 가능).
   - 릴리스 키스토어·비밀번호(`keystore.properties`)는 저장소에 넣지 않는다(gitignore). 로컬 `work/android-release-keystore/`에만 보관.
+
+## v2.11 변경 (2027-01-02)
+
+- **🎮 Roblox 등 게임/장시간 앱 사용시간 누락 수정** (2027-01-02 `이설 폰`: Family Link `Roblox 1시간 4분` vs 우리 앱 `10초` — 서버 timeline 에는 `11:02 Roblox 2초`·`11:35 Roblox 9초`만 찍히고 `11:02~12:07` 65분이 통째로 빔).
+  - **원인** — `UsageCollector` 의 이벤트 재생이 `ACTIVITY_PAUSED`/`ACTIVITY_STOPPED`/`KEYGUARD_SHOWN` 한 번에 `fgPkg = null`(· `screenOn = false`) 로 세션을 지워 버렸다. 게임은 서브 액티비티·오버레이·게임부스터·잠금화면으로 중간에 pause 이벤트가 튀고, **예전 액티비티의 PAUSED 가 새 액티비티의 RESUMED 뒤에 늦게 도착**하면 앞 앱 세션을 통째로 닫아 버려 그 뒤 30분~1시간을 버렸다.
+  - **`UsageEventLogic.kt`**(순수 Kotlin 상태 기계 · Android 의존 없음 · JVM 단위 테스트 대상)로 재생 로직을 분리:
+    - ① **6시간 lookback** — `usm.queryEvents(start - 6h, end)` 로 start 시점의 `screenOn`·`fgPkg`·일시정지 상태를 복원(자정 넘긴 세션 누락 방지). 시간 합산은 반드시 `[start, end]` 로 clamp.
+    - ② **일시정지 모델** — `ACTIVITY_PAUSED`/`STOPPED` 로 닫혀도 다른 앱의 `ACTIVITY_RESUMED` 가 오지 않았으면 일시정지로 기억하고, 같은 패키지의 `USER_INTERACTION(7)` · `ACTIVITY_RESUMED` · `KEYGUARD_HIDDEN` 이 이어지면 `[pendingAt, 복귀]` 구간을 이어서 복구.
+    - ③ **`KEYGUARD_SHOWN` 구분** — 화면이 켜진 채일 수도 있는 이벤트라 `screenOn` 을 끄지 않는다(진짜 화면 꺼짐은 `SCREEN_NON_INTERACTIVE`/`DEVICE_SHUTDOWN` 뿐). 잠금이 `KEYGUARD_GRACE_MS`(30초) 안에 풀리면 그 구간까지 복구, 오래 유지되면 잠금 화면 시간은 세지 않는다.
+    - ④ **서브 액티비티 방어** — 같은 패키지 안에서 다른 액티비티(`className`)가 RESUMED 된 뒤 예전 액티비티의 PAUSED/STOPPED 가 늦게 와도 지금 세션을 닫지 않는다.
+    - ⑤ **유령 시간 금지** — `SCREEN_NON_INTERACTIVE` 에서 세션을 닫고 일시정지·잠금 복구 후보를 모두 버린다. `SCREEN_NON_INTERACTIVE → SCREEN_INTERACTIVE` 사이(밤새 화면 꺼짐 등)는 절대 세지 않는다.
+    - ⑥ **오늘 끝마무리** — 수집 시점이 오늘이고 `PowerManager.isInteractive == true` 면 화면 꺼짐 이벤트 없이 이벤트가 끊겨도 `end` 까지 안전하게 잇는다(지난 날짜는 추정하지 않는다).
+  - 제외 규칙(우리집 통합어플 · 홈 · 시스템UI · 설정 · 설치기/권한 대화상자) · 전화·문자 분리 · `apps`/`timeline`/`UsageCache`/`PackageEventsReceiver`/`LocationCollector`/`Words`/`Schedules` 등 기존 기능은 **그대로**. UA `PhoneUsageTracker/2.11`.
+  - **빌드** — v2.9 와 **같은 debug 서명 키**(`48953edf…2dcb06`, `versionCode 15`) → 아이들 폰에 깔린 v2.9 위로 덮어쓰기 설치 가능.
+  - APK: `/workspace/downloads/PhoneUsageTracker-v2.11.apk` — `versionCode 15` / `versionName 2.11` / 서명 인증서 SHA-256 `48953edf…2dcb06`(v2.9와 동일 · v2 서명) / 크기 7,483,085바이트 / SHA-256 `0d046af1…d8b4826b`.
+  - 검증: `work/apk-v211-verify/UsageEventLogicTest.kt` 88/88 OK (시나리오 A 이설 폰 재현 65분 · B 화면 꺼짐 유령 0 · C 자정 넘김 20분 · D 앱 전환 · E 우리 앱 제외 · KEYGUARD · lookback clamp 등) · `verify_apk_v211.py` 정적 검증 · 회귀 `work/apk-v29-verify` 48/48 OK. 실기기 확인은 남아 있음.
 
 ## v2.10 변경 (2027-01-01)
 
@@ -210,7 +226,7 @@ gh run download <run-id> -R thdwnsrl83/mochi-ai-friend -n SongiTimeTracker-apk -
    - 권한 통과 후 기기 주인(`누구 기기인가요?`)을 아직 고르지 않았으면 최초 1회 선택창을 띄운다.
 2. **오늘 실제 앱 사용시간** — `UsageStatsManager.queryEvents()` 로 00:00~현재(Asia/Seoul) 구간을 계산.
    - `ACTIVITY_RESUMED`(하위 버전 `MOVE_TO_FOREGROUND`) / `ACTIVITY_PAUSED`(`MOVE_TO_BACKGROUND`)·`ACTIVITY_STOPPED` 로 앱이 앞에 있는 구간을 재고,
-     `SCREEN_NON_INTERACTIVE`·`KEYGUARD_SHOWN` 에서 끊고 `SCREEN_INTERACTIVE`·`KEYGUARD_HIDDEN` 에서 다시 잇는다.
+     `SCREEN_NON_INTERACTIVE` 에서 끊고 `SCREEN_INTERACTIVE` 에서 다시 잇는다. (v2.11 부터는 `UsageEventLogic.kt` — 아래 v2.11 참고: `KEYGUARD_SHOWN` 은 화면 꺼짐과 구분, 6시간 lookback, 일시정지 복구)
    - **빼는 것**: 전화(통화) 앱 · 기본 문자(SMS/MMS) 앱, 시스템UI(`com.android.systemui`), 기본 홈 런처(CATEGORY_HOME),
      설정, 패키지 인스톨러/권한 대화상자, 이 앱 자신.
    - **삭제된 앱도 오늘 사용시간에 포함** — 예전처럼 런처 아이콘(CATEGORY_LAUNCHER)이 있는 패키지만 거르지 않는다.

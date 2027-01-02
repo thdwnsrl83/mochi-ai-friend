@@ -4,6 +4,8 @@ plugins {
 }
 
 // v2.10 — 정식 릴리스 서명 설정.
+// v2.11 — 빌드는 v2.9 와 같은 debug 서명(48953edf…2dcb06)으로 한다(아이들 폰에 깔린 v2.9 를 덮어쓰기 위해).
+//         아래 release 서명 설정은 keystore.properties 가 있을 때만 쓰이며 그대로 둔다.
 // 키스토어와 비밀번호는 저장소에 절대 넣지 않는다! 빌드하는 사람의 로컬(저장소 밖 또는 gitignore 된)
 // android-usage-app/keystore.properties 파일에서만 읽는다:
 //   storeFile=/절대/또는/상대/경로/songi-release.jks
@@ -25,8 +27,8 @@ android {
         applicationId "com.songi.timetracker"
         minSdk 26
         targetSdk 34
-        versionCode 14
-        versionName "2.10"
+        versionCode 15
+        versionName "2.11"
     }
 
     signingConfigs {

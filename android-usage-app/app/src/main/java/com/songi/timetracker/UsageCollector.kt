@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Telephony
 import android.telecom.TelecomManager
 import java.time.LocalDate
@@ -48,7 +49,16 @@ data class UsageResult(
  *  - ACTIVITY_PAUSED(2)  / MOVE_TO_BACKGROUND(2) → 앱이 뒤로 감
  *  - ACTIVITY_STOPPED                            → 앱이 멈춤
  *  - SCREEN_INTERACTIVE / SCREEN_NON_INTERACTIVE  → 화면 켜짐/꺼짐
- *  - KEYGUARD_SHOWN                              → 잠금(화면 꺼짐과 같은 취급)
+ *  - KEYGUARD_SHOWN / KEYGUARD_HIDDEN             → 잠금 화면에 가려짐/풀림 (화면 꺼짐과 구분 — 아래 v2.11)
+ *
+ * v2.11 — 게임(Roblox 등) 장시간 사용 누락 수정 (2027-01-02 이설 폰):
+ *  - 이벤트 재생 상태 기계를 UsageEventLogic.kt(순수 Kotlin · JVM 단위 테스트 대상)로 분리했다.
+ *  - start 이전 6시간 lookback(queryEvents(start - 6h, end))으로 start 시점의 screenOn · fgPkg 를 복원한다.
+ *  - ACTIVITY_PAUSED/STOPPED · KEYGUARD_SHOWN 뒤 다른 앱의 RESUMED 없이 같은 패키지의
+ *    USER_INTERACTION(7)·RESUMED·KEYGUARD_HIDDEN 이 이어지면 끊긴 구간을 복구한다(일시정지 모델).
+ *  - KEYGUARD_SHOWN 은 화면이 켜진 채일 수도 있으므로 screenOn 을 끄지 않는다 — 진짜 화면 꺼짐은 SCREEN_NON_INTERACTIVE.
+ *  - 오늘 집계(isToday)이고 PowerManager.isInteractive 가 true 면 화면 꺼짐 없이 이벤트가 끊겨도 end 까지 안전하게 잇는다.
+ *  - 제외 규칙(이 앱 · 홈 · 시스템UI · 설정 · 설치기)과 전화·문자 분리는 그대로다.
  *
  * 합계에서 빼는 것:
  *  - 전화(통화) 앱 · 기본 문자(SMS/MMS) 앱  → 따로 전화/문자 시간으로만 표시 (계산 제외)
@@ -274,7 +284,7 @@ object UsageCollector {
     /** 오늘(00:00 ~ now) 실제 앱 사용시간 집계 → UsageCache 에 스냅샷 저장 */
     fun collect(context: Context, now: Long = System.currentTimeMillis()): UsageResult {
         val start = todayStartMs(now)
-        return collectRange(context, start, now, todayString(now))
+        return collectRange(context, start, now, todayString(now), isToday = true)
     }
 
     /**
@@ -293,7 +303,7 @@ object UsageCollector {
         if (d == today) return collect(context)
         if (d.isBefore(today.minusDays(7))) return null
         val start = d.atStartOfDay(zone).toInstant().toEpochMilli()
-        return collectRange(context, start, start + DAY_MS, date)
+        return collectRange(context, start, start + DAY_MS, date, isToday = false)
     }
 
     private fun cachedLabelMap(cached: Map<String, UsageCache.Snapshot>): Map<String, String> {
@@ -305,7 +315,13 @@ object UsageCollector {
         return out
     }
 
-    private fun collectRange(context: Context, startMs: Long, endMs: Long, date: String): UsageResult {
+    private fun collectRange(
+        context: Context,
+        startMs: Long,
+        endMs: Long,
+        date: String,
+        isToday: Boolean = false
+    ): UsageResult {
         val pm = context.packageManager
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val start = startMs
@@ -323,61 +339,42 @@ object UsageCollector {
         excludedOther.addAll(SETTINGS_PKGS)
         excludedOther.addAll(INSTALLER_PKGS)
 
-        val acc = HashMap<String, Long>()
-        // v2.5 — 타임라인용 원본 구간 (패키지, 시작, 끝). 합계(acc)와 같은 close() 에서 뽑는다.
-        val sessionTriples = ArrayList<Triple<String, Long, Long>>()
-        val events = usm.queryEvents(start, end)
-        val ev = UsageEvents.Event()
-        var screenOn = false
-        var fgPkg: String? = null
-        var fgStart = 0L
-
-        fun close(ts: Long) {
-            val p = fgPkg
-            if (p != null && screenOn && ts > fgStart) {
-                acc[p] = (acc[p] ?: 0L) + (ts - fgStart)
-                sessionTriples.add(Triple(p, fgStart, ts))
+        // v2.11 — 지금 화면이 실제로 켜져 있는지 (오늘 집계일 때만 사용). 권한 없이 읽을 수 있다.
+        val interactiveNow = if (isToday) {
+            try {
+                (context.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+            } catch (_: Throwable) {
+                false
             }
-            fgPkg = null
-            fgStart = 0L
-        }
+        } else false
 
+        // v2.11 — start 이전 6시간 lookback 이벤트까지 읽어 start 시점의 상태(화면 켜짐 · 앞 앱 · 일시정지)를 복원하고,
+        //          UsageEventLogic(순수 Kotlin 상태 기계)이 [start, end] 로 clamp 한 사용 구간을 돌려준다.
+        //          — 이전에는 queryEvents(start, end) 만 읽고 screenOn=false 로 시작해,
+        //            자정을 넘긴 세션 · 게임의 중간 PAUSED/KEYGUARD_SHOWN 뒤 시간을 통째로 버렸다.
+        val usageEvents = ArrayList<UsageEvent>()
+        val events = usm.queryEvents(start - UsageEventLogic.LOOKBACK_MS, end)
+        val ev = UsageEvents.Event()
         if (events != null) {
             while (events.hasNextEvent()) {
                 if (!events.getNextEvent(ev)) break
                 val t = ev.timeStamp
-                if (t < start) continue
                 if (t > end) break
-                val pkg = ev.packageName
-                val type = ev.eventType
-                // ACTIVITY_RESUMED(API 29+) 와 MOVE_TO_FOREGROUND(하위) 는 같은 값(1)
-                if (type == UsageEvents.Event.ACTIVITY_RESUMED) {
-                    if (!pkg.isNullOrEmpty()) {
-                        close(t)
-                        fgPkg = pkg
-                        fgStart = t
-                    }
-                } else if (type == UsageEvents.Event.ACTIVITY_PAUSED) {
-                    // ACTIVITY_PAUSED(API 29+) 와 MOVE_TO_BACKGROUND(하위) 는 같은 값(2)
-                    if (pkg != null && pkg == fgPkg) close(t)
-                } else if (type == UsageEvents.Event.ACTIVITY_STOPPED) {
-                    if (pkg != null && pkg == fgPkg) close(t)
-                } else if (type == UsageEvents.Event.SCREEN_INTERACTIVE) {
-                    screenOn = true
-                    if (fgPkg != null) fgStart = t
-                } else if (type == UsageEvents.Event.SCREEN_NON_INTERACTIVE) {
-                    close(t)
-                    screenOn = false
-                } else if (type == UsageEvents.Event.KEYGUARD_SHOWN) {
-                    close(t)
-                    screenOn = false
-                } else if (type == UsageEvents.Event.KEYGUARD_HIDDEN) {
-                    screenOn = true
-                    if (fgPkg != null) fgStart = t
-                }
+                usageEvents.add(UsageEvent(ev.eventType, ev.packageName, t, ev.className))
             }
         }
-        close(end)
+        val calc = UsageEventLogic.compute(
+            events = usageEvents,
+            start = start,
+            end = end,
+            isToday = isToday,
+            interactiveNow = interactiveNow,
+            excluded = excludedOther
+        )
+        val acc = HashMap<String, Long>(calc.totals)
+        // v2.5 — 타임라인용 원본 구간 (패키지, 시작, 끝). 합계(acc)와 같은 스팬에서 뽑는다.
+        val sessionTriples = ArrayList<Triple<String, Long, Long>>()
+        for (sp in calc.spans) sessionTriples.add(Triple(sp.pkg, sp.startMs, sp.endMs))
 
         var phoneMs = 0L
         var smsMs = 0L
