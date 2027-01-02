@@ -945,6 +945,8 @@ h1, h2, h3, p { margin: 0; }
 .compare.short .cmp-status { color: var(--bad); }
 .compare.over .cmp-status { color: var(--low); }
 .compare:not(.ok):not(.short):not(.over) .cmp-status { color: var(--quiet); font-size: .95rem; font-weight: 700; }
+/* 핸드폰&태블릿 정산: 낸 칩이 모자라 결제가 막혔을 때 한 줄 경고 */
+.pt-short-warn { margin-top: 10px; padding: 12px 14px; border-radius: 16px; background: var(--bad-bg); border: 1.5px solid color-mix(in srgb, var(--bad) 30%, transparent); color: var(--bad); text-align: center; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.01em; }
 
 .cta {
   appearance: none;
@@ -1827,6 +1829,7 @@ h1, h2, h3, p { margin: 0; }
         <div class="cmp-track"><i id="cmpFill"></i></div>
         <div class="cmp-status" id="cmpStatus">살 것을 고르면 칩을 계산할게요</div>
       </div>
+      <div class="pt-short-warn" id="ptShortWarn" role="alert" hidden></div>
       <div class="stage-foot">
         <button type="button" class="cta cta-xl" id="btnPayNext" disabled>살 것을 먼저 골라 주세요</button>
       </div>
@@ -2287,9 +2290,23 @@ h1, h2, h3, p { margin: 0; }
     if (h <= 0) return r + '분';
     return r === 0 ? h + '시간' : h + '시간 ' + r + '분';
   }
-  function ptSummaryText(chips) {
+  /* 핸드폰&태블릿 정산 대상 날짜 — settleDate(아이앱 정산일)가 결제일 이하로 유효하면 그 날짜, 없으면 결제일 전날 (vacation-time kioskTargetDate_ 와 같은 규칙) */
+  function ptSettleDateOf(dateStr, settleDate) {
+    var d = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || '')) ? String(dateStr) : '';
+    if (!d) return '';
+    var sd = /^\d{4}-\d{2}-\d{2}$/.test(String(settleDate || '')) ? String(settleDate) : '';
+    if (sd && sd <= d) return sd;
+    return addDaysStr(d, -1);
+  }
+  function fmtSettleDateShort(str) {
+    var d = parseYMD(str);
+    if (!d) return '';
+    return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WEEKDAYS[d.getDay()] + ')';
+  }
+  function ptSummaryText(chips, settleDate) {
     var c = Math.max(0, Math.round(Number(chips) || 0));
-    return '핸드폰&태블릿 (' + fmtDuration(chipsToMinutes(c)) + ' · ' + fmt(c) + '칩)';
+    var sd = fmtSettleDateShort(settleDate);
+    return '핸드폰&태블릿' + (sd ? ' · ' + sd + '분' : '') + ' (' + fmtDuration(chipsToMinutes(c)) + ' · ' + fmt(c) + '칩)';
   }
   function calcPaid(chips) {
     var t = 0;
@@ -2338,7 +2355,7 @@ h1, h2, h3, p { margin: 0; }
     if (pc > 0) parts.push('PC ' + pc + '분');
     if (pt > 0) parts.push((KID_APP && r && r.id && settleLabels[r.id])
       ? ('핸드폰 정산 ' + settleLabels[r.id])
-      : ptSummaryText(pt));
+      : ptSummaryText(pt, ptSettleDateOf(r && r.date, r && r.settleDate)));
     if (ph > 0) parts.push('핸드폰 ' + ph + '분');
     if (tb > 0) parts.push('태블릿 ' + tb + '분');
     if (tv > 0) parts.push('TV ' + tv + '분');
@@ -2364,7 +2381,7 @@ h1, h2, h3, p { margin: 0; }
       if (pt > 0) parts.push('핸드폰 정산 ' + KID_SETTLE.date);
       return parts.join(' + ');
     }
-    return itemsSummary({ minutes: draft.minutes, ptChips: draft.ptChips, snacks: draft.snacks });
+    return itemsSummary({ minutes: draft.minutes, ptChips: draft.ptChips, snacks: draft.snacks, date: ymd(new Date()), settleDate: (KID_APP && kidSettleActive && KID_SETTLE.date) ? KID_SETTLE.date : '' });
   }
   function normPhoto(v) {
     if (typeof v !== 'string') return '';
@@ -3022,6 +3039,11 @@ h1, h2, h3, p { margin: 0; }
   /* ─────────── kiosk wizard (단계 전환) ─────────── */
   function kioskNeeded() { return calcNeeded(draft.minutes, draft.snacks, draft.ptChips); }
   function kioskPaid() { return calcPaid(draft.chips); }
+  /* 핸드폰&태블릿 결제(ptChips > 0)는 낸 칩이 모자라면 결제(저장) 자체를 막는다 — PC/TV/간식만 산 경우는 기존처럼 '그래도 기록하기' 유지 */
+  function ptShortBlocked() {
+    var needed = kioskNeeded();
+    return (Number(draft.ptChips) || 0) > 0 && needed > 0 && kioskPaid() < needed;
+  }
   function kioskDue() {
     var n = kioskNeeded(), p = kioskPaid();
     return (n > 0 && p > n) ? p - n : 0;
@@ -3351,6 +3373,12 @@ h1, h2, h3, p { margin: 0; }
   function renderRecordBtn() {
     var needed = kioskNeeded();
     var paid = kioskPaid();
+    var shortN = needed > 0 && paid < needed ? needed - paid : 0;
+    var ptBlocked = ptShortBlocked();
+    if (el.ptShortWarn) {
+      el.ptShortWarn.hidden = !ptBlocked;
+      el.ptShortWarn.textContent = ptBlocked ? fmt(shortN) + '칩이 부족해요! 칩을 더 넣어 주세요.' : '';
+    }
     var b = el.btnPayNext;
     b.classList.remove('is-ready', 'is-short');
     b.disabled = false;
@@ -3366,13 +3394,19 @@ h1, h2, h3, p { margin: 0; }
       b.textContent = '장부에 기록하기';
       b.classList.add('is-ready');
       b.setAttribute('aria-label', '장부에 기록하기 — ' + (draft.who || '') + ', ' + fmt(needed) + '칩 딱 맞음');
+    } else if (ptBlocked) {
+      /* 핸드폰&태블릿 정산: 칩이 모자라면 저장 버튼을 막고 경고 한 줄만 띄운다 */
+      b.disabled = true;
+      b.classList.add('is-short');
+      b.textContent = fmt(shortN) + '칩이 부족해요';
+      b.setAttribute('aria-label', fmt(shortN) + '칩이 부족해요! 칩을 더 넣어 주세요.');
     } else {
       b.textContent = '그래도 기록하기';
       b.classList.add('is-short');
       b.setAttribute('aria-label', '그래도 기록하기 — ' + fmt(needed - paid) + '칩 부족');
     }
     var rb = el.btnRecord;
-    rb.disabled = !(draft.who && needed > 0);
+    rb.disabled = !(draft.who && needed > 0) || ptBlocked;
     rb.textContent = '장부에 기록하기';
   }
   function renderDone() {
@@ -3459,6 +3493,7 @@ h1, h2, h3, p { margin: 0; }
   function onPayNext() {
     var needed = kioskNeeded();
     if (!draft.who || needed <= 0) return;
+    if (ptShortBlocked()) { renderRecordBtn(); buzz(8); return; }
     if (kioskPaid() > needed) {
       goStep('change');
       buzz(8);
@@ -3471,6 +3506,7 @@ h1, h2, h3, p { margin: 0; }
     if (!draft.who || needed <= 0) return;
     var paid = calcPaid(draft.chips);
     if (paid < needed) {
+      if (draft.ptChips > 0) { renderRecordBtn(); buzz(8); return; }   // 핸드폰&태블릿 정산은 칩이 모자라면 기록 자체를 막음 (PC/TV/간식만 산 경우는 기존 확인 모달 유지)
       el.confirmTitle.textContent = '칩이 부족해요';
       el.confirmText.textContent = draft.who + ' · 필요한 칩 ' + fmt(needed) + '칩인데 낸 칩은 ' + fmt(paid) + '칩이라 ' +
         fmt(needed - paid) + '칩이 부족해요. 그래도 기록할까요?';
@@ -3504,6 +3540,7 @@ h1, h2, h3, p { margin: 0; }
     });
   }
   function commitRecord() {
+    if (ptShortBlocked()) { renderRecordBtn(); return; }   // 안전장치: 부족 칩 핸드폰&태블릿 결제는 저장·API 호출 없이 차단
     var now = Date.now();
     var rec = normRecord({
       id: 'r' + now.toString(36) + Math.random().toString(36).slice(2, 6),
@@ -5255,7 +5292,7 @@ h1, h2, h3, p { margin: 0; }
     'whoGrid', 'btnBackWhat', 'whatWhoBadge', 'whatWhoName', 'itemsList', 'snackMsg', 'snackList', 'shortMenu', 'shortMenuGrid',
     'needDetail', 'needTotal', 'btnNextWhat',
     'btnBackPay', 'payWhoDot', 'payWhoName', 'payItems', 'payNeed', 'btnClearChips', 'chipGrid', 'compareBox', 'paidAmt', 'paidCnt',
-    'needAmt', 'cmpFill', 'cmpStatus', 'btnPayNext',
+    'needAmt', 'cmpFill', 'cmpStatus', 'ptShortWarn', 'btnPayNext',
     'btnBackChange', 'changeSummary', 'changeBox', 'changeGrid', 'changeStatus', 'changeMsg', 'changeSub',
     'btnClearChange', 'btnAutoChange', 'btnRecord',
     'doneTitle', 'doneItems', 'doneChange', 'donePhoto', 'donePhotoImg', 'doneCount', 'btnDoneHome', 'btnDoneLedger',
