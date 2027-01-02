@@ -99,6 +99,14 @@
  *     · list 응답 records[] 에 kioskPaid · shortage · kioskAt 키가 추가된다(예전 앱들은 모르는 키라 무시).
  *     · kioskSync 가 ok:true 로 성공하면 list 캐시를 즉시 무효화한다. 다른 시트·action 은 무변경.
  *
+ *  v12 0칩 지난 날 자동 정산완료 (2027-01-02) — Additive ONLY · 시트 쓰기 없음
+ *   - GET ?action=list 응답 records[] 에서, date < 오늘(KST) 이고 폰+태블릿 합산 사용시간 기준 payoutChips === 0 인 아이가
+ *     Records 에 아직 행이 없으면 합성 행 { ..., paid:true, confirmed:true, autoZeroPaid:true } 을 돌려준다.
+ *     → 부모님 앱(v1.10)·아이들 앱(v2.11)·웹 정산기 모두 '정산완료' 초록 표시(앱 재설치 불필요).
+ *   - 오늘·미래(date >= 오늘 KST)는 절대 자동 처리하지 않는다(아직 사용 중일 수 있음).
+ *   - Records 에 기존 행이 있으면(아빠가 paid:false 로 둔 경우 포함) 그대로 둔다 — 기존 records[] 는 무변경.
+ *   - Records 시트에는 쓰지 않는다(읽기 전용 합성). 기존 kioskSync·DeviceUsage·PCUsage·Words·FamilySchedule·Allowances 무변경.
+ *
  * ※ 코드를 고친 뒤에는 [배포] → [배포 관리] → 수정(연필) → 버전: 새 버전 → [배포] 로 다시 배포해야 반영됩니다.
  *   (이렇게 하면 배포 URL/ID가 바뀌지 않습니다!)
  */
@@ -281,11 +289,14 @@ function doGet(e) {
         }
       } catch (cacheErr) {}
     }
+    var listConfig = readConfig_();
+    var listDeviceUsage = readDeviceUsage_();
     var listPayload = {
       ok: true,
-      records: readRecords_(),
-      config: readConfig_(),
-      deviceUsage: readDeviceUsage_(),
+      // v12: records[] 에 0칩 지난 날 자동 정산완료 합성 행 포함(DeviceUsage·Config 기준)
+      records: readRecords_(listDeviceUsage, listConfig),
+      config: listConfig,
+      deviceUsage: listDeviceUsage,
       allowances: readAllowances_(),
       studyLogs: readStudyLogs_(),
       pcUsage: readPcUsage_(),
@@ -653,11 +664,66 @@ function publicRecord_(r) {
   };
 }
 
-function readRecords_() {
+function readRecords_(deviceUsage, cfg) {
   var sh = getSheet_(SHEET_RECORDS, REC_HEADERS);
   var rows = readRecordRows_(sh);
   var out = [];
-  for (var i = 0; i < rows.length; i++) out.push(publicRecord_(rows[i]));
+  var have = {};
+  for (var i = 0; i < rows.length; i++) {
+    out.push(publicRecord_(rows[i]));
+    have[rows[i].date + '|' + rows[i].kid] = true;
+  }
+  // v12: 지난 날(오늘 KST 이전) 0칩 자동 정산완료 — Records 에 행이 없는 아이만 합성 행으로 덧붙인다
+  if (deviceUsage === undefined) deviceUsage = readDeviceUsage_();
+  if (cfg === undefined) cfg = readConfig_();
+  var auto = autoZeroPaidRecords_(have, deviceUsage, cfg);
+  for (var j = 0; j < auto.length; j++) out.push(auto[j]);
+  return out;
+}
+
+/** 오늘 날짜(KST, YYYY-MM-DD) */
+function todayKst_() {
+  return Utilities.formatDate(new Date(), TZ_KST, 'yyyy-MM-dd');
+}
+
+/**
+ * v12: 0칩 지난 날 자동 정산완료 합성 행.
+ *  - date < 오늘(KST) · Records 에 (date, kid) 행이 없음 · DeviceUsage 폰+태블릿 합산 분의 payoutChips === 0 →
+ *    { date, kid, minutes, overMin, exactChips, payoutChips:0, paid:true, confirmed:true, updatedAt, kioskPaid:0, shortage:0, kioskAt:'', autoZeroPaid:true }
+ *  - 오늘·미래는 절대 포함하지 않는다. 기존 Records 행이 있는 (date, kid) 는 existingKeys 로 제외한다.
+ *  - 시트에는 쓰지 않는다(읽기 전용).
+ */
+function autoZeroPaidRecords_(existingKeys, deviceUsage, cfg) {
+  var out = [];
+  if (!deviceUsage || !deviceUsage.length) return out;
+  var today = todayKst_();
+  var agg = {};
+  for (var i = 0; i < deviceUsage.length; i++) {
+    var u = deviceUsage[i] || {};
+    var d = normDate_(u.date);
+    var k = String(u.kid || '').trim();
+    if (!d || !k || KIDS.indexOf(k) < 0) continue;
+    if (!(d < today)) continue;               // 오늘·미래는 제외 (아직 사용 중일 수 있음)
+    var key = d + '|' + k;
+    if (existingKeys && existingKeys[key]) continue;   // 기존 Records 행은 손대지 않는다
+    if (!agg[key]) agg[key] = { date: d, kid: k, minutes: 0, updatedAt: '' };
+    agg[key].minutes += Math.max(0, Math.round(Number(u.minutes) || 0));
+    var at = String(u.updatedAt || '');
+    if (at && at > agg[key].updatedAt) agg[key].updatedAt = at;
+  }
+  var keys = Object.keys(agg).sort();
+  for (var j = 0; j < keys.length; j++) {
+    var a = agg[keys[j]];
+    var c = calcChips_(a.minutes, cfg || DEFAULT_CONFIG);
+    if (c.payoutChips !== 0) continue;
+    out.push({
+      date: a.date, kid: a.kid, minutes: a.minutes,
+      overMin: c.overMin, exactChips: c.exactChips, payoutChips: 0,
+      paid: true, confirmed: true, updatedAt: a.updatedAt,
+      kioskPaid: 0, shortage: 0, kioskAt: '',
+      autoZeroPaid: true
+    });
+  }
   return out;
 }
 
